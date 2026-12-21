@@ -23,6 +23,7 @@ apps/web/android/local.properties
 data/
 .env
 .env.local
+PROJECT_HANDOFF.md
 
 # Netlify & OS
 .netlify/

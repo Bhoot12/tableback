@@ -117,7 +117,7 @@ export function createCashierRouter(db: AppDb): Router {
     const cafeId = req.session!.cafeId!;
     const parsed = z
       .object({
-        code: z.string().trim().min(4).max(24),
+        code: z.string().trim().min(4).max(200),
         billAmount: z.number().min(0).max(500000),
         addStamp: z.boolean().default(true),
       })
@@ -128,7 +128,10 @@ export function createCashierRouter(db: AppDb): Router {
       return;
     }
 
-    const code = parsed.data.code.toUpperCase().replace(/\s+/g, '');
+    const rawCode = parsed.data.code.toUpperCase();
+    const code = rawCode.includes('CODE=')
+      ? rawCode.split('CODE=')[1].split('&')[0].trim()
+      : rawCode.replace(/\s+/g, '');
     const now = new Date().toISOString();
 
     db.exec('BEGIN IMMEDIATE');
@@ -226,7 +229,7 @@ export function createCashierRouter(db: AppDb): Router {
     const cafeId = req.session!.cafeId!;
     const parsed = z
       .object({
-        code: z.string().trim().min(4).max(24),
+        code: z.string().trim().min(4).max(200),
         billAmount: z.number().min(0).max(500000).default(0),
       })
       .safeParse(req.body);
@@ -234,7 +237,10 @@ export function createCashierRouter(db: AppDb): Router {
       apiError(res, 422, 'VALIDATION_ERROR', 'Invalid code or bill amount');
       return;
     }
-    const code = parsed.data.code.toUpperCase().replace(/\s+/g, '');
+    const rawCode = parsed.data.code.toUpperCase();
+    const code = rawCode.includes('CODE=')
+      ? rawCode.split('CODE=')[1].split('&')[0].trim()
+      : rawCode.replace(/\s+/g, '');
     const customer = db
       .prepare('SELECT id, name, stamps_count FROM customers WHERE cafe_id = ? AND coupon_code = ?')
       .get(cafeId, code) as { id: string; name: string; stamps_count: number } | undefined;

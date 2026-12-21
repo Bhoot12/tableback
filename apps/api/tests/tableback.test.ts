@@ -382,4 +382,120 @@ describe('TableBack Core Business Invariants', () => {
     const off = await request(app).patch('/api/owner/offers').set('Authorization', `Bearer ${token}`).send({ discountType: 'percent', discountValue: 99 });
     expect(off.status).toBe(403);
   });
+
+  it('14. blocks fake/pattern phone numbers, prevents same Owner/Staff PIN, enforces WA join, saves flyer image & prevents double scan count', async () => {
+    // Same Owner & Staff PIN blocked on registration
+    const samePin = await request(app).post('/api/auth/register-shop').send({
+      name: 'Sim Cafe',
+      city: 'Pune',
+      ownerPin: '1234',
+      cashierPin: '1234',
+    });
+    expect(samePin.status).toBe(422);
+
+    // Invalid WA Channel URL blocked
+    const badWa = await request(app).post('/api/auth/register-shop').send({
+      name: 'Sim Cafe',
+      city: 'Pune',
+      ownerPin: '1234',
+      cashierPin: '5678',
+      waCommunityUrl: 'my-channel',
+    });
+    expect(badWa.status).toBe(422);
+
+    // Valid free shop registration creates default automations row
+    const reg = await request(app).post('/api/auth/register-shop').send({
+      name: 'Sim Chai House',
+      city: 'Pune',
+      ownerPin: '1234',
+      cashierPin: '5678',
+      offerDiscountType: 'percent',
+      offerDiscountValue: 10,
+      waCommunityUrl: 'https://whatsapp.com/channel/simchai123',
+    });
+    expect(reg.status).toBe(201);
+    const slug = reg.body.cafe.slug;
+    const ownerToken = reg.body.token;
+
+    const autoRes = await request(app).get('/api/owner/automations').set('Authorization', `Bearer ${ownerToken}`);
+    expect(autoRes.status).toBe(200);
+
+    // Rotating staff PIN to match owner PIN blocked
+    const rotSame = await request(app)
+      .patch('/api/owner/security/staff-pin')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ newStaffPin: '1234' });
+    expect(rotSame.status).toBe(422);
+
+    // Pattern & dummy phone numbers strictly blocked
+    for (const fake of ['9898989898', '9000000000', '9111111111', '9812345670', '9988776655', '9998889998']) {
+      const r = await request(app).post(`/api/public/${slug}/send-otp`).send({ phone: fake });
+      expect(r.status).toBe(422);
+    }
+
+    // Real-looking number succeeds and increments table scan exactly ONCE across GET + POST signup
+    const scanGet = await request(app).get(`/api/public/${slug}?table=T01`);
+    expect(scanGet.status).toBe(200);
+    const otpRes = await request(app).post(`/api/public/${slug}/send-otp`).send({ phone: '9820415723' });
+    expect(otpRes.status).toBe(200);
+
+    // Unconfirmed WhatsApp Channel join blocked when shop requires it
+    const noWa = await request(app).post(`/api/public/${slug}/signup`).send({
+      name: 'Riya Sharma',
+      phone: '9820415723',
+      tableCode: 'T01',
+      otpCode: otpRes.body.sandboxOtp,
+      joinedWaChannel: false,
+      optIn: true,
+    });
+    expect(noWa.status).toBe(422);
+
+    // Proper signup with verified OTP + WA join
+    const signup = await request(app).post(`/api/public/${slug}/signup`).send({
+      name: 'Riya Sharma',
+      phone: '9820415723',
+      tableCode: 'T01',
+      otpCode: otpRes.body.sandboxOtp,
+      joinedWaChannel: true,
+      optIn: true,
+    });
+    expect(signup.status).toBe(201);
+    const couponCode = signup.body.pass.couponCode;
+
+    // Scan count must be 1 (not double-counted as 2!)
+    const ov = await request(app).get('/api/owner/overview?range=30').set('Authorization', `Bearer ${ownerToken}`);
+    expect(ov.body.kpis.tableScansThisWeek).toBe(1);
+
+    // Raw QR payload accepted by /cashier/redeem
+    const staffLogin = await request(app).post('/api/auth/cafe-login').send({ slug, role: 'cashier', pin: '5678' });
+    const redeemQr = await request(app)
+      .post('/api/cashier/redeem')
+      .set('Authorization', `Bearer ${staffLogin.body.token}`)
+      .send({ code: `TABLEBACK:${slug}:CODE=${couponCode}`, billAmount: 300, addStamp: true });
+    expect(redeemQr.status).toBe(200);
+    expect(redeemQr.body.redemption.discountAmount).toBe(30);
+
+    // Campaign with flyer image saved and returned
+    const cmpRes = await request(app)
+      .post('/api/owner/campaigns/send')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        title: 'Weekend Flyer',
+        channel: 'whatsapp',
+        body: 'Hi {{name}}, visit {{cafe}} with code {{code}}!',
+        imageUrl: 'data:image/jpeg;base64,AAAA',
+        sendUpToCap: true,
+      });
+    expect(cmpRes.status).toBe(201);
+    const cmpList = await request(app).get('/api/owner/campaigns').set('Authorization', `Bearer ${ownerToken}`);
+    expect(cmpList.body.campaigns[0].imageUrl).toBe('data:image/jpeg;base64,AAAA');
+
+    // Owner can delete customer
+    const custList = await request(app).get('/api/owner/customers').set('Authorization', `Bearer ${ownerToken}`);
+    expect(custList.body.customers.length).toBe(1);
+    const del = await request(app)
+      .delete(`/api/owner/customers/${custList.body.customers[0].id}`)
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(del.status).toBe(200);
+  }, 15000);
 });

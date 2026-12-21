@@ -9,6 +9,7 @@ apps/api/dist/
 apps/web/public/TableBack.apk
 
 # Android local builds & signing keys
+apps/web/android/
 apps/web/android/app/build/
 apps/web/android/build/
 apps/web/android/.gradle/

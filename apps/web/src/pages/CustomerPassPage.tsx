@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
-import { Award, Gift, MessageCircle, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { Award, Gift, MessageCircle, CheckCircle2, ShieldCheck, Smartphone, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { ScratchCard } from '../components/ScratchCard';
 
@@ -34,6 +34,43 @@ interface GuestPass {
   unsubscribeToken: string;
 }
 
+const FAKE_PHONES = new Set([
+  '9999999999', '8888888888', '7777777777', '6666666666',
+  '9876543210', '9123456789', '8765432109', '7654321098', '6789012345',
+  '9988776655', '8877665544', '7766554433', '6655443322',
+  '9898989898', '9090909090', '9191919191', '9292929292',
+  '9000000000', '8000000000', '7000000000', '6000000000',
+  '9876500000', '9876512345', '9999900000', '9999911111',
+  '9111111111', '9222222222', '9333333333', '9444444444',
+  '9555555555', '9666666666', '9777777777', '9888888888',
+]);
+
+function hasSequentialRun(digits: string, minRun = 6): boolean {
+  let asc = 1;
+  let desc = 1;
+  for (let i = 1; i < digits.length; i++) {
+    const prev = Number(digits[i - 1]);
+    const curr = Number(digits[i]);
+    asc = curr === prev + 1 ? asc + 1 : 1;
+    desc = curr === prev - 1 ? desc + 1 : 1;
+    if (asc >= minRun || desc >= minRun) return true;
+  }
+  return false;
+}
+
+function isPlausibleIndianPhone(raw: string): boolean {
+  const digits = raw.replace(/\D/g, '');
+  if (digits.length !== 10) return false;
+  if (!/^[6-9]\d{9}$/.test(digits)) return false;
+  if (FAKE_PHONES.has(digits)) return false;
+  if (/^(\d)\1{9}$/.test(digits)) return false;
+  if (/^(\d\d)\1{4}$/.test(digits)) return false;
+  if (/(\d)\1{4,}$/.test(digits)) return false;
+  if (new Set(digits.split('')).size <= 3) return false;
+  if (hasSequentialRun(digits, 6)) return false;
+  return true;
+}
+
 export const CustomerPassPage: React.FC = () => {
   const { slug = 'shop' } = useParams();
   const [searchParams] = useSearchParams();
@@ -43,8 +80,8 @@ export const CustomerPassPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Simple 2/3-step flow: details -> (wa_join if set) -> pass
-  const [step, setStep] = useState<'details' | 'wa_join' | 'pass'>('details');
+  // Verified 4-step flow: details -> otp -> (wa_join if set) -> pass
+  const [step, setStep] = useState<'details' | 'otp' | 'wa_join' | 'pass'>('details');
   const [pass, setPass] = useState<GuestPass | null>(null);
   const [duplicateMsg, setDuplicateMsg] = useState('');
 
@@ -52,6 +89,9 @@ export const CustomerPassPage: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [birthday, setBirthday] = useState('');
   const [email, setEmail] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [sandboxOtp, setSandboxOtp] = useState('');
+  const [otpMode, setOtpMode] = useState<'sms' | 'test'>('test');
   const [waClicked, setWaClicked] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -65,16 +105,47 @@ export const CustomerPassPage: React.FC = () => {
       .finally(() => setLoading(false));
   }, [slug, tableCode]);
 
-  const handleDetailsContinue = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const sendOtpRequest = async () => {
     setError('');
-    const digits = phone.replace(/\D/g, '').slice(-10);
-    if (!/^[6-9]\d{9}$/.test(digits)) {
-      setError('Please enter your real 10-digit Indian mobile number (starts with 6–9).');
-      return;
-    }
+    const digits = phone.replace(/\D/g, '');
     if (name.trim().length < 2) {
       setError('Please enter your full name.');
+      return;
+    }
+    if (!isPlausibleIndianPhone(digits)) {
+      setError('Please enter your real 10-digit Indian mobile number (fake, repeated, or sequential numbers are blocked).');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await apiFetch<{ ok: boolean; sandboxOtp?: string; otpMode?: 'sms' | 'test' }>(
+        `/api/public/${slug}/send-otp`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ phone: digits }),
+        }
+      );
+      setSandboxOtp(res.sandboxOtp || '');
+      setOtpMode(res.otpMode || (res.sandboxOtp ? 'test' : 'sms'));
+      setOtpCode('');
+      setStep('otp');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Please enter a valid 10-digit Indian mobile number.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDetailsContinue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await sendOtpRequest();
+  };
+
+  const handleOtpContinue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!/^\d{4}$/.test(otpCode.trim())) {
+      setError('Please enter the 4-digit verification code.');
       return;
     }
     if (cafe?.waCommunityUrl) {
@@ -94,10 +165,11 @@ export const CustomerPassPage: React.FC = () => {
           method: 'POST',
           body: JSON.stringify({
             name: name.trim(),
-            phone: phone.trim(),
+            phone: phone.replace(/\D/g, ''),
             email: email.trim(),
             birthday: birthday.trim(),
             tableCode: tableCode || undefined,
+            otpCode: otpCode.trim(),
             joinedWaChannel: joinedWa,
             optIn: true,
           }),
@@ -107,7 +179,11 @@ export const CustomerPassPage: React.FC = () => {
       if (res.duplicate) setDuplicateMsg(res.message);
       setStep('pass');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not unlock offer. Please check your details.');
+      const msg = err instanceof Error ? err.message : 'Could not unlock offer. Please check your details.';
+      setError(msg);
+      if (msg.toLowerCase().includes('verification code') || msg.toLowerCase().includes('otp')) {
+        setStep('otp');
+      }
     } finally {
       setSubmitting(false);
     }
@@ -155,22 +231,20 @@ export const CustomerPassPage: React.FC = () => {
           </div>
 
           <div className="p-5 space-y-4">
-            {/* Step Progress Dots */}
+            {/* Step Progress */}
             {step !== 'pass' && (
-              <div className="flex items-center justify-center gap-2 text-[11px] font-bold">
-                <span className={step === 'details' ? 'text-emerald-700' : 'text-slate-400'}>
-                  1. Your Details
-                </span>
+              <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-bold">
+                <span className={step === 'details' ? 'text-emerald-700' : 'text-slate-400'}>1. Details</span>
+                <span className="text-slate-300">→</span>
+                <span className={step === 'otp' ? 'text-emerald-700' : 'text-slate-400'}>2. Verify OTP</span>
                 {cafe.waCommunityUrl && (
                   <>
                     <span className="text-slate-300">→</span>
-                    <span className={step === 'wa_join' ? 'text-emerald-700' : 'text-slate-400'}>
-                      2. Join WhatsApp
-                    </span>
+                    <span className={step === 'wa_join' ? 'text-emerald-700' : 'text-slate-400'}>3. WhatsApp</span>
                   </>
                 )}
                 <span className="text-slate-300">→</span>
-                <span className="text-slate-400">Scratch Card</span>
+                <span className="text-slate-400">Scratch</span>
               </div>
             )}
 
@@ -180,7 +254,7 @@ export const CustomerPassPage: React.FC = () => {
               </div>
             )}
 
-            {/* STEP 1: SIMPLE DETAILS (No OTP roadblock) */}
+            {/* STEP 1: DETAILS */}
             {step === 'details' && (
               <form onSubmit={handleDetailsContinue} className="space-y-3.5">
                 <div>
@@ -195,7 +269,7 @@ export const CustomerPassPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Mobile Number (WhatsApp) *</label>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Real Mobile Number (WhatsApp) *</label>
                   <div className="flex rounded-xl border border-slate-300 overflow-hidden focus-within:border-emerald-500">
                     <span className="inline-flex items-center bg-slate-50 px-3 text-sm font-semibold text-slate-600 border-r border-slate-300">
                       +91
@@ -207,10 +281,13 @@ export const CustomerPassPage: React.FC = () => {
                       maxLength={10}
                       value={phone}
                       onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                      placeholder="10-digit mobile number"
+                      placeholder="10-digit Indian mobile"
                       className="w-full px-3.5 py-2.5 text-sm font-mono focus:outline-none"
                     />
                   </div>
+                  <p className="mt-1 text-[10px] text-slate-400">
+                    Fake, repeated, or sequential numbers (like 9876543210, 9999999999, 9898989898) are automatically blocked.
+                  </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -244,28 +321,85 @@ export const CustomerPassPage: React.FC = () => {
                   disabled={submitting}
                   className="w-full rounded-xl bg-emerald-600 py-3.5 text-sm font-extrabold text-white shadow-sm hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-60"
                 >
-                  {submitting
-                    ? 'Unlocking...'
-                    : cafe.waCommunityUrl
-                      ? 'Continue to Unlock Offer'
-                      : 'Unlock My Scratch Card'}
+                  {submitting ? 'Sending Verification Code...' : 'Send 4-Digit Verification Code'}
                 </button>
 
                 <p className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
                   <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                  Your details are shared only with {cafe.name}.
+                  We verify your number so fake accounts can’t steal offers.
                 </p>
               </form>
             )}
 
-            {/* STEP 2: JOIN WHATSAPP CHANNEL / GROUP */}
+            {/* STEP 2: 4-DIGIT OTP VERIFICATION */}
+            {step === 'otp' && (
+              <form onSubmit={handleOtpContinue} className="space-y-4 text-center">
+                <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-700">
+                  <Smartphone className="h-6 w-6" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-extrabold text-slate-900">Verify +91 {phone}</h2>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Enter the 4-digit OTP code to confirm this mobile number belongs to you.
+                  </p>
+                </div>
+
+                {otpMode === 'test' && sandboxOtp && (
+                  <div className="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-950">
+                    <div className="font-bold">Test Mode OTP (No SMS gateway connected yet):</div>
+                    <div className="mt-1 font-mono text-2xl font-extrabold tracking-[0.35em] text-amber-700">
+                      {sandboxOtp}
+                    </div>
+                  </div>
+                )}
+
+                <input
+                  required
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="• • • •"
+                  className="mx-auto block w-44 rounded-2xl border-2 border-slate-300 px-4 py-3 text-center font-mono text-2xl font-extrabold tracking-[0.4em] focus:border-emerald-500 focus:outline-none"
+                />
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full rounded-xl bg-emerald-600 py-3.5 text-sm font-extrabold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  {submitting
+                    ? 'Verifying...'
+                    : cafe.waCommunityUrl
+                      ? 'Verify & Continue'
+                      : 'Verify & Unlock Scratch Card'}
+                </button>
+
+                <div className="flex items-center justify-between text-xs font-semibold text-slate-500 pt-1">
+                  <button type="button" onClick={() => setStep('details')} className="hover:text-slate-800">
+                    ← Change Number
+                  </button>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={sendOtpRequest}
+                    className="inline-flex items-center gap-1 text-emerald-700 hover:underline"
+                  >
+                    <RefreshCw className="h-3 w-3" /> Resend OTP
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* STEP 3: JOIN WHATSAPP CHANNEL / GROUP */}
             {step === 'wa_join' && cafe.waCommunityUrl && (
               <div className="space-y-4 text-center">
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-50 text-[#0D6E4E]">
                   <MessageCircle className="h-7 w-7" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-extrabold text-slate-900">One Quick Step!</h2>
+                  <h2 className="text-lg font-extrabold text-slate-900">One Last Step!</h2>
                   <p className="mt-1 text-sm text-slate-600">
                     Join <b>{cafe.name}</b> on WhatsApp to get future offers and unlock your scratch card now.
                   </p>
@@ -297,15 +431,15 @@ export const CustomerPassPage: React.FC = () => {
 
                 <button
                   type="button"
-                  onClick={() => setStep('details')}
+                  onClick={() => setStep('otp')}
                   className="text-xs font-semibold text-slate-500 hover:text-slate-800"
                 >
-                  ← Back to edit details
+                  ← Back
                 </button>
               </div>
             )}
 
-            {/* STEP 3: SCRATCH CARD + QR PASS + STAMP CARD */}
+            {/* STEP 4: SCRATCH CARD + QR PASS + STAMP CARD */}
             {step === 'pass' && pass && (
               <div className="space-y-4">
                 {duplicateMsg && (
@@ -328,7 +462,6 @@ export const CustomerPassPage: React.FC = () => {
                   accentColor={cafe.accentColor || '#059669'}
                 />
 
-                {/* QR Code for Staff Counter */}
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center space-y-2">
                   <div className="mx-auto inline-flex rounded-xl bg-white p-3 border border-slate-200 shadow-sm">
                     <QRCodeSVG
@@ -345,7 +478,6 @@ export const CustomerPassPage: React.FC = () => {
                   </p>
                 </div>
 
-                {/* Repeat-Visit Stamp Card */}
                 {pass.stampCardEnabled && (
                   <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 space-y-2">
                     <div className="flex items-center justify-between text-xs font-bold text-emerald-950">

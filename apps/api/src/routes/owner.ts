@@ -292,7 +292,7 @@ export function createOwnerRouter(db: AppDb): Router {
   router.get('/campaigns', (req, res) => {
     const cafeId = req.session!.cafeId!;
     const campaigns = db
-      .prepare('SELECT id, title, channel, body, recipient_count as recipientCount, sent_count as sentCount, blocked_count as blockedCount, status, created_at as createdAt FROM campaigns WHERE cafe_id = ? ORDER BY created_at DESC')
+      .prepare('SELECT id, title, channel, body, image_url as imageUrl, recipient_count as recipientCount, sent_count as sentCount, blocked_count as blockedCount, status, created_at as createdAt FROM campaigns WHERE cafe_id = ? ORDER BY created_at DESC')
       .all(cafeId);
     res.json({ campaigns });
   });
@@ -346,6 +346,7 @@ export function createOwnerRouter(db: AppDb): Router {
         title: z.string().min(2).max(100),
         channel: z.enum(['email', 'whatsapp', 'sms']),
         body: z.string().min(5).max(1200),
+        imageUrl: z.string().max(1_500_000).optional().or(z.literal('')),
         audience: z.enum(['all', 'unused', 'dormant']).default('all'),
         sendUpToCap: z.boolean().default(false),
       })
@@ -416,6 +417,12 @@ export function createOwnerRouter(db: AppDb): Router {
       }
     }
 
+    // Insert campaign row BEFORE message_logs so foreign key constraint on campaign_id always succeeds
+    db.prepare(`
+      INSERT INTO campaigns (id, cafe_id, title, channel, body, image_url, recipient_count, sent_count, blocked_count, status, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 'SENDING', ?)
+    `).run(campaignId, cafeId, parsed.data.title, parsed.data.channel, parsed.data.body, parsed.data.imageUrl || null, recipients.length, blockedCount, now);
+
     let sentCount = 0;
     for (const r of toSend) {
       const msgText = interpolateTemplate(parsed.data.body, {
@@ -454,9 +461,8 @@ export function createOwnerRouter(db: AppDb): Router {
     }
 
     db.prepare(`
-      INSERT INTO campaigns (id, cafe_id, title, channel, body, recipient_count, sent_count, blocked_count, status, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?)
-    `).run(campaignId, cafeId, parsed.data.title, parsed.data.channel, parsed.data.body, recipients.length, sentCount, blockedCount, now);
+      UPDATE campaigns SET sent_count = ?, status = 'COMPLETED' WHERE id = ?
+    `).run(sentCount, campaignId);
 
     res.status(201).json({
       ok: true,
@@ -473,7 +479,14 @@ export function createOwnerRouter(db: AppDb): Router {
   // --- AUTOMATIONS ---
   router.get('/automations', (req, res) => {
     const cafeId = req.session!.cafeId!;
-    const row = db.prepare('SELECT * FROM automations WHERE cafe_id = ?').get(cafeId) as Record<string, unknown>;
+    let row = db.prepare('SELECT * FROM automations WHERE cafe_id = ?').get(cafeId) as Record<string, unknown> | undefined;
+    if (!row) {
+      db.prepare(`
+        INSERT OR IGNORE INTO automations (cafe_id, welcome_enabled, welcome_channel, bday7_enabled, bday7_channel, bday0_enabled, bday0_channel, winback_enabled, winback_days, winback_channel, updated_at)
+        VALUES (?, 1, 'whatsapp', 1, 'whatsapp', 1, 'whatsapp', 1, 30, 'whatsapp', ?)
+      `).run(cafeId, new Date().toISOString());
+      row = db.prepare('SELECT * FROM automations WHERE cafe_id = ?').get(cafeId) as Record<string, unknown>;
+    }
     const cafe = db.prepare('SELECT auto_fallback_email FROM cafes WHERE id = ?').get(cafeId) as { auto_fallback_email: number };
     res.json({
       automations: {
@@ -1129,6 +1142,11 @@ export function createOwnerRouter(db: AppDb): Router {
       apiError(res, 422, 'VALIDATION_ERROR', parsed.error.issues[0]?.message || 'Staff PIN must be 4 to 8 digits');
       return;
     }
+    const ownerRow = db.prepare('SELECT owner_pin_hash FROM cafes WHERE id = ?').get(cafeId) as { owner_pin_hash: string } | undefined;
+    if (ownerRow && verifyPin(parsed.data.newStaffPin, ownerRow.owner_pin_hash)) {
+      apiError(res, 422, 'SAME_PIN', 'Staff PIN cannot be the same as your Owner PIN.');
+      return;
+    }
     db.prepare(`
       UPDATE cafes
       SET cashier_pin_hash = ?, staff_pin_version = COALESCE(staff_pin_version, 1) + 1
@@ -1171,6 +1189,13 @@ export function createOwnerRouter(db: AppDb): Router {
       d.waCommunityUrl !== undefined
         ? d.waCommunityUrl.trim() || null
         : current.wa_community_url;
+    if (
+      nextWa &&
+      !/^https:\/\/(whatsapp\.com\/channel\/|chat\.whatsapp\.com\/|wa\.me\/)/i.test(nextWa)
+    ) {
+      apiError(res, 422, 'INVALID_WA_URL', 'WhatsApp link must start with https://whatsapp.com/channel/ or https://chat.whatsapp.com/');
+      return;
+    }
     db.prepare('UPDATE cafes SET name = ?, city = ?, wa_community_url = ? WHERE id = ?').run(
       nextName,
       nextCity,
@@ -1178,6 +1203,17 @@ export function createOwnerRouter(db: AppDb): Router {
       cafeId
     );
     res.json({ ok: true, name: nextName, city: nextCity, waCommunityUrl: nextWa });
+  });
+
+  // Delete a single customer (e.g. test entry)
+  router.delete('/customers/:id', (req, res) => {
+    const cafeId = req.session!.cafeId!;
+    const info = db.prepare('DELETE FROM customers WHERE id = ? AND cafe_id = ?').run(req.params.id, cafeId);
+    if (info.changes === 0) {
+      apiError(res, 404, 'CUSTOMER_NOT_FOUND', 'Customer not found');
+      return;
+    }
+    res.json({ ok: true });
   });
 
   // --- SANDBOX OUTBOX ---

@@ -250,6 +250,7 @@ export function initSchema(db: AppDb): void {
   safeAddColumn('cafes', 'offer_valid_days', 'INTEGER NOT NULL DEFAULT 30');
   safeAddColumn('cafes', 'owner_email', 'TEXT');
   safeAddColumn('cafes', 'staff_pin_version', 'INTEGER NOT NULL DEFAULT 1');
+  safeAddColumn('campaigns', 'image_url', 'TEXT');
 }
 
 let sharedDb: AppDb | null = null;

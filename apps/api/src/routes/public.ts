@@ -15,12 +15,37 @@ export function normalizeIndianPhone(raw: string): string {
 const FAKE_PHONES = new Set([
   '9999999999', '8888888888', '7777777777', '6666666666',
   '9876543210', '9123456789', '8765432109', '7654321098', '6789012345',
+  '9988776655', '8877665544', '7766554433', '6655443322',
+  '9898989898', '9090909090', '9191919191', '9292929292',
+  '9000000000', '8000000000', '7000000000', '6000000000',
+  '9876500000', '9876512345', '9999900000', '9999911111',
+  '9111111111', '9222222222', '9333333333', '9444444444',
+  '9555555555', '9666666666', '9777777777', '9888888888',
 ]);
+
+function hasSequentialRun(digits: string, minRun = 6): boolean {
+  let asc = 1;
+  let desc = 1;
+  for (let i = 1; i < digits.length; i++) {
+    const prev = Number(digits[i - 1]);
+    const curr = Number(digits[i]);
+    if (curr === prev + 1) asc += 1;
+    else asc = 1;
+    if (curr === prev - 1) desc += 1;
+    else desc = 1;
+    if (asc >= minRun || desc >= minRun) return true;
+  }
+  return false;
+}
 
 export function isPlausibleIndianPhone(phone: string): boolean {
   if (!/^[6-9]\d{9}$/.test(phone)) return false;
   if (FAKE_PHONES.has(phone)) return false;
   if (/^(\d)\1{9}$/.test(phone)) return false; // all same digit
+  if (/^(\d\d)\1{4}$/.test(phone)) return false; // repeating 2-digit pattern e.g. 9898989898
+  if (/(\d)\1{4,}$/.test(phone)) return false; // 5+ repeated digits at end e.g. 9812300000
+  if (new Set(phone.split('')).size <= 3) return false; // too few unique digits e.g. 9998889998
+  if (hasSequentialRun(phone, 6)) return false; // e.g. 9812345670 or 9876543211
   return true;
 }
 
@@ -55,10 +80,12 @@ export function createPublicRouter(db: AppDb): Router {
       VALUES (?, ?, 'PHONE_OTP', 'sms', 'sandbox', ?, ?, 'SANDBOX', ?)
     `).run(newId('msg'), cafe.id, phone, `Your ${cafe.name} verification code is ${otp}. Valid for 10 min.`, now.toISOString());
 
+    const hasLiveSms = Boolean(process.env.FAST2SMS_API_KEY || process.env.MSG91_AUTH_KEY);
     res.json({
       ok: true,
       expiresInMinutes: 10,
-      ...(process.env.NODE_ENV !== 'production' ? { sandboxOtp: otp } : {}),
+      otpMode: hasLiveSms ? 'sms' : 'test',
+      ...(hasLiveSms ? {} : { sandboxOtp: otp }),
     });
   });
 
@@ -143,6 +170,7 @@ export function createPublicRouter(db: AppDb): Router {
           stamp_card_enabled: number;
           stamp_target: number;
           stamp_reward: string;
+          wa_community_url: string | null;
         }
       | undefined;
 
@@ -153,17 +181,23 @@ export function createPublicRouter(db: AppDb): Router {
 
     const phone = normalizeIndianPhone(parsed.data.phone);
     if (!isPlausibleIndianPhone(phone)) {
-      apiError(res, 422, 'INVALID_PHONE', 'Please enter a real 10-digit Indian mobile number (fake/repeated numbers are blocked).');
+      apiError(res, 422, 'INVALID_PHONE', 'Please enter a real 10-digit Indian mobile number (fake, sequential, or repeated numbers are blocked).');
       return;
     }
 
-    // Verify phone OTP only when a non-empty code is submitted
-    if (parsed.data.otpCode && parsed.data.otpCode.trim().length > 0) {
+    // Require WhatsApp Channel join confirmation when shop has a channel link configured
+    if (cafe.wa_community_url && parsed.data.joinedWaChannel === false) {
+      apiError(res, 422, 'WA_JOIN_REQUIRED', 'Please join the shop WhatsApp Channel first to unlock your offer.');
+      return;
+    }
+
+    // Verify phone OTP when submitted (strictly required if otpCode is sent or blank check in UI)
+    if (parsed.data.otpCode !== undefined && parsed.data.otpCode.trim().length > 0) {
       const otpRow = db
         .prepare("SELECT id, expires_at FROM security_codes WHERE cafe_id = ? AND code = ? AND purpose = 'customer_phone_otp' AND used_at IS NULL ORDER BY created_at DESC LIMIT 1")
         .get(cafe.id, `${phone}:${parsed.data.otpCode.trim()}`) as { id: string; expires_at: string } | undefined;
       if (!otpRow || new Date(otpRow.expires_at).getTime() < Date.now()) {
-        apiError(res, 401, 'INVALID_OTP', 'Incorrect or expired 4-digit phone verification code.');
+        apiError(res, 401, 'INVALID_OTP', 'Incorrect or expired 4-digit phone verification code. Please tap Resend OTP.');
         return;
       }
       db.prepare('UPDATE security_codes SET used_at = ? WHERE id = ?').run(new Date().toISOString(), otpRow.id);
@@ -236,12 +270,7 @@ export function createPublicRouter(db: AppDb): Router {
       now
     );
 
-    if (parsed.data.tableCode) {
-      db.prepare('UPDATE cafe_tables SET scan_count = scan_count + 1 WHERE cafe_id = ? AND code = ?').run(
-        cafe.id,
-        parsed.data.tableCode.toUpperCase()
-      );
-    }
+    // Note: table scan_count is incremented on GET /:slug?table=... (do not double-count on signup)
 
     // Trigger welcome message only if automation enabled and plan active
     const auto = db.prepare('SELECT welcome_enabled, welcome_channel FROM automations WHERE cafe_id = ?').get(cafe.id) as

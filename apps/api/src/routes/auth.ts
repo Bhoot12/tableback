@@ -57,6 +57,10 @@ export function createAuthRouter(db: AppDb): Router {
     }
 
     const d = parsed.data;
+    if (d.ownerPin === d.cashierPin) {
+      apiError(res, 422, 'SAME_PIN', 'Owner PIN and Staff PIN must be different so staff cannot open your owner settings.');
+      return;
+    }
     const baseSlug = slugifyShopName(d.name);
     let slug = baseSlug;
     let attempts = 0;
@@ -75,7 +79,17 @@ export function createAuthRouter(db: AppDb): Router {
     const lettersOnly = d.name.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
     const initials = (lettersOnly.slice(0, 2) || 'TB').padEnd(2, 'S');
     const prefix = (lettersOnly.slice(0, 3) || 'TBK').padEnd(3, 'X');
-    const waUrl = d.waCommunityUrl && d.waCommunityUrl.trim() ? d.waCommunityUrl.trim() : null;
+    const waUrl =
+      d.waCommunityUrl && d.waCommunityUrl.trim()
+        ? d.waCommunityUrl.trim()
+        : null;
+    if (
+      waUrl &&
+      !/^https:\/\/(whatsapp\.com\/channel\/|chat\.whatsapp\.com\/|wa\.me\/)/i.test(waUrl)
+    ) {
+      apiError(res, 422, 'INVALID_WA_URL', 'WhatsApp link must start with https://whatsapp.com/channel/ or https://chat.whatsapp.com/');
+      return;
+    }
     const discountType = d.offerDiscountType || 'percent';
     const discountValue = d.offerDiscountValue ?? (discountType === 'percent' ? 10 : discountType === 'flat' ? 50 : 0);
     const offerTitle =
@@ -136,6 +150,11 @@ export function createAuthRouter(db: AppDb): Router {
       INSERT INTO cafe_tables (id, cafe_id, code, label, scan_count, created_at)
       VALUES (?, ?, 'T01', 'Counter QR', 0, ?)
     `).run(newId('tbl'), cafeId, now);
+
+    db.prepare(`
+      INSERT INTO automations (cafe_id, welcome_enabled, welcome_channel, bday7_enabled, bday7_channel, bday0_enabled, bday0_channel, winback_enabled, winback_days, winback_channel, updated_at)
+      VALUES (?, 1, 'whatsapp', 1, 'whatsapp', 1, 'whatsapp', 1, 30, 'whatsapp', ?)
+    `).run(cafeId, now);
 
     const sessionPayload = {
       role: 'owner' as const,

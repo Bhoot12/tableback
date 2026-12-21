@@ -40,22 +40,40 @@ export async function apiFetch<T>(
 ): Promise<T> {
   const { scope, headers, ...rest } = options;
   const token = scope ? getToken(scope) : null;
-  let res: Response;
-  try {
-    res = await fetch(`${API_BASE}${path}`, {
-      ...rest,
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...(headers || {}),
-      },
-    });
-  } catch {
-    if (!API_BASE && path.startsWith('/api/')) {
-      const parsedBody = typeof rest.body === 'string' ? JSON.parse(rest.body) : undefined;
-      return handleStaticFallback<T>(path, rest.method || 'GET', parsedBody, scope);
+  let res: Response | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      res = await fetch(`${API_BASE}${path}`, {
+        ...rest,
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(headers || {}),
+        },
+      });
+      if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt === 0 && API_BASE) {
+        await new Promise((r) => setTimeout(r, 3500));
+        continue;
+      }
+      break;
+    } catch {
+      if (!API_BASE && path.startsWith('/api/')) {
+        const parsedBody = typeof rest.body === 'string' ? JSON.parse(rest.body) : undefined;
+        return handleStaticFallback<T>(path, rest.method || 'GET', parsedBody, scope);
+      }
+      if (attempt === 0 && API_BASE) {
+        await new Promise((r) => setTimeout(r, 3500));
+        continue;
+      }
+      throw new ApiError(
+        'Server is waking up or internet is slow. Please wait 10 seconds and tap again.',
+        'NETWORK_ERROR',
+        503
+      );
     }
+  }
+  if (!res) {
     throw new ApiError('Unable to reach server. Check your internet connection.', 'NETWORK_ERROR', 503);
   }
 

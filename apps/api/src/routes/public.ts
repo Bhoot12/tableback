@@ -1,0 +1,367 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import type { AppDb } from '../db/client.js';
+import { apiError } from '../lib/auth.js';
+import { generateCouponCode, newId } from '../lib/crypto.js';
+import { enforceQuotaAndExpiry } from '../services/quota.js';
+import { sendEmailMessage } from '../adapters/email.js';
+import { sendWhatsAppMessage } from '../adapters/whatsapp.js';
+
+export function normalizeIndianPhone(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  return digits.length > 10 ? digits.slice(-10) : digits;
+}
+
+const FAKE_PHONES = new Set([
+  '9999999999', '8888888888', '7777777777', '6666666666',
+  '9876543210', '9123456789', '8765432109', '7654321098', '6789012345',
+]);
+
+export function isPlausibleIndianPhone(phone: string): boolean {
+  if (!/^[6-9]\d{9}$/.test(phone)) return false;
+  if (FAKE_PHONES.has(phone)) return false;
+  if (/^(\d)\1{9}$/.test(phone)) return false; // all same digit
+  return true;
+}
+
+export function createPublicRouter(db: AppDb): Router {
+  const router = Router();
+
+  router.post('/:slug/send-otp', (req, res) => {
+    const slug = req.params.slug.toLowerCase();
+    const cafe = db.prepare('SELECT id, name FROM cafes WHERE slug = ?').get(slug) as { id: string; name: string } | undefined;
+    if (!cafe) {
+      apiError(res, 404, 'CAFE_NOT_FOUND', 'Business not found');
+      return;
+    }
+    const phone = normalizeIndianPhone(String(req.body?.phone || ''));
+    if (!isPlausibleIndianPhone(phone)) {
+      apiError(res, 422, 'FAKE_OR_INVALID_PHONE', 'Please enter your real 10-digit Indian mobile number (starts with 6–9).');
+      return;
+    }
+    const otp = String(Math.floor(1000 + Math.random() * 9000));
+    const now = new Date();
+    const expires = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
+    db.prepare('INSERT INTO security_codes (id, cafe_id, code, purpose, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+      newId('otp'),
+      cafe.id,
+      `${phone}:${otp}`,
+      'customer_phone_otp',
+      expires,
+      now.toISOString()
+    );
+    db.prepare(`
+      INSERT INTO message_logs (id, cafe_id, automation_type, channel, adapter, recipient, body, status, created_at)
+      VALUES (?, ?, 'PHONE_OTP', 'sms', 'sandbox', ?, ?, 'SANDBOX', ?)
+    `).run(newId('msg'), cafe.id, phone, `Your ${cafe.name} verification code is ${otp}. Valid for 10 min.`, now.toISOString());
+
+    res.json({
+      ok: true,
+      expiresInMinutes: 10,
+      ...(process.env.NODE_ENV !== 'production' ? { sandboxOtp: otp } : {}),
+    });
+  });
+
+  router.get('/:slug', (req, res) => {
+    const slug = req.params.slug.toLowerCase();
+    const tableCode = typeof req.query.table === 'string' ? req.query.table.toUpperCase().slice(0, 16) : null;
+    const cafe = db
+      .prepare(`
+        SELECT id, slug, name, tagline, city, accent_color, logo_initials,
+               welcome_offer_title, welcome_offer_desc, plan_status, plan_expires_at,
+               stamp_card_enabled, stamp_target, stamp_reward, wa_community_url
+        FROM cafes WHERE slug = ?
+      `)
+      .get(slug) as Record<string, unknown> | undefined;
+
+    if (!cafe) {
+      apiError(res, 404, 'CAFE_NOT_FOUND', 'Cafe page not found');
+      return;
+    }
+
+    if (tableCode) {
+      db.prepare('UPDATE cafe_tables SET scan_count = scan_count + 1 WHERE cafe_id = ? AND code = ?').run(
+        cafe.id as string,
+        tableCode
+      );
+    }
+
+    const isExpired =
+      cafe.plan_status !== 'active' || new Date(cafe.plan_expires_at as string).getTime() < Date.now();
+
+    res.json({
+      cafe: {
+        slug: cafe.slug,
+        name: cafe.name,
+        tagline: cafe.tagline,
+        city: cafe.city,
+        accentColor: cafe.accent_color,
+        logoInitials: cafe.logo_initials,
+        welcomeOfferTitle: cafe.welcome_offer_title,
+        welcomeOfferDesc: cafe.welcome_offer_desc,
+        stampCardEnabled: cafe.stamp_card_enabled === 1,
+        stampTarget: cafe.stamp_target,
+        stampReward: cafe.stamp_reward,
+        waCommunityUrl: cafe.wa_community_url,
+        tableCode,
+        isLeadCaptureOnly: isExpired,
+      },
+    });
+  });
+
+  router.post('/:slug/signup', async (req, res) => {
+    const slug = req.params.slug.toLowerCase();
+    const parsed = z
+      .object({
+        name: z.string().trim().min(2, 'Please enter your full name').max(80),
+        phone: z.string().trim().min(10).max(15),
+        email: z.string().trim().email('Please enter a valid email address').optional().or(z.literal('')),
+        birthday: z.string().trim().max(20).optional().or(z.literal('')),
+        tableCode: z.string().trim().max(16).optional(),
+        otpCode: z.string().trim().optional().or(z.literal('')),
+        joinedWaChannel: z.boolean().optional(),
+        optIn: z.literal(true, {
+          errorMap: () => ({ message: 'Please agree to receive your coupon and updates' }),
+        }),
+      })
+      .safeParse(req.body);
+
+    if (!parsed.success) {
+      apiError(res, 422, 'VALIDATION_ERROR', parsed.error.issues[0]?.message || 'Invalid signup details', parsed.error.flatten());
+      return;
+    }
+
+    const cafe = db.prepare('SELECT * FROM cafes WHERE slug = ?').get(slug) as
+      | {
+          id: string;
+          name: string;
+          accent_color: string;
+          coupon_prefix: string;
+          welcome_offer_title: string;
+          plan_status: string;
+          plan_expires_at: string;
+          stamp_card_enabled: number;
+          stamp_target: number;
+          stamp_reward: string;
+        }
+      | undefined;
+
+    if (!cafe) {
+      apiError(res, 404, 'CAFE_NOT_FOUND', 'Cafe not found');
+      return;
+    }
+
+    const phone = normalizeIndianPhone(parsed.data.phone);
+    if (!isPlausibleIndianPhone(phone)) {
+      apiError(res, 422, 'INVALID_PHONE', 'Please enter a real 10-digit Indian mobile number (fake/repeated numbers are blocked).');
+      return;
+    }
+
+    // Verify phone OTP only when a non-empty code is submitted
+    if (parsed.data.otpCode && parsed.data.otpCode.trim().length > 0) {
+      const otpRow = db
+        .prepare("SELECT id, expires_at FROM security_codes WHERE cafe_id = ? AND code = ? AND purpose = 'customer_phone_otp' AND used_at IS NULL ORDER BY created_at DESC LIMIT 1")
+        .get(cafe.id, `${phone}:${parsed.data.otpCode.trim()}`) as { id: string; expires_at: string } | undefined;
+      if (!otpRow || new Date(otpRow.expires_at).getTime() < Date.now()) {
+        apiError(res, 401, 'INVALID_OTP', 'Incorrect or expired 4-digit phone verification code.');
+        return;
+      }
+      db.prepare('UPDATE security_codes SET used_at = ? WHERE id = ?').run(new Date().toISOString(), otpRow.id);
+    }
+
+    // Duplicate-phone shield: return existing pass instead of minting infinite coupons
+    const existing = db
+      .prepare('SELECT * FROM customers WHERE cafe_id = ? AND phone = ?')
+      .get(cafe.id, phone) as
+      | {
+          id: string;
+          name: string;
+          phone: string;
+          coupon_code: string;
+          coupon_redeemed_at: string | null;
+          stamps_count: number;
+          unsubscribe_token: string;
+        }
+      | undefined;
+
+    if (existing) {
+      res.status(200).json({
+        duplicate: true,
+        message: 'Welcome back! Here is your existing pass and stamp progress.',
+        pass: {
+          name: existing.name,
+          phone: existing.phone,
+          couponCode: existing.coupon_code,
+          redeemed: !!existing.coupon_redeemed_at,
+          stampsCount: existing.stamps_count,
+          stampTarget: cafe.stamp_target,
+          stampReward: cafe.stamp_reward,
+          stampCardEnabled: cafe.stamp_card_enabled === 1,
+          unsubscribeToken: existing.unsubscribe_token,
+        },
+      });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    let couponCode = generateCouponCode(cafe.coupon_prefix);
+    // Guarantee uniqueness inside cafe
+    while (db.prepare('SELECT 1 FROM customers WHERE cafe_id = ? AND coupon_code = ?').get(cafe.id, couponCode)) {
+      couponCode = generateCouponCode(cafe.coupon_prefix);
+    }
+
+    const customerId = newId('cust');
+    const unsubToken = newId('unsub');
+    const cleanEmail = parsed.data.email ? parsed.data.email.toLowerCase() : null;
+    const cleanBday = parsed.data.birthday || null;
+
+    db.prepare(`
+      INSERT INTO customers (
+        id, cafe_id, name, phone, email, birthday, table_code,
+        opt_in, opt_in_at, unsubscribe_token, coupon_code, stamps_count,
+        total_visits, total_spend, last_visit_at, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1, 1, 0, ?, ?)
+    `).run(
+      customerId,
+      cafe.id,
+      parsed.data.name,
+      phone,
+      cleanEmail,
+      cleanBday,
+      parsed.data.tableCode?.toUpperCase() || null,
+      now,
+      unsubToken,
+      couponCode,
+      now,
+      now
+    );
+
+    if (parsed.data.tableCode) {
+      db.prepare('UPDATE cafe_tables SET scan_count = scan_count + 1 WHERE cafe_id = ? AND code = ?').run(
+        cafe.id,
+        parsed.data.tableCode.toUpperCase()
+      );
+    }
+
+    // Trigger welcome message only if automation enabled and plan active
+    const auto = db.prepare('SELECT welcome_enabled, welcome_channel FROM automations WHERE cafe_id = ?').get(cafe.id) as
+      | { welcome_enabled: number; welcome_channel: 'email' | 'whatsapp' | 'sms' }
+      | undefined;
+
+    if (auto?.welcome_enabled) {
+      const targetChannel = auto.welcome_channel === 'email' && !cleanEmail ? 'whatsapp' : auto.welcome_channel;
+      const gate = enforceQuotaAndExpiry(db, {
+        cafeId: cafe.id,
+        channel: targetChannel,
+        count: 1,
+        allowFallbackEmail: !!cleanEmail,
+      });
+
+      if (gate.allowed) {
+        const channels = db.prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?').get(cafe.id) as Record<string, string | null> | undefined;
+        const msgBody = `Welcome to ${cafe.name}, ${parsed.data.name.split(' ')[0]}! Show code ${couponCode} at billing to enjoy: ${cafe.welcome_offer_title}.`;
+        if (gate.effectiveChannel === 'email' && cleanEmail) {
+          const emailRes = await sendEmailMessage({
+            channels,
+            cafeName: cafe.name,
+            accentColor: cafe.accent_color,
+            to: cleanEmail,
+            subject: `Your ${cafe.name} welcome treat (${couponCode})`,
+            body: msgBody,
+            couponCode,
+          });
+          db.prepare(`
+            INSERT INTO message_logs (id, cafe_id, customer_id, automation_type, channel, adapter, recipient, subject, body, html_body, status, created_at)
+            VALUES (?, ?, ?, 'WELCOME', 'email', ?, ?, ?, ?, ?, ?, ?)
+          `).run(
+            newId('msg'), cafe.id, customerId, emailRes.adapter, cleanEmail,
+            `Your ${cafe.name} welcome treat`, msgBody, emailRes.htmlBody,
+            gate.fallback ? 'FALLBACK_EMAIL' : emailRes.status, now
+          );
+        } else if (gate.effectiveChannel === 'whatsapp') {
+          const waRes = await sendWhatsAppMessage({ channels, to: phone, body: msgBody });
+          db.prepare(`
+            INSERT INTO message_logs (id, cafe_id, customer_id, automation_type, channel, adapter, recipient, body, status, created_at)
+            VALUES (?, ?, ?, 'WELCOME', 'whatsapp', ?, ?, ?, ?, ?)
+          `).run(newId('msg'), cafe.id, customerId, waRes.adapter, phone, msgBody, waRes.status, now);
+        }
+      }
+    }
+
+    res.status(201).json({
+      duplicate: false,
+      message: 'Pass unlocked! Scratch below to reveal your code.',
+      pass: {
+        name: parsed.data.name,
+        phone,
+        couponCode,
+        redeemed: false,
+        stampsCount: 1,
+        stampTarget: cafe.stamp_target,
+        stampReward: cafe.stamp_reward,
+        stampCardEnabled: cafe.stamp_card_enabled === 1,
+        unsubscribeToken: unsubToken,
+      },
+    });
+  });
+
+  router.get('/:slug/pass/:phone', (req, res) => {
+    const slug = req.params.slug.toLowerCase();
+    const cafe = db.prepare('SELECT id, stamp_card_enabled, stamp_target, stamp_reward FROM cafes WHERE slug = ?').get(slug) as
+      | { id: string; stamp_card_enabled: number; stamp_target: number; stamp_reward: string }
+      | undefined;
+    if (!cafe) {
+      apiError(res, 404, 'CAFE_NOT_FOUND', 'Cafe not found');
+      return;
+    }
+    const phone = normalizeIndianPhone(req.params.phone);
+    const customer = db.prepare('SELECT * FROM customers WHERE cafe_id = ? AND phone = ?').get(cafe.id, phone) as
+      | {
+          name: string;
+          phone: string;
+          coupon_code: string;
+          coupon_redeemed_at: string | null;
+          stamps_count: number;
+          unsubscribe_token: string;
+        }
+      | undefined;
+    if (!customer) {
+      apiError(res, 404, 'PASS_NOT_FOUND', 'No pass found for this mobile number');
+      return;
+    }
+    res.json({
+      pass: {
+        name: customer.name,
+        phone: customer.phone,
+        couponCode: customer.coupon_code,
+        redeemed: !!customer.coupon_redeemed_at,
+        stampsCount: customer.stamps_count,
+        stampTarget: cafe.stamp_target,
+        stampReward: cafe.stamp_reward,
+        stampCardEnabled: cafe.stamp_card_enabled === 1,
+        unsubscribeToken: customer.unsubscribe_token,
+      },
+    });
+  });
+
+  router.post('/:slug/unsubscribe', (req, res) => {
+    const slug = req.params.slug.toLowerCase();
+    const token = typeof req.body?.token === 'string' ? req.body.token : '';
+    const cafe = db.prepare('SELECT id, name FROM cafes WHERE slug = ?').get(slug) as { id: string; name: string } | undefined;
+    if (!cafe || !token) {
+      apiError(res, 400, 'INVALID_REQUEST', 'Invalid unsubscribe link');
+      return;
+    }
+    const now = new Date().toISOString();
+    const info = db
+      .prepare('UPDATE customers SET opt_in = 0, unsubscribed_at = ? WHERE cafe_id = ? AND unsubscribe_token = ?')
+      .run(now, cafe.id, token);
+    if (info.changes === 0) {
+      apiError(res, 404, 'TOKEN_NOT_FOUND', 'Unsubscribe link not found or already used');
+      return;
+    }
+    res.json({ ok: true, message: `You have been unsubscribed from ${cafe.name} messages.` });
+  });
+
+  return router;
+}

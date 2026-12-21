@@ -1,0 +1,22 @@
+{
+  "name": "tableback",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Multi-tenant QR loyalty, repeat-visit automation & messaging SaaS for Indian cafes",
+  "workspaces": [
+    "apps/api",
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "concurrently -n api,web -c \"yellow,cyan\" \"npm --workspace apps/api run dev\" \"npm --workspace apps/web run dev\"",
+    "build": "npm --workspace apps/api run build && npm --workspace apps/web run build",
+    "test": "npm --workspace apps/api run test",
+    "seed": "npm --workspace apps/api run seed"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

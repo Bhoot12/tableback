@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Builds & outputs
+dist/
+apps/web/dist/
+apps/api/dist/
+*.apk
+apps/web/public/TableBack.apk
+
+# Android local builds & signing keys
+apps/web/android/app/build/
+apps/web/android/build/
+apps/web/android/.gradle/
+apps/web/android/local.properties
+*.keystore
+*.jks
+
+# Databases & env
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+data/
+.env
+.env.local
+
+# Netlify & OS
+.netlify/
+.DS_Store
+Thumbs.db

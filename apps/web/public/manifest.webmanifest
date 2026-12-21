@@ -1,0 +1,23 @@
+{
+  "name": "TableBack — Shop Loyalty & WhatsApp App",
+  "short_name": "TableBack",
+  "description": "QR loyalty, flyers, and WhatsApp repeat-customer app for Indian shops.",
+  "start_url": "/app",
+  "display": "standalone",
+  "background_color": "#0B1411",
+  "theme_color": "#0B1411",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

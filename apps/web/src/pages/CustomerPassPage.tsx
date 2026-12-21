@@ -214,19 +214,33 @@ export const CustomerPassPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-6 pb-12">
+    <div className="min-h-screen bg-[#F6F2EB] px-4 py-6 pb-12">
       <div className="mx-auto max-w-md space-y-4">
-        <div className="overflow-hidden rounded-3xl bg-white border border-slate-200 shadow-sm">
-          {/* Shop Header */}
-          <div className="bg-emerald-600 px-5 py-6 text-white text-center space-y-2">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20 text-lg font-extrabold tracking-wide">
-              {cafe.logoInitials || 'TB'}
-            </div>
-            <h1 className="text-2xl font-extrabold tracking-tight">{cafe.name}</h1>
-            <p className="text-xs text-emerald-100">{cafe.city}</p>
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold">
-              <Gift className="h-3.5 w-3.5 text-amber-300" />
-              {cafe.welcomeOfferTitle}
+        <div className="overflow-hidden rounded-[28px] bg-white border border-[#DFD6C7] shadow-lg">
+          {/* Photographic Shop Header */}
+          <div className="relative px-5 py-7 text-white text-center space-y-2 overflow-hidden bg-[#0B1411]">
+            <img
+              src="/images/offer-banner.jpg"
+              alt=""
+              className="absolute inset-0 h-full w-full object-cover opacity-45"
+            />
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  'linear-gradient(180deg, rgba(11,20,17,0.68) 0%, rgba(11,20,17,0.9) 100%)',
+              }}
+            />
+            <div className="relative z-10 space-y-2">
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#B3612D] text-lg font-extrabold tracking-wide shadow-md ring-2 ring-white/25">
+                {cafe.logoInitials || 'TB'}
+              </div>
+              <h1 className="font-display text-2xl font-extrabold tracking-tight">{cafe.name}</h1>
+              <p className="text-xs text-[#E5DDD0]">{cafe.city}</p>
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 border border-amber-300/40 px-3.5 py-1 text-xs font-bold text-amber-200">
+                <Gift className="h-3.5 w-3.5 text-amber-300" />
+                {cafe.welcomeOfferTitle}
+              </div>
             </div>
           </div>
 

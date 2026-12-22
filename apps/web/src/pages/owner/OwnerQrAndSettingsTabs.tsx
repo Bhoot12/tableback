@@ -98,6 +98,7 @@ export const OwnerQrStudioTab: React.FC<{
         </div>
         <button
           type="button"
+          data-tour="qr-print-btn"
           onClick={() => window.print()}
           className="tb-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-sm"
         >
@@ -598,7 +599,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
       {/* SUB 1: BRANDING & PHOTO UPLOADS */}
       {sub === 'branding' && (
         <form onSubmit={saveBranding} className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <div className="tb-card space-y-5 p-6 lg:col-span-7">
+          <div data-tour="branding-photos" className="tb-card space-y-5 p-6 lg:col-span-7">
             <h2 className="font-display text-xl font-semibold text-[#1F1A17]">Cafe Photos &amp; Identity</h2>
             <p className="text-xs text-[#6B6056]">
               These images appear immediately on your Guest QR Pass page, Counter Standee poster, and Staff Mode.
@@ -787,7 +788,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
       {sub === 'staff' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {/* Staff Counter Mode */}
-          <div className="tb-card space-y-5 p-6">
+          <div data-tour="staff-counter-card" className="tb-card space-y-5 p-6">
             <div>
               <h2 className="font-display flex items-center gap-2 text-xl font-semibold text-[#1F1A17]">
                 <KeyRound className="h-5 w-5 text-[#B58A42]" strokeWidth={1.75} />

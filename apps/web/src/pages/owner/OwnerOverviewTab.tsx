@@ -21,7 +21,6 @@ import {
   TrendingUp,
   Cake,
   Receipt,
-  BookOpen,
 } from 'lucide-react';
 import { apiFetch, ApiError, formatInr, formatShortDate } from '../../lib/api';
 import type { DashTab, OverviewResponse } from './types';
@@ -196,13 +195,14 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
               onClick={onOpenGuide}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#B58A42]/35 bg-[#F7F1E3] px-3.5 py-2.5 text-xs font-semibold text-[#966F2F] transition hover:border-[#B58A42]"
             >
-              <BookOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
-              What is Where Guide
+              <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Interactive Tour
             </button>
             <a
               href={`/q/${cafe.slug}`}
               target="_blank"
               rel="noreferrer"
+              data-tour="owner-guest-link"
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-4 py-2.5 text-xs font-semibold text-[#1F1A17] transition hover:border-[#B58A42]"
             >
               Guest QR page
@@ -287,7 +287,7 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
       )}
 
       {/* 4 Crisp Business KPIs */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div data-tour="owner-kpis" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="tb-card p-5">
           <p className="text-xs font-medium text-[#6B6056]">Today’s QR signups</p>
           <p className="font-display tabular-nums mt-2 text-3xl font-semibold text-[#1F1A17] sm:text-4xl">

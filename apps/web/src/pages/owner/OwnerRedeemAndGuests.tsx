@@ -270,7 +270,7 @@ export const OwnerRedeemTab: React.FC<{
       </div>
 
       {/* Scanner + Manual Box */}
-      <div className="tb-card p-6">
+      <div data-tour="redeem-box" className="tb-card p-6">
         {cameraActive ? (
           <div className="space-y-3">
             <div className="overflow-hidden rounded-xl border border-[#E6DFD3] bg-[#1F1A17]">
@@ -580,7 +580,7 @@ export const OwnerCustomersTab: React.FC<{
             {customers.length.toLocaleString('en-IN')} guest{customers.length === 1 ? '' : 's'} shown · Click any guest to view visits &amp; messages
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div data-tour="guest-actions" className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={() => setShowAdd(true)}

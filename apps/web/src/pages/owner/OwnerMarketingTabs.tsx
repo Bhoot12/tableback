@@ -413,7 +413,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
       {/* SUB 1: WELCOME PASS & STAMP CARD */}
       {sub === 'offers' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <form onSubmit={handleSaveOffer} className="tb-card space-y-6 p-6 lg:col-span-7">
+          <form data-tour="offer-editor" onSubmit={handleSaveOffer} className="tb-card space-y-6 p-6 lg:col-span-7">
             <div className="space-y-4">
               <h2 className="font-display text-lg font-semibold text-[#1F1A17]">1. Welcome QR Reward</h2>
               <div className="grid grid-cols-3 gap-2">
@@ -619,7 +619,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
       {sub === 'campaigns' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <div className="tb-card space-y-5 p-6 lg:col-span-7">
+            <div data-tour="campaign-composer" className="tb-card space-y-5 p-6 lg:col-span-7">
               <div>
                 <p className="mb-2 text-xs font-semibold text-[#6B6056]">Quick-start templates</p>
                 <div className="flex flex-wrap gap-2">
@@ -847,7 +847,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
       {/* SUB 3: BIRTHDAYS, WIN-BACK & FESTIVALS */}
       {sub === 'automations' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <form onSubmit={handleSaveAutomations} className="tb-card space-y-6 p-6 lg:col-span-7">
+          <form data-tour="auto-rules" onSubmit={handleSaveAutomations} className="tb-card space-y-6 p-6 lg:col-span-7">
             {/* Welcome + Fallback */}
             <div className="space-y-3">
               <h2 className="font-display text-lg font-semibold text-[#1F1A17]">Instant Welcome &amp; Fallback</h2>

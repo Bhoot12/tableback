@@ -13,7 +13,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
-  BookOpen,
+  Sparkles,
   Smartphone,
   type LucideIcon,
 } from 'lucide-react';
@@ -99,10 +99,32 @@ export const OwnerDashboardPage: React.FC = () => {
     if (authed) loadOverview(range);
   }, [authed, range]);
 
-  const navigateTo = (nextTab: DashTab, nextSub?: string) => {
+  // Gently auto-launch the interactive spotlight tour once for brand-new owners
+  useEffect(() => {
+    if (!authed || !overview) return;
+    try {
+      if (!localStorage.getItem('tb_owner_tour_seen')) {
+        const timer = window.setTimeout(() => setGuideOpen(true), 550);
+        return () => window.clearTimeout(timer);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [authed, Boolean(overview)]);
+
+  const closeTour = () => {
+    setGuideOpen(false);
+    try {
+      localStorage.setItem('tb_owner_tour_seen', '1');
+    } catch {
+      // ignore
+    }
+  };
+
+  const navigateTo = (nextTab: DashTab, nextSub?: string, instant = false) => {
     setTab(nextTab);
     setSubTab(nextSub);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: instant ? 'auto' : 'smooth' });
   };
 
   const handleOwnerLogin = async (e: React.FormEvent) => {
@@ -262,6 +284,7 @@ export const OwnerDashboardPage: React.FC = () => {
                 <button
                   key={item.id}
                   type="button"
+                  data-tour={`nav-${item.id}`}
                   onClick={() => navigateTo(item.id)}
                   className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition ${
                     active
@@ -287,8 +310,8 @@ export const OwnerDashboardPage: React.FC = () => {
             className="flex w-full items-center justify-between rounded-xl border border-[#B58A42]/35 bg-[#F7F1E3] px-3 py-2 text-xs font-semibold text-[#966F2F] transition hover:border-[#B58A42]"
           >
             <span className="inline-flex items-center gap-2">
-              <BookOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
-              What is Where Guide
+              <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Interactive Tour
             </span>
           </button>
           {overview && (
@@ -343,8 +366,8 @@ export const OwnerDashboardPage: React.FC = () => {
               onClick={() => setGuideOpen(true)}
               className="inline-flex items-center gap-1 rounded-xl border border-[#B58A42]/35 bg-[#F7F1E3] px-2.5 py-1.5 text-xs font-semibold text-[#966F2F]"
             >
-              <BookOpen className="h-3.5 w-3.5" strokeWidth={1.75} />
-              Guide
+              <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Tour
             </button>
             <button
               type="button"
@@ -446,8 +469,8 @@ export const OwnerDashboardPage: React.FC = () => {
 
       <OwnerGuideModal
         open={guideOpen}
-        onClose={() => setGuideOpen(false)}
-        onJump={(nextTab, nextSub) => navigateTo(nextTab, nextSub)}
+        onClose={closeTour}
+        onJump={(nextTab, nextSub) => navigateTo(nextTab, nextSub, true)}
       />
     </div>
   );

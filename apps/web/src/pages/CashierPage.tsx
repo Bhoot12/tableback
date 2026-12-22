@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   LogOut,
   AlertCircle,
-  BookOpen,
+  Sparkles,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { StaffGuideModal } from '../components/QuickGuideModal';
@@ -87,6 +87,27 @@ export const CashierPage: React.FC = () => {
     const ok = Boolean(getToken('cashier')) && getSessionSlug('cashier') === normalizedSlug;
     setAuthed(ok);
   }, [normalizedSlug]);
+
+  useEffect(() => {
+    if (!authed) return;
+    try {
+      if (!localStorage.getItem('tb_staff_tour_seen')) {
+        const timer = window.setTimeout(() => setGuideOpen(true), 450);
+        return () => window.clearTimeout(timer);
+      }
+    } catch {
+      // ignore
+    }
+  }, [authed]);
+
+  const closeStaffTour = () => {
+    setGuideOpen(false);
+    try {
+      localStorage.setItem('tb_staff_tour_seen', '1');
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     if (!authed) return;
@@ -409,10 +430,11 @@ export const CashierPage: React.FC = () => {
               onClick={() => setGuideOpen(true)}
               className="inline-flex h-9 items-center gap-1 rounded-xl border border-[#B58A42]/35 bg-[#F7F1E3] px-2.5 text-xs font-semibold text-[#966F2F]"
             >
-              <BookOpen className="h-3.5 w-3.5" /> Guide
+              <Sparkles className="h-3.5 w-3.5" /> Tour
             </button>
             <button
               type="button"
+              data-tour="cashier-lock-btn"
               onClick={() => {
                 stopCamera();
                 setToken('cashier', null);
@@ -426,8 +448,8 @@ export const CashierPage: React.FC = () => {
         </header>
 
         {/* Scanner / Manual Mode Switcher */}
-        <div className="tb-card p-5">
-          <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-[#F3EEE5] p-1 text-xs font-semibold">
+        <div data-tour="cashier-scanner-area" className="tb-card p-5">
+          <div data-tour="cashier-mode-switch" className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-[#F3EEE5] p-1 text-xs font-semibold">
             <button
               type="button"
               onClick={() => {
@@ -629,7 +651,7 @@ export const CashierPage: React.FC = () => {
           Staff can only verify codes and add visit stamps. Owner controls stay private.
         </p>
       </div>
-      <StaffGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
+      <StaffGuideModal open={guideOpen} onClose={closeStaffTour} />
     </div>
   );
 };

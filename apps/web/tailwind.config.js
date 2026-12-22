@@ -1,47 +1,54 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
-  darkMode: 'class',
   theme: {
     extend: {
       colors: {
         canvas: 'var(--bg-canvas)',
         surface: 'var(--bg-surface)',
-        linen: 'var(--bg-subtle)',
+        inset: 'var(--bg-inset)',
+        linen: 'var(--bg-inset)',
         border: 'var(--border-subtle)',
         ink: 'var(--text-ink)',
         muted: 'var(--text-muted)',
-        pine: {
-          DEFAULT: 'var(--accent-primary)',
-          hover: 'var(--accent-primary-hover)',
-          soft: 'var(--accent-primary-soft)',
-        },
-        copper: {
+        gold: {
           DEFAULT: 'var(--accent-primary)',
           hover: 'var(--accent-primary-hover)',
           soft: 'var(--accent-primary-soft)',
         },
         sage: {
-          DEFAULT: '#059669',
-          soft: '#ECFDF5',
-        },
-        cobalt: {
-          DEFAULT: '#2563EB',
-          soft: '#EFF6FF',
+          DEFAULT: 'var(--status-sage)',
+          soft: 'var(--status-sage-soft)',
         },
         ochre: {
-          DEFAULT: '#D97706',
-          soft: '#FEF3C7',
+          DEFAULT: 'var(--status-warning)',
+          soft: 'var(--status-warning-soft)',
+        },
+        terracotta: {
+          DEFAULT: 'var(--status-error)',
+          soft: 'var(--status-error-soft)',
+        },
+        // Kept as aliases for any secondary component references
+        copper: {
+          DEFAULT: 'var(--accent-primary)',
+          hover: 'var(--accent-primary-hover)',
+          soft: 'var(--accent-primary-soft)',
+        },
+        pine: {
+          DEFAULT: 'var(--status-sage)',
+          hover: '#24553F',
+          soft: 'var(--status-sage-soft)',
         },
         brick: {
-          DEFAULT: '#DC2626',
-          soft: '#FEE2E2',
+          DEFAULT: 'var(--status-error)',
+          soft: 'var(--status-error-soft)',
         },
       },
       fontFamily: {
-        display: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
-        sans: ['"DM Sans"', 'system-ui', '-apple-system', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+        display: ['"Fraunces"', 'Georgia', 'serif'],
+        serif: ['"Fraunces"', 'Georgia', 'serif'],
+        sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
+        mono: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
       },
     },
   },

@@ -1,16 +1,20 @@
 import crypto from 'node:crypto';
+import bcrypt from 'bcryptjs';
 
 const ALGORITHM = 'aes-256-gcm';
+const BCRYPT_ROUNDS = 10;
 
 function getEncryptionKey(): Buffer {
-  const raw = process.env.ENCRYPTION_KEY;
+  const raw = process.env.ENCRYPTION_KEY?.trim();
   if (raw && /^[0-9a-fA-F]{64}$/.test(raw)) {
     return Buffer.from(raw, 'hex');
   }
   if (raw && raw.length >= 32) {
     return crypto.createHash('sha256').update(raw).digest();
   }
-  // Deterministic dev fallback so local sandbox works out of the box without .env
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('ENCRYPTION_KEY must be set in production (64 hex chars / 32+ chars)');
+  }
   return crypto
     .createHash('sha256')
     .update('tableback-local-dev-encryption-key-override-in-prod')
@@ -52,13 +56,25 @@ export function maskSecret(raw: string | null | undefined): string | null {
   return `•••${trimmed.slice(-4)}`;
 }
 
+/**
+ * Hashes passwords and PINs using bcrypt (cost 10).
+ */
 export function hashPin(pin: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(pin, salt, 64).toString('hex');
-  return `${salt}:${derived}`;
+  return bcrypt.hashSync(pin, BCRYPT_ROUNDS);
 }
 
+/**
+ * Verifies bcrypt hashes AND stays backwards-compatible with legacy salt:scrypt hashes.
+ */
 export function verifyPin(pin: string, storedHash: string): boolean {
+  if (!storedHash) return false;
+  if (storedHash.startsWith('$2a$') || storedHash.startsWith('$2b$') || storedHash.startsWith('$2y$')) {
+    try {
+      return bcrypt.compareSync(pin, storedHash);
+    } catch {
+      return false;
+    }
+  }
   const parts = storedHash.split(':');
   if (parts.length !== 2) return false;
   const [salt, keyHex] = parts;

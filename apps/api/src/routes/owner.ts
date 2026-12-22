@@ -7,11 +7,14 @@ import { calculatePlanCheckout, PLANS, TOPUP_PACKS, type Channel, type PlanTier,
 import { enforceQuotaAndExpiry, getQuotaSnapshot } from '../services/quota.js';
 import { analyzeSmsText, interpolateTemplate, isWithinPromoWindowIST, mapToDltTemplate } from '../services/smsParser.js';
 import { isBirthdayMatch, runAutomationsForCafe } from '../services/automations.js';
-import { exchangeMetaEmbeddedSignupCode, sendWhatsAppMessage } from '../adapters/whatsapp.js';
+import { sendWhatsAppMessage } from '../adapters/whatsapp.js';
 import { sendEmailMessage } from '../adapters/email.js';
 import { sendSmsMessage } from '../adapters/sms.js';
 import { createRazorpayOrder, finalizeApprovedPayment, generateInvoiceNumber, verifyRazorpaySignature } from '../adapters/payments.js';
 import { normalizeIndianPhone } from './public.js';
+import { INDIAN_FESTIVALS, previewScheduledForCafe } from '../services/scheduler.js';
+import { ensureTenantQuota } from '../services/creditGate.js';
+import { listPlanConfigs } from '../services/plans.js';
 
 export function createOwnerRouter(db: AppDb): Router {
   const router = Router();
@@ -102,6 +105,23 @@ export function createOwnerRouter(db: AppDb): Router {
       `)
       .all(cafeId);
 
+    const todayStartMs = new Date(new Date().setUTCHours(0, 0, 0, 0) - 5.5 * 3600 * 1000).getTime();
+    const monthStart = new Date();
+    monthStart.setUTCDate(1);
+    monthStart.setUTCHours(0, 0, 0, 0);
+    const todayScans = customerDates.filter((c) => new Date(c.created_at).getTime() >= todayStartMs).length;
+    const redeemedThisMonth = redemptionDates.filter((r) => new Date(r.created_at).getTime() >= monthStart.getTime()).length;
+    ensureTenantQuota(db, cafeId);
+    const tenantQuota = db.prepare('SELECT * FROM tenant_quotas WHERE cafe_id = ?').get(cafeId) as Record<string, unknown> | undefined;
+    const smsConfigured = Boolean(
+      process.env.SMS_API_KEY?.trim() &&
+      process.env.DLT_ENTITY_ID?.trim() &&
+      process.env.DLT_TEMPLATE_ID?.trim() &&
+      process.env.SMS_SENDER_ID?.trim()
+    );
+    const planConfigs = listPlanConfigs(db);
+    const activePlanCfg = planConfigs.find((p) => p.tier === cafe.plan_tier) || planConfigs[0];
+
     res.json({
       cafe: {
         ...cafe,
@@ -112,11 +132,32 @@ export function createOwnerRouter(db: AppDb): Router {
         totalGuests,
         optedInGuests,
         redeemedCount,
+        todayScans,
+        redeemedThisMonth,
+        estRepeatVisits: redeemedCount,
         repeatRevenueInr: revenueRow.total,
         tableScansThisWeek: totalScans,
         deliveryHealth,
       },
       quota,
+      credits: tenantQuota
+        ? {
+            monthKey: tenantQuota.month_key,
+            waMarketingRemaining: Number(tenantQuota.wa_marketing_remaining ?? 0),
+            waMarketingUsed: Number(tenantQuota.wa_marketing_used ?? 0),
+            waMarketingCap: activePlanCfg?.waMarketingCap ?? 0,
+            waUtilityRemaining: Number(tenantQuota.wa_utility_remaining ?? 0),
+            waUtilityUsed: Number(tenantQuota.wa_utility_used ?? 0),
+            waUtilityCap: activePlanCfg?.waUtilityCap ?? 0,
+            emailRemaining: Number(tenantQuota.email_remaining ?? 0),
+            emailUsed: Number(tenantQuota.email_used ?? 0),
+            emailCap: activePlanCfg?.emailCap ?? 0,
+            smsRemaining: Number(tenantQuota.sms_remaining ?? 0),
+            smsUsed: Number(tenantQuota.sms_used ?? 0),
+            smsCap: activePlanCfg?.smsCap ?? 0,
+          }
+        : null,
+      smsConfigured,
       series,
       upcomingBirthdays,
       topTables,
@@ -461,8 +502,8 @@ export function createOwnerRouter(db: AppDb): Router {
     }
 
     db.prepare(`
-      UPDATE campaigns SET sent_count = ?, status = 'COMPLETED' WHERE id = ?
-    `).run(sentCount, campaignId);
+      UPDATE campaigns SET sent_count = ?, status = 'COMPLETED' WHERE id = ? AND cafe_id = ?
+    `).run(sentCount, campaignId, cafeId);
 
     res.status(201).json({
       ok: true,
@@ -692,40 +733,13 @@ export function createOwnerRouter(db: AppDb): Router {
     res.json({ ok: true });
   });
 
-  router.post('/channels/whatsapp/embedded-signup', async (req, res) => {
-    const cafeId = req.session!.cafeId!;
-    const code = typeof req.body?.code === 'string' ? req.body.code : `sandbox_v5_${Date.now()}`;
-    const exchanged = await exchangeMetaEmbeddedSignupCode({
-      code,
-      wabaId: req.body?.wabaId,
-      phoneNumberId: req.body?.phoneNumberId,
-    });
-    const now = new Date().toISOString();
-    db.prepare(`
-      UPDATE cafe_channels
-      SET wa_mode = ?, wa_waba_id = ?, wa_phone_number_id = ?, wa_display_phone = ?,
-          wa_token_enc = ?, wa_token_hint = ?, updated_at = ?
-      WHERE cafe_id = ?
-    `).run(
-      exchanged.mode,
-      exchanged.wabaId,
-      exchanged.phoneNumberId,
-      exchanged.displayPhone,
-      encryptSecret(exchanged.accessToken),
-      maskSecret(exchanged.accessToken),
-      now,
-      cafeId
+  router.post('/channels/whatsapp/embedded-signup', (_req, res) => {
+    apiError(
+      res,
+      410,
+      'CENTRALIZED_CHANNELS',
+      'WhatsApp, Email, and SMS are managed centrally by TableBack. Cafe owners do not need to connect Meta WABA or enter API keys.'
     );
-    res.json({
-      ok: true,
-      connection: {
-        waMode: exchanged.mode,
-        waWabaId: exchanged.wabaId,
-        waPhoneNumberId: exchanged.phoneNumberId,
-        waDisplayPhone: exchanged.displayPhone,
-        waTokenHint: maskSecret(exchanged.accessToken),
-      },
-    });
   });
 
   router.post('/channels/test-email', async (req, res) => {
@@ -764,8 +778,10 @@ export function createOwnerRouter(db: AppDb): Router {
       .prepare('SELECT id, invoice_number as invoiceNumber, kind, plan_tier as planTier, months, topup_pack as topupPack, amount_inr as amountInr, setup_fee_waived as setupFeeWaived, method, status, utr_number as utrNumber, admin_note as adminNote, created_at as createdAt, verified_at as verifiedAt FROM payments WHERE cafe_id = ? ORDER BY created_at DESC')
       .all(cafeId);
 
+    const planConfigs = listPlanConfigs(db);
     res.json({
-      plans: Object.values(PLANS),
+      plans: planConfigs,
+      legacyPlans: Object.values(PLANS),
       topups: Object.values(TOPUP_PACKS),
       quota,
       payments,
@@ -803,6 +819,15 @@ export function createOwnerRouter(db: AppDb): Router {
 
     const invoiceNumber = generateInvoiceNumber(db);
     const order = await createRazorpayOrder(amountInr, invoiceNumber);
+    if (!order.ok || !order.orderId) {
+      apiError(
+        res,
+        order.mode === 'unconfigured' ? 503 : 502,
+        order.mode === 'unconfigured' ? 'MISSING_CREDENTIAL' : 'RAZORPAY_ERROR',
+        order.error || 'Could not create Razorpay order. Please use manual UPI fallback.'
+      );
+      return;
+    }
     const paymentId = newId('pay');
 
     db.prepare(`
@@ -1214,6 +1239,50 @@ export function createOwnerRouter(db: AppDb): Router {
       return;
     }
     res.json({ ok: true });
+  });
+
+  // --- DRY-RUN SCHEDULED PREVIEW (Exact recipient counts + estimated credit deductions) ---
+  router.post('/automations/dry-run', (req, res) => {
+    const cafeId = req.session!.cafeId!;
+    const refDate = req.body?.date ? new Date(String(req.body.date)) : new Date();
+    const safeDate = Number.isNaN(refDate.getTime()) ? new Date() : refDate;
+    const preview = previewScheduledForCafe(db, cafeId, safeDate);
+    res.json({ ok: true, ...preview });
+  });
+
+  // --- PREPAID CREDITS & LEDGER ---
+  router.get('/credits', (req, res) => {
+    const cafeId = req.session!.cafeId!;
+    ensureTenantQuota(db, cafeId);
+    const balance = db.prepare('SELECT * FROM tenant_quotas WHERE cafe_id = ?').get(cafeId);
+    const ledger = db
+      .prepare('SELECT id, channel, delta, balance_after as balanceAfter, reason, ref_id as refId, created_at as createdAt FROM credit_ledger WHERE cafe_id = ? ORDER BY created_at DESC LIMIT 60')
+      .all(cafeId);
+    res.json({ balance, ledger, plans: listPlanConfigs(db) });
+  });
+
+  // --- INDIAN FESTIVALS SELECTION ---
+  router.get('/festivals', (req, res) => {
+    const cafeId = req.session!.cafeId!;
+    const row = db.prepare('SELECT selected_festivals_json FROM cafes WHERE id = ?').get(cafeId) as { selected_festivals_json?: string } | undefined;
+    let selected: string[] = [];
+    try {
+      selected = row?.selected_festivals_json ? JSON.parse(row.selected_festivals_json) : [];
+    } catch {
+      selected = [];
+    }
+    res.json({ available: INDIAN_FESTIVALS, selected });
+  });
+
+  router.put('/festivals', (req, res) => {
+    const cafeId = req.session!.cafeId!;
+    const parsed = z.object({ selected: z.array(z.string()).max(20) }).safeParse(req.body);
+    if (!parsed.success) {
+      apiError(res, 422, 'VALIDATION_ERROR', 'selected must be an array of festival IDs');
+      return;
+    }
+    db.prepare('UPDATE cafes SET selected_festivals_json = ? WHERE id = ?').run(JSON.stringify(parsed.data.selected), cafeId);
+    res.json({ ok: true, selected: parsed.data.selected });
   });
 
   // --- SANDBOX OUTBOX ---

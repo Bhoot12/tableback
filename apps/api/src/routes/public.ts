@@ -6,6 +6,8 @@ import { generateCouponCode, newId } from '../lib/crypto.js';
 import { enforceQuotaAndExpiry } from '../services/quota.js';
 import { sendEmailMessage } from '../adapters/email.js';
 import { sendWhatsAppMessage } from '../adapters/whatsapp.js';
+import { sendDltSms } from '../services/sms/index.js';
+import { listPlanConfigs } from '../services/plans.js';
 
 export function normalizeIndianPhone(raw: string): string {
   const digits = raw.replace(/\D/g, '');
@@ -52,7 +54,11 @@ export function isPlausibleIndianPhone(phone: string): boolean {
 export function createPublicRouter(db: AppDb): Router {
   const router = Router();
 
-  router.post('/:slug/send-otp', (req, res) => {
+  router.get('/plans', (_req, res) => {
+    res.json({ plans: listPlanConfigs(db) });
+  });
+
+  router.post('/:slug/send-otp', async (req, res) => {
     const slug = req.params.slug.toLowerCase();
     const cafe = db.prepare('SELECT id, name FROM cafes WHERE slug = ?').get(slug) as { id: string; name: string } | undefined;
     if (!cafe) {
@@ -67,6 +73,8 @@ export function createPublicRouter(db: AppDb): Router {
     const otp = String(Math.floor(1000 + Math.random() * 9000));
     const now = new Date();
     const expires = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
+    const otpText = `Your ${cafe.name} verification code is ${otp}. Valid for 10 min.`;
+
     db.prepare('INSERT INTO security_codes (id, cafe_id, code, purpose, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
       newId('otp'),
       cafe.id,
@@ -75,17 +83,41 @@ export function createPublicRouter(db: AppDb): Router {
       expires,
       now.toISOString()
     );
-    db.prepare(`
-      INSERT INTO message_logs (id, cafe_id, automation_type, channel, adapter, recipient, body, status, created_at)
-      VALUES (?, ?, 'PHONE_OTP', 'sms', 'sandbox', ?, ?, 'SANDBOX', ?)
-    `).run(newId('msg'), cafe.id, phone, `Your ${cafe.name} verification code is ${otp}. Valid for 10 min.`, now.toISOString());
 
-    const hasLiveSms = Boolean(process.env.FAST2SMS_API_KEY || process.env.MSG91_AUTH_KEY);
+    const smsRes = await sendDltSms({
+      to: phone,
+      body: otpText,
+      variableValues: [otp, cafe.name],
+      kind: 'otp',
+    });
+
+    db.prepare(`
+      INSERT INTO message_logs (
+        id, cafe_id, automation_type, channel, adapter, recipient, body, status,
+        reason, provider_message_id, provider_http_status, provider_error_code, provider_error_detail, created_at
+      ) VALUES (?, ?, 'PHONE_OTP', 'sms', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      newId('msg'),
+      cafe.id,
+      smsRes.adapter,
+      phone,
+      otpText,
+      smsRes.status,
+      smsRes.error || null,
+      smsRes.providerMessageId || null,
+      smsRes.httpStatus || null,
+      smsRes.errorCode || null,
+      smsRes.rawError || smsRes.error || null,
+      now.toISOString()
+    );
+
     res.json({
       ok: true,
       expiresInMinutes: 10,
-      otpMode: hasLiveSms ? 'sms' : 'test',
-      ...(hasLiveSms ? {} : { sandboxOtp: otp }),
+      otpMode: smsRes.ok ? 'sms' : smsRes.status === 'MISSING_CREDENTIAL' ? 'pending_dlt' : 'failed',
+      smsStatus: smsRes.status,
+      ...(smsRes.error ? { smsError: smsRes.error } : {}),
+      ...(process.env.NODE_ENV !== 'production' ? { sandboxOtp: otp } : {}),
     });
   });
 
@@ -270,12 +302,30 @@ export function createPublicRouter(db: AppDb): Router {
       now
     );
 
+    const passExpiresAt = new Date(Date.now() + 30 * 86400 * 1000).toISOString();
+    db.prepare(`
+      INSERT OR IGNORE INTO qr_passes (id, cafe_id, customer_id, coupon_code, status, expires_at, created_at)
+      VALUES (?, ?, ?, ?, 'active', ?, ?)
+    `).run(newId('pass'), cafe.id, customerId, couponCode, passExpiresAt, now);
+
     // Note: table scan_count is incremented on GET /:slug?table=... (do not double-count on signup)
 
     // Trigger welcome message only if automation enabled and plan active
     const auto = db.prepare('SELECT welcome_enabled, welcome_channel FROM automations WHERE cafe_id = ?').get(cafe.id) as
       | { welcome_enabled: number; welcome_channel: 'email' | 'whatsapp' | 'sms' }
       | undefined;
+
+    let delivery: {
+      attempted: boolean;
+      channel: 'email' | 'whatsapp' | 'none';
+      status: 'SENT' | 'DELIVERED' | 'FAILED' | 'MISSING_CREDENTIAL' | 'QUOTA_EXHAUSTED' | 'NOT_SENT';
+      detail: string;
+    } = {
+      attempted: false,
+      channel: 'none',
+      status: 'NOT_SENT',
+      detail: 'Saved below — screenshot anytime',
+    };
 
     if (auto?.welcome_enabled) {
       const targetChannel = auto.welcome_channel === 'email' && !cleanEmail ? 'whatsapp' : auto.welcome_channel;
@@ -300,31 +350,67 @@ export function createPublicRouter(db: AppDb): Router {
             couponCode,
           });
           db.prepare(`
-            INSERT INTO message_logs (id, cafe_id, customer_id, automation_type, channel, adapter, recipient, subject, body, html_body, status, created_at)
-            VALUES (?, ?, ?, 'WELCOME', 'email', ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO message_logs (id, cafe_id, customer_id, automation_type, channel, adapter, recipient, subject, body, html_body, status, reason, created_at)
+            VALUES (?, ?, ?, 'WELCOME', 'email', ?, ?, ?, ?, ?, ?, ?, ?)
           `).run(
             newId('msg'), cafe.id, customerId, emailRes.adapter, cleanEmail,
             `Your ${cafe.name} welcome treat`, msgBody, emailRes.htmlBody,
-            gate.fallback ? 'FALLBACK_EMAIL' : emailRes.status, now
+            gate.fallback ? 'FALLBACK_EMAIL' : emailRes.status, emailRes.error || null, now
           );
+          delivery = {
+            attempted: true,
+            channel: 'email',
+            status: emailRes.ok ? 'SENT' : emailRes.status === 'MISSING_CREDENTIAL' ? 'MISSING_CREDENTIAL' : 'FAILED',
+            detail: emailRes.ok
+              ? 'Sent to your email'
+              : emailRes.status === 'MISSING_CREDENTIAL'
+                ? 'Saved below — screenshot anytime'
+                : 'Email delayed — saved below',
+          };
         } else if (gate.effectiveChannel === 'whatsapp') {
-          const waRes = await sendWhatsAppMessage({ channels, to: phone, body: msgBody });
+          const receiptBody = `Hi ${parsed.data.name.split(' ')[0]}, your ${cafe.name} pass code ${couponCode} is ready to show at billing.`;
+          const waRes = await sendWhatsAppMessage({
+            channels,
+            to: phone,
+            body: receiptBody,
+            category: 'UTILITY',
+            bodyParams: [parsed.data.name.split(' ')[0], cafe.name, couponCode],
+          });
           db.prepare(`
-            INSERT INTO message_logs (id, cafe_id, customer_id, automation_type, channel, adapter, recipient, body, status, created_at)
-            VALUES (?, ?, ?, 'WELCOME', 'whatsapp', ?, ?, ?, ?, ?)
-          `).run(newId('msg'), cafe.id, customerId, waRes.adapter, phone, msgBody, waRes.status, now);
+            INSERT INTO message_logs (id, cafe_id, customer_id, automation_type, channel, adapter, recipient, body, status, reason, created_at)
+            VALUES (?, ?, ?, 'WELCOME', 'whatsapp', ?, ?, ?, ?, ?, ?)
+          `).run(newId('msg'), cafe.id, customerId, waRes.adapter, phone, receiptBody, waRes.status, waRes.error || null, now);
+          delivery = {
+            attempted: true,
+            channel: 'whatsapp',
+            status: waRes.ok ? 'SENT' : waRes.status === 'MISSING_CREDENTIAL' ? 'MISSING_CREDENTIAL' : 'FAILED',
+            detail: waRes.ok
+              ? 'Sent to WhatsApp'
+              : waRes.status === 'MISSING_CREDENTIAL'
+                ? 'Saved below — screenshot anytime'
+                : 'WhatsApp delayed — saved below',
+          };
         }
+      } else {
+        delivery = {
+          attempted: false,
+          channel: 'none',
+          status: 'QUOTA_EXHAUSTED',
+          detail: 'Saved below — screenshot anytime',
+        };
       }
     }
 
     res.status(201).json({
       duplicate: false,
-      message: 'Pass unlocked! Scratch below to reveal your code.',
+      message: 'Your reward pass is ready below.',
+      delivery,
       pass: {
         name: parsed.data.name,
         phone,
         couponCode,
         redeemed: false,
+        expiresAt: passExpiresAt,
         stampsCount: 1,
         stampTarget: cafe.stamp_target,
         stampReward: cafe.stamp_reward,

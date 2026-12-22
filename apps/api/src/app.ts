@@ -1,18 +1,30 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
-import type { AppDb } from './db/client.js';
+import fs from 'node:fs';
+import path from 'node:path';
+import { checkDatabaseHealth, type AppDb } from './db/client.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createPublicRouter } from './routes/public.js';
 import { createCashierRouter } from './routes/cashier.js';
 import { createOwnerRouter } from './routes/owner.js';
 import { createAdminRouter } from './routes/admin.js';
-import { finalizeApprovedPayment, verifyRazorpaySignature } from './adapters/payments.js';
-import { newId } from './lib/crypto.js';
+import { createWebhooksRouter } from './routes/webhooks.js';
+import { createJobsRouter } from './routes/jobs.js';
 
 export function createApp(db: AppDb) {
   const app = express();
+
+  app.set('trust proxy', 1);
+
+  app.use(
+    helmet({
+      crossOriginResourcePolicy: { policy: 'cross-origin' },
+      contentSecurityPolicy: false,
+    })
+  );
 
   const allowedOrigins = (
     process.env.CORS_ORIGINS ||
@@ -44,54 +56,62 @@ export function createApp(db: AppDb) {
 
   app.use(cookieParser());
 
-  // Razorpay webhook needs raw body string for HMAC-SHA256 verification
-  app.post('/api/webhooks/razorpay', express.raw({ type: 'application/json' }), (req, res) => {
-    const secret = process.env.RAZORPAY_WEBHOOK_SECRET || 'tableback_sandbox_webhook_secret';
-    const signature = (req.headers['x-razorpay-signature'] as string) || '';
-    const rawBody = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : JSON.stringify(req.body);
-
-    if (!verifyRazorpaySignature(rawBody, signature, secret)) {
-      res.status(401).json({ error: { code: 'INVALID_WEBHOOK_SIGNATURE', message: 'Invalid HMAC signature' } });
-      return;
-    }
-
-    const payload = JSON.parse(rawBody) as {
-      event?: string;
-      payload?: { payment?: { entity?: { id?: string; order_id?: string } } };
-    };
-    const orderId = payload?.payload?.payment?.entity?.order_id;
-    const payId = payload?.payload?.payment?.entity?.id;
-
-    if (orderId) {
-      const row = db.prepare('SELECT id FROM payments WHERE razorpay_order_id = ?').get(orderId) as { id: string } | undefined;
-      if (row) {
-        finalizeApprovedPayment(db, row.id, {
-          actorRole: 'razorpay_webhook',
-          razorpayPaymentId: payId,
-        });
-      }
-    }
-
-    db.prepare("INSERT INTO audit_logs (id, actor_role, action, details_json, created_at) VALUES (?, 'razorpay_webhook', ?, ?, ?)").run(
-      newId('aud'), payload.event || 'webhook', rawBody.slice(0, 500), new Date().toISOString()
-    );
-    res.json({ ok: true });
-  });
+  // Raw body middleware MUST run BEFORE express.json() for HMAC signature verification
+  app.use('/api/webhooks/meta', express.raw({ type: 'application/json', limit: '2mb' }));
+  app.use('/api/webhooks/razorpay', express.raw({ type: 'application/json', limit: '2mb' }));
 
   app.use(express.json({ limit: '5mb' }));
 
+  // Rate limiters
   const apiLimiter = rateLimit({
     windowMs: 60 * 1000,
     max: 300,
     standardHeaders: true,
     legacyHeaders: false,
   });
-  app.use('/api', apiLimiter);
-
-  app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok', service: 'tableback-api', mode: process.env.NODE_ENV || 'development' });
+  const authLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: { code: 'RATE_LIMITED', message: 'Too many login attempts. Please wait a minute.' } },
+  });
+  const publicLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: { code: 'RATE_LIMITED', message: 'Too many requests. Please slow down.' } },
+  });
+  const redeemLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: { code: 'RATE_LIMITED', message: 'Too many redemption requests. Please wait a moment.' } },
   });
 
+  app.use('/api', apiLimiter);
+  app.use('/api/auth', authLimiter);
+  app.use('/api/public', publicLimiter);
+  app.use('/api/cashier/redeem', redeemLimiter);
+
+  // Health endpoints
+  const healthHandler = async (_req: express.Request, res: express.Response) => {
+    const dbHealth = await checkDatabaseHealth(db);
+    const status = dbHealth.ok ? 200 : 503;
+    res.status(status).json({
+      status: dbHealth.ok ? 'ok' : 'degraded',
+      service: 'tableback-api',
+      mode: process.env.NODE_ENV || 'development',
+      database: dbHealth,
+      timestamp: new Date().toISOString(),
+    });
+  };
+  app.get('/healthz', healthHandler);
+  app.get('/api/health', healthHandler);
+
+  // Demo directory (strictly disabled in production unless explicitly enabled)
   app.get('/api/demo/directory', (_req, res) => {
     if (process.env.NODE_ENV === 'production' && process.env.DEMO_MODE !== 'true') {
       res.status(404).json({ error: { code: 'DISABLED', message: 'Demo directory disabled in production' } });
@@ -100,26 +120,30 @@ export function createApp(db: AppDb) {
     const cafes = db
       .prepare('SELECT slug, name, city, plan_tier as planTier, accent_color as accentColor, logo_initials as logoInitials FROM cafes ORDER BY created_at ASC')
       .all();
-    res.json({
-      demoMode: true,
-      cafes,
-      hints: {
-        brewbean: { ownerPin: '1234', cashierPin: '0000' },
-        chaihub: { ownerPin: '2222', cashierPin: '0000' },
-        crumbcrust: { ownerPin: '3333', cashierPin: '0000' },
-        admin: {
-          email: process.env.ADMIN_EMAIL || 'admin@tableback.in',
-          password: process.env.ADMIN_PASSWORD || 'TableBackAdmin@2026',
-        },
-      },
-    });
+    res.json({ demoMode: true, cafes });
   });
 
+  // API Routes
+  app.use('/api/webhooks', createWebhooksRouter(db));
+  app.use('/api/jobs', createJobsRouter(db));
   app.use('/api/auth', createAuthRouter(db));
   app.use('/api/public', createPublicRouter(db));
   app.use('/api/cashier', createCashierRouter(db));
   app.use('/api/owner', createOwnerRouter(db));
   app.use('/api/admin', createAdminRouter(db));
+
+  // Single-origin production hosting: serve built frontend static assets when available
+  const webDistCandidates = [
+    path.resolve(process.cwd(), '../web/dist'),
+    path.resolve(process.cwd(), 'apps/web/dist'),
+  ];
+  const webDist = webDistCandidates.find((p) => fs.existsSync(path.join(p, 'index.html')));
+  if (webDist && process.env.SERVE_STATIC !== 'false') {
+    app.use(express.static(webDist, { maxAge: '1d' }));
+    app.get(/^\/(?!api\/|healthz).*/, (_req, res) => {
+      res.sendFile(path.join(webDist, 'index.html'));
+    });
+  }
 
   // Global error handler
   app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

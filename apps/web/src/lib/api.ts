@@ -1,6 +1,4 @@
-import { handleStaticFallback } from './staticSandbox';
-
-const API_BASE = import.meta.env.VITE_API_URL || '';
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
 
 export function getToken(scope: 'owner' | 'cashier' | 'admin' = 'owner'): string | null {
   return localStorage.getItem(`tb_token_${scope}`);
@@ -10,15 +8,28 @@ export function getSessionSlug(scope: 'owner' | 'cashier'): string | null {
   return localStorage.getItem(`tb_slug_${scope}`);
 }
 
-export function setToken(scope: 'owner' | 'cashier' | 'admin', token: string | null, slug?: string) {
+export function getSessionName(scope: 'owner' | 'cashier' | 'admin'): string | null {
+  return localStorage.getItem(`tb_name_${scope}`);
+}
+
+export function setToken(
+  scope: 'owner' | 'cashier' | 'admin',
+  token: string | null,
+  slug?: string,
+  name?: string
+) {
   if (token) {
     localStorage.setItem(`tb_token_${scope}`, token);
     if (slug && (scope === 'owner' || scope === 'cashier')) {
       localStorage.setItem(`tb_slug_${scope}`, slug.toLowerCase());
     }
+    if (name) {
+      localStorage.setItem(`tb_name_${scope}`, name);
+    }
   } else {
     localStorage.removeItem(`tb_token_${scope}`);
     localStorage.removeItem(`tb_slug_${scope}`);
+    localStorage.removeItem(`tb_name_${scope}`);
   }
 }
 
@@ -41,6 +52,7 @@ export async function apiFetch<T>(
   const { scope, headers, ...rest } = options;
   const token = scope ? getToken(scope) : null;
   let res: Response | null = null;
+
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       res = await fetch(`${API_BASE}${path}`, {
@@ -53,34 +65,25 @@ export async function apiFetch<T>(
         },
       });
       if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt === 0 && API_BASE) {
-        await new Promise((r) => setTimeout(r, 3500));
+        await new Promise((r) => setTimeout(r, 2500));
         continue;
       }
       break;
     } catch {
-      if (!API_BASE && path.startsWith('/api/')) {
-        const parsedBody = typeof rest.body === 'string' ? JSON.parse(rest.body) : undefined;
-        return handleStaticFallback<T>(path, rest.method || 'GET', parsedBody, scope);
-      }
       if (attempt === 0 && API_BASE) {
-        await new Promise((r) => setTimeout(r, 3500));
+        await new Promise((r) => setTimeout(r, 2500));
         continue;
       }
       throw new ApiError(
-        'Server is waking up or internet is slow. Please wait 10 seconds and tap again.',
+        'Could not reach the TableBack server. Check your connection and try again.',
         'NETWORK_ERROR',
         503
       );
     }
   }
-  if (!res) {
-    throw new ApiError('Unable to reach server. Check your internet connection.', 'NETWORK_ERROR', 503);
-  }
 
-  const contentType = res.headers.get('content-type') || '';
-  if (!API_BASE && path.startsWith('/api/') && (res.status === 404 || contentType.includes('text/html'))) {
-    const parsedBody = typeof rest.body === 'string' ? JSON.parse(rest.body) : undefined;
-    return handleStaticFallback<T>(path, rest.method || 'GET', parsedBody, scope);
+  if (!res) {
+    throw new ApiError('Unable to reach server. Please try again.', 'NETWORK_ERROR', 503);
   }
 
   const text = await res.text();
@@ -105,4 +108,15 @@ export async function apiFetch<T>(
 
 export function formatInr(amount: number): string {
   return `₹${Math.round(amount).toLocaleString('en-IN')}`;
+}
+
+export function formatShortDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+export function csvUrl(path: string): string {
+  return `${API_BASE}${path}`;
 }

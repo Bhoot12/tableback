@@ -1,12 +1,12 @@
 import React from 'react';
 
 interface BrandLogoProps {
-  inverted?: boolean;
-  size?: 'sm' | 'md';
+  size?: 'sm' | 'md' | 'lg';
+  subtext?: string;
 }
 
-export const BrandLogo: React.FC<BrandLogoProps> = ({ inverted = false, size = 'md' }) => {
-  const iconSize = size === 'sm' ? 28 : 34;
+export const BrandLogo: React.FC<BrandLogoProps> = ({ size = 'md', subtext }) => {
+  const iconSize = size === 'sm' ? 28 : size === 'lg' ? 40 : 34;
   return (
     <div className="inline-flex items-center gap-2.5 select-none">
       <svg
@@ -21,31 +21,45 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({ inverted = false, size = '
           width="36"
           height="36"
           rx="10"
-          fill={inverted ? '#FFFFFF' : '#090B0E'}
+          fill="#1F1A17"
         />
-        {/* Minimalist architectural "T" + return-loop mark */}
+        <rect
+          x="3"
+          y="3"
+          width="30"
+          height="30"
+          rx="7.5"
+          stroke="#B58A42"
+          strokeWidth="1"
+          strokeOpacity="0.45"
+        />
         <path
-          d="M9.5 12H26.5M18 12V24.5"
-          stroke={inverted ? '#090B0E' : '#FFFFFF'}
-          strokeWidth="2.8"
+          d="M10 12.5H26M18 12.5V24"
+          stroke="#FAF7F2"
+          strokeWidth="2.4"
           strokeLinecap="round"
         />
         <path
-          d="M23.5 18.5C25.433 18.5 27 20.067 27 22C27 23.933 25.433 25.5 23.5 25.5H20.5"
-          stroke="#10B981"
-          strokeWidth="2.6"
+          d="M22.5 18.5C24.5 18.5 26 20 26 21.8C26 23.6 24.5 25 22.5 25H19.5"
+          stroke="#B58A42"
+          strokeWidth="2.2"
           strokeLinecap="round"
         />
-        <circle cx="11.5" cy="23.5" r="2.1" fill="#10B981" />
+        <circle cx="11.5" cy="23.5" r="1.9" fill="#B58A42" />
       </svg>
       <div className="leading-none">
         <span
-          className={`font-display block font-extrabold tracking-tight ${
-            size === 'sm' ? 'text-[15px]' : 'text-[17px]'
-          } ${inverted ? 'text-white' : 'text-[#090B0E]'}`}
+          className={`font-display block font-semibold tracking-tight text-[#1F1A17] ${
+            size === 'sm' ? 'text-[17px]' : size === 'lg' ? 'text-[22px]' : 'text-[19px]'
+          }`}
         >
           TableBack
         </span>
+        {subtext && (
+          <span className="mt-0.5 block text-[11px] font-medium text-[#6B6056]">
+            {subtext}
+          </span>
+        )}
       </div>
     </div>
   );

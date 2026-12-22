@@ -75,7 +75,7 @@ export function createAuthRouter(db: AppDb): Router {
 
     const cafeId = newId('cafe');
     const now = new Date().toISOString();
-    const tenYearsLater = new Date(Date.now() + 10 * 365 * 86400 * 1000).toISOString();
+    const trialExpires = new Date(Date.now() + 7 * 86400 * 1000).toISOString();
     const lettersOnly = d.name.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
     const initials = (lettersOnly.slice(0, 2) || 'TB').padEnd(2, 'S');
     const prefix = (lettersOnly.slice(0, 3) || 'TBK').padEnd(3, 'X');
@@ -100,6 +100,9 @@ export function createAuthRouter(db: AppDb): Router {
           ? `₹${discountValue} OFF your next bill`
           : 'Free gift on your next visit');
 
+    const ownerPinHash = hashPin(d.ownerPin);
+    const cashierPinHash = hashPin(d.cashierPin);
+
     db.prepare(`
       INSERT INTO cafes (
         id, slug, name, tagline, city, accent_color, logo_initials,
@@ -108,14 +111,14 @@ export function createAuthRouter(db: AppDb): Router {
         coupon_prefix, plan_tier, plan_status, plan_expires_at, billing_cycle_start,
         stamp_card_enabled, stamp_target, stamp_reward, wa_community_url,
         auto_fallback_email, owner_pin_hash, cashier_pin_hash, staff_pin_version, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'all', 30, ?, 'pro', 'active', ?, ?, ?, ?, ?, ?, 0, ?, ?, 1, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'all', 30, ?, 'starter', 'active', ?, ?, ?, ?, ?, ?, 0, ?, ?, 1, ?)
     `).run(
       cafeId,
       slug,
       d.name,
       d.city,
       d.city,
-      '#059669',
+      '#B85A2B',
       initials,
       offerTitle,
       d.offerMinBill && d.offerMinBill > 0
@@ -125,16 +128,26 @@ export function createAuthRouter(db: AppDb): Router {
       discountValue,
       d.offerMinBill ?? 0,
       prefix,
-      tenYearsLater,
+      trialExpires,
       now,
       d.stampCardEnabled ? 1 : 0,
       d.stampTarget ?? 5,
       d.stampReward?.trim() || 'Free item',
       waUrl,
-      hashPin(d.ownerPin),
-      hashPin(d.cashierPin),
+      ownerPinHash,
+      cashierPinHash,
       now
     );
+
+    db.prepare(`
+      INSERT INTO users (id, cafe_id, role, name, pin_hash, is_active, created_at)
+      VALUES (?, ?, 'cafe_owner', ?, ?, 1, ?)
+    `).run(newId('usr'), cafeId, `${d.name} Owner`, ownerPinHash, now);
+
+    db.prepare(`
+      INSERT INTO users (id, cafe_id, role, name, pin_hash, is_active, created_at)
+      VALUES (?, ?, 'cashier', ?, ?, 1, ?)
+    `).run(newId('usr'), cafeId, `${d.name} Cashier`, cashierPinHash, now);
 
     db.prepare(`
       INSERT INTO cafe_quotas (cafe_id, month_key, email_used, email_topup, wa_used, wa_topup, sms_used, sms_topup, updated_at)
@@ -142,8 +155,18 @@ export function createAuthRouter(db: AppDb): Router {
     `).run(cafeId, currentMonthKey(), now);
 
     db.prepare(`
+      INSERT INTO tenant_quotas (cafe_id, month_key, wa_marketing_remaining, wa_utility_remaining, email_remaining, sms_remaining, wa_marketing_used, wa_utility_used, email_used, sms_used, updated_at)
+      VALUES (?, ?, 200, 300, 500, 0, 0, 0, 0, 0, ?)
+    `).run(cafeId, currentMonthKey(), now);
+
+    db.prepare(`
+      INSERT INTO subscriptions (id, cafe_id, plan_tier, amount_inr, provider, status, starts_at, ends_at, created_at)
+      VALUES (?, ?, 'starter', 0, 'trial', 'active', ?, ?, ?)
+    `).run(newId('sub'), cafeId, now, trialExpires, now);
+
+    db.prepare(`
       INSERT INTO cafe_channels (cafe_id, wa_mode, email_mode, sms_mode, updated_at)
-      VALUES (?, 'community', 'sandbox', 'sim', ?)
+      VALUES (?, 'central', 'central_brevo', 'central_dlt', ?)
     `).run(cafeId, now);
 
     db.prepare(`
@@ -221,6 +244,7 @@ export function createAuthRouter(db: AppDb): Router {
     res.cookie(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
       maxAge: 7 * 86400 * 1000,
     });
     res.json({ token, session: sessionPayload });
@@ -258,6 +282,7 @@ export function createAuthRouter(db: AppDb): Router {
     res.cookie(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
       maxAge: 7 * 86400 * 1000,
     });
     res.json({ token, session: sessionPayload });

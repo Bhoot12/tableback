@@ -21,9 +21,15 @@ apps/web/android/local.properties
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
+*.db
+*.db-shm
+*.db-wal
 data/
 .env
-.env.local
+.env.*
+!.env.example
+*.pem
+*.key
 PROJECT_HANDOFF.md
 
 # Netlify & OS

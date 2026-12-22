@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
 import type { Request, Response, NextFunction } from 'express';
 
-export type SessionRole = 'owner' | 'cashier' | 'admin';
+export type SessionRole = 'owner' | 'cashier' | 'admin' | 'cafe_owner' | 'super_admin';
 
 export interface SessionPayload {
   role: SessionRole;
@@ -17,6 +17,7 @@ declare global {
   namespace Express {
     interface Request {
       session?: SessionPayload;
+      rawBody?: Buffer;
     }
   }
 }
@@ -24,7 +25,18 @@ declare global {
 export const SESSION_COOKIE_NAME = 'tb_session';
 
 function getJwtSecret(): string {
-  return process.env.JWT_SECRET || 'tableback-dev-jwt-secret-change-in-production-32bytes';
+  const secret = process.env.JWT_SECRET?.trim();
+  if (secret && secret.length >= 16) return secret;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('JWT_SECRET must be set in production (at least 16 characters)');
+  }
+  return 'tableback-dev-jwt-secret-change-in-production-32bytes';
+}
+
+export function normalizeRole(role: SessionRole): 'super_admin' | 'cafe_owner' | 'cashier' {
+  if (role === 'admin' || role === 'super_admin') return 'super_admin';
+  if (role === 'owner' || role === 'cafe_owner') return 'cafe_owner';
+  return 'cashier';
 }
 
 export function signSession(payload: SessionPayload): string {
@@ -52,6 +64,7 @@ export function extractToken(req: Request): string | null {
 }
 
 export function requireRole(allowedRoles: SessionRole[]) {
+  const normalizedAllowed = new Set(allowedRoles.map(normalizeRole));
   return (req: Request, res: Response, next: NextFunction) => {
     const token = extractToken(req);
     if (!token) {
@@ -67,7 +80,7 @@ export function requireRole(allowedRoles: SessionRole[]) {
       });
       return;
     }
-    if (!allowedRoles.includes(payload.role)) {
+    if (!normalizedAllowed.has(normalizeRole(payload.role))) {
       res.status(403).json({
         error: {
           code: 'FORBIDDEN',

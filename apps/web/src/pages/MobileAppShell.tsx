@@ -754,7 +754,7 @@ export const MobileAppShell: React.FC = () => {
         />
         <div className="relative z-10 w-full max-w-md">
           <div className="flex flex-col items-center text-center mb-6">
-            <BrandLogo inverted />
+            <BrandLogo size="sm" />
             <h1 className="font-display mt-4 text-3xl font-extrabold text-white tracking-tight">
               Your Counter, Upgraded.
             </h1>

@@ -65,15 +65,15 @@ describe('TableBack Core Business Invariants', () => {
     expect(second.body.pass.couponCode).toBe(code1);
   });
 
-  it('2. enforces atomic hard quota cap (150/150), top-up unlock, and expiry lock', () => {
-    // Set brewbean WA to 149/150
-    db.prepare("UPDATE cafe_quotas SET wa_used = 149, wa_topup = 0 WHERE cafe_id = 'cafe_brewbean'").run();
+  it('2. enforces atomic hard quota cap (450/450), top-up unlock, and expiry lock', () => {
+    // Set brewbean (Growth ₹1,000/mo) WA to 449/450
+    db.prepare("UPDATE cafe_quotas SET wa_used = 449, wa_topup = 0 WHERE cafe_id = 'cafe_brewbean'").run();
 
     const ok1 = enforceQuotaAndExpiry(db, { cafeId: 'cafe_brewbean', channel: 'whatsapp', count: 1 });
     expect(ok1.allowed).toBe(true);
     expect(ok1.remaining).toBe(0);
 
-    // 151st blocked cleanly
+    // 451st blocked cleanly
     const blocked = enforceQuotaAndExpiry(db, { cafeId: 'cafe_brewbean', channel: 'whatsapp', count: 1 });
     expect(blocked.allowed).toBe(false);
     expect(blocked.code).toBe('CAP_EXCEEDED');
@@ -357,7 +357,7 @@ describe('TableBack Core Business Invariants', () => {
   });
 
   it('12. stress-tests 20 burst quota requests when only 5 WA units remain', () => {
-    db.prepare("UPDATE cafe_quotas SET wa_used = 145, wa_topup = 0 WHERE cafe_id = 'cafe_brewbean'").run();
+    db.prepare("UPDATE cafe_quotas SET wa_used = 445, wa_topup = 0 WHERE cafe_id = 'cafe_brewbean'").run();
     let allowedCount = 0;
     let blockedCount = 0;
     for (let i = 0; i < 20; i++) {
@@ -498,4 +498,113 @@ describe('TableBack Core Business Invariants', () => {
       .set('Authorization', `Bearer ${ownerToken}`);
     expect(del.status).toBe(200);
   }, 15000);
+
+  it('15. Phase 2: atomic credit gate deduct/exhaust/refund, SMS honest diagnostics, Meta UTILITY rule, webhook STOP & bounce suppression, Cron auth', async () => {
+    const { deductCreditAtomic, refundCreditAtomic, ensureTenantQuota } = await import('../src/services/creditGate.js');
+    const { sendWhatsAppMessage } = await import('../src/adapters/whatsapp.js');
+    const { sendDltSms } = await import('../src/services/sms/index.js');
+
+    // A. Atomic prepaid credit deduction, exhaustion & refund
+    ensureTenantQuota(db, 'cafe_brewbean');
+    db.prepare("UPDATE tenant_quotas SET wa_marketing_remaining = 1, wa_marketing_used = 0 WHERE cafe_id = 'cafe_brewbean'").run();
+    const d1 = deductCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_marketing', amount: 1, reason: 'Test send' });
+    expect(d1.allowed).toBe(true);
+    expect(d1.balanceAfter).toBe(0);
+
+    const d2 = deductCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_marketing', amount: 1, reason: 'Should block' });
+    expect(d2.allowed).toBe(false);
+    expect(d2.code).toBe('QUOTA_EXHAUSTED');
+    expect(d2.upgradeRequired).toBe(true);
+
+    const balAfterRefund = refundCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_marketing', amount: 1, reason: 'Hard reject refund' });
+    expect(balAfterRefund).toBe(1);
+
+    // B. DLT SMS honest MISSING_CREDENTIAL when env vars absent
+    delete process.env.SMS_PROVIDER;
+    const smsRes = await sendDltSms({ to: '9820415723', body: 'Test OTP 1234', kind: 'otp' });
+    expect(smsRes.ok).toBe(false);
+    expect(smsRes.status).toBe('MISSING_CREDENTIAL');
+
+    // C. Meta WhatsApp rejects promo copy inside UTILITY template
+    const waPromo = await sendWhatsAppMessage({
+      to: '9820415723',
+      body: 'Get 20% OFF discount coupon on your next visit!',
+      category: 'UTILITY',
+    });
+    expect(waPromo.ok).toBe(false);
+    expect(waPromo.errorCode).toBe('UTILITY_PROMO_REJECTED');
+
+    // D. Meta webhook signature check + STOP auto-suppression
+    process.env.META_APP_SECRET = 'test_meta_secret';
+    const metaPayload = JSON.stringify({
+      entry: [{
+        changes: [{
+          value: {
+            messages: [{ id: 'wamid.1', from: '919845011101', text: { body: 'STOP' } }],
+          },
+        }],
+      }],
+    });
+    const cryptoMod = await import('node:crypto');
+    const validSig = 'sha256=' + cryptoMod.createHmac('sha256', 'test_meta_secret').update(metaPayload).digest('hex');
+
+    const badMeta = await request(app).post('/api/webhooks/meta').set('Content-Type', 'application/json').send(metaPayload);
+    expect(badMeta.status).toBe(401);
+
+    const okMeta = await request(app)
+      .post('/api/webhooks/meta')
+      .set('Content-Type', 'application/json')
+      .set('x-hub-signature-256', validSig)
+      .send(metaPayload);
+    expect(okMeta.status).toBe(200);
+
+    // E. Brevo hard bounce webhook suppresses email
+    const brevoRes = await request(app).post('/api/webhooks/brevo').send({
+      id: 'b_evt_1',
+      event: 'hard_bounce',
+      email: 'bounced@example.com',
+      'message-id': 'brevo_msg_1',
+      reason: 'Mailbox unavailable',
+    });
+    expect(brevoRes.status).toBe(200);
+
+    // F. Cron endpoint rejects missing/wrong CRON_SECRET and allows valid secret
+    process.env.CRON_SECRET = 'super_secret_cron_2026';
+    const noCron = await request(app).post('/api/jobs/run-scheduled').send({ dryRun: true });
+    expect(noCron.status).toBe(401);
+
+    const okCron = await request(app)
+      .post('/api/jobs/run-scheduled')
+      .set('x-cron-secret', 'super_secret_cron_2026')
+      .send({ dryRun: true });
+    expect(okCron.status).toBe(200);
+    expect(okCron.body.dryRun).toBe(true);
+
+    // G. Admin channel health & editable plan configs
+    const adminLogin = await request(app)
+      .post('/api/auth/admin-login')
+      .send({ email: 'admin@tableback.in', password: process.env.ADMIN_PASSWORD || 'TableBackAdmin@2026' });
+    const adminToken = adminLogin.body.token;
+
+    const chHealth = await request(app).get('/api/admin/channels/health').set('Authorization', `Bearer ${adminToken}`);
+    expect(chHealth.status).toBe(200);
+    expect(chHealth.body.database.status).toBe('PASS');
+    expect(chHealth.body.sms.status).toBe('MISSING_CREDENTIAL');
+
+    const plansRes = await request(app).get('/api/admin/plans').set('Authorization', `Bearer ${adminToken}`);
+    expect(plansRes.status).toBe(200);
+    expect(plansRes.body.plans.length).toBe(3);
+
+    const updPlan = await request(app)
+      .put('/api/admin/plans/starter')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ waMarketingCap: 220 });
+    expect(updPlan.status).toBe(200);
+    expect(updPlan.body.plan.waMarketingCap).toBe(220);
+
+    // H. /healthz returns 200 OK
+    const hz = await request(app).get('/healthz');
+    expect(hz.status).toBe(200);
+    expect(hz.body.status).toBe('ok');
+  });
 });

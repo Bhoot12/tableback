@@ -3,10 +3,14 @@ import { z } from 'zod';
 import type { AppDb } from '../db/client.js';
 import { apiError, requireRole, SESSION_COOKIE_NAME, signSession } from '../lib/auth.js';
 import { hashPin, newId } from '../lib/crypto.js';
-import { PLANS, TOPUP_PACKS, type PlanTier, type TopUpPackId } from '../services/plans.js';
+import { listPlanConfigs, PLANS, TOPUP_PACKS, updatePlanConfig, type PlanTier, type TopUpPackId } from '../services/plans.js';
 import { getCurrentMonthKey, getQuotaSnapshot } from '../services/quota.js';
 import { finalizeApprovedPayment } from '../adapters/payments.js';
 import { runAutomationsForCafe } from '../services/automations.js';
+import { checkWhatsAppHealth, sendWhatsAppMessage } from '../adapters/whatsapp.js';
+import { checkBrevoHealth, sendEmailMessage } from '../adapters/email.js';
+import { checkSmsHealth, sendDltSms } from '../services/sms/index.js';
+import { checkDatabaseHealth } from '../db/client.js';
 
 export function createAdminRouter(db: AppDb): Router {
   const router = Router();
@@ -341,14 +345,133 @@ export function createAdminRouter(db: AppDb): Router {
         ORDER BY a.created_at DESC LIMIT 60
       `)
       .all();
-    const messageLogs = db
+      const messageLogs = db
       .prepare(`
-        SELECT m.id, c.slug as cafeSlug, m.channel, m.adapter, m.recipient, m.status, m.reason, m.created_at as createdAt
+        SELECT m.id, c.slug as cafeSlug, m.channel, m.adapter, m.recipient, m.status, m.reason,
+               m.provider_http_status as providerHttpStatus, m.provider_error_code as providerErrorCode,
+               m.provider_error_detail as providerErrorDetail, m.created_at as createdAt
         FROM message_logs m JOIN cafes c ON c.id = m.cafe_id
         ORDER BY m.created_at DESC LIMIT 40
       `)
       .all();
     res.json({ auditLogs, messageLogs });
+  });
+
+  // --- LIVE CHANNEL DIAGNOSTICS (MASTER SERVER .ENV) ---
+  router.get('/channels/health', async (_req, res) => {
+    const [database, whatsapp, brevo, sms] = await Promise.all([
+      checkDatabaseHealth(db),
+      checkWhatsAppHealth(),
+      checkBrevoHealth(),
+      checkSmsHealth(),
+    ]);
+    res.json({
+      checkedAt: new Date().toISOString(),
+      database: {
+        status: database.ok ? 'PASS' : 'FAIL',
+        engine: database.engine,
+        latencyMs: database.latencyMs,
+        message: database.ok ? `Connected (${database.engine})` : database.error || 'DB error',
+      },
+      whatsapp,
+      brevo,
+      sms,
+      cron: {
+        status: process.env.CRON_SECRET?.trim() ? 'PASS' : 'MISSING_CREDENTIAL',
+        message: process.env.CRON_SECRET?.trim() ? 'CRON_SECRET configured' : 'CRON_SECRET not set',
+      },
+    });
+  });
+
+  router.post('/channels/test', async (req, res) => {
+    const parsed = z
+      .object({
+        channel: z.enum(['whatsapp', 'brevo', 'sms']),
+        to: z.string().trim().min(5).max(120),
+        message: z.string().trim().min(2).max(500).optional(),
+        category: z.enum(['UTILITY', 'MARKETING']).optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      apiError(res, 422, 'VALIDATION_ERROR', parsed.error.issues[0]?.message || 'channel and recipient (to) required');
+      return;
+    }
+
+    const { channel, to, message, category } = parsed.data;
+    if (channel === 'whatsapp') {
+      const result = await sendWhatsAppMessage({
+        to,
+        body: message || 'TableBack test verification receipt.',
+        category: category || 'UTILITY',
+        bodyParams: ['Admin', 'TableBack', 'TEST-01'],
+      });
+      res.status(result.ok ? 200 : 502).json({ ok: result.ok, channel, result });
+      return;
+    }
+    if (channel === 'brevo') {
+      const result = await sendEmailMessage({
+        cafeName: 'TableBack HQ',
+        accentColor: '#B85A2B',
+        to,
+        subject: 'TableBack Brevo Live Diagnostic Test',
+        body: message || 'This is a live test email from TableBack master Brevo credentials.',
+        couponCode: 'TEST-01',
+      });
+      res.status(result.ok ? 200 : 502).json({ ok: result.ok, channel, result });
+      return;
+    }
+    const result = await sendDltSms({
+      to,
+      body: message || 'TableBack test verification code 1234.',
+      variableValues: ['1234', 'TableBack'],
+      kind: 'otp',
+    });
+    res.status(result.ok ? 200 : 502).json({ ok: result.ok, channel, result });
+  });
+
+  // --- SUPER-ADMIN EDITABLE PLAN CONFIGS ---
+  router.get('/plans', (_req, res) => {
+    res.json({ plans: listPlanConfigs(db) });
+  });
+
+  router.put('/plans/:tier', (req, res) => {
+    const tier = req.params.tier as PlanTier;
+    if (!['starter', 'growth', 'pro'].includes(tier)) {
+      apiError(res, 404, 'PLAN_NOT_FOUND', 'Unknown plan tier');
+      return;
+    }
+    const parsed = z
+      .object({
+        name: z.string().trim().min(2).max(40).optional(),
+        priceMonthlyInr: z.number().int().min(0).max(100000).optional(),
+        waMarketingCap: z.number().int().min(0).max(1000000).optional(),
+        waUtilityCap: z.number().int().min(0).max(1000000).optional(),
+        emailCap: z.number().int().min(0).max(1000000).optional(),
+        smsCap: z.number().int().min(0).max(1000000).optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      apiError(res, 422, 'VALIDATION_ERROR', parsed.error.issues[0]?.message || 'Invalid plan config');
+      return;
+    }
+    const updated = updatePlanConfig(db, tier, parsed.data);
+    db.prepare(
+      "INSERT INTO audit_logs (id, actor_role, action, details_json, created_at) VALUES (?, 'super_admin', 'UPDATE_PLAN_CONFIG', ?, ?)"
+    ).run(newId('aud'), JSON.stringify({ tier, ...parsed.data }), new Date().toISOString());
+    res.json({ ok: true, plan: updated });
+  });
+
+  // --- CREDIT LEDGER AUDIT ---
+  router.get('/ledger', (_req, res) => {
+    const entries = db
+      .prepare(
+        `SELECT l.id, l.cafe_id as cafeId, c.slug as cafeSlug, l.channel, l.delta,
+                l.balance_after as balanceAfter, l.reason, l.ref_id as refId, l.created_at as createdAt
+         FROM credit_ledger l JOIN cafes c ON c.id = l.cafe_id
+         ORDER BY l.created_at DESC LIMIT 100`
+      )
+      .all();
+    res.json({ entries });
   });
 
   return router;

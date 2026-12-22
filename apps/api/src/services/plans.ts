@@ -1,6 +1,20 @@
+import type { AppDb } from '../db/client.js';
+
 export type PlanTier = 'starter' | 'growth' | 'pro';
 export type TopUpPackId = 'wa_250' | 'sms_500' | 'email_2000';
 export type Channel = 'email' | 'whatsapp' | 'sms';
+export type CreditChannel = 'wa_marketing' | 'wa_utility' | 'email' | 'sms';
+
+export interface PlanConfigRow {
+  tier: PlanTier;
+  name: string;
+  priceMonthlyInr: number;
+  waMarketingCap: number;
+  waUtilityCap: number;
+  emailCap: number;
+  smsCap: number;
+  updatedAt?: string;
+}
 
 export interface PlanDefinition {
   id: PlanTier;
@@ -8,25 +22,31 @@ export interface PlanDefinition {
   priceMonthlyInr: number;
   featured?: boolean;
   limits: Record<Channel, number>;
+  creditCaps: Record<CreditChannel, number>;
   perks: string[];
   setupFeeInr: number;
 }
 
 export const SETUP_FEE_INR = 750;
 
+/**
+ * Default centralized prepaid plan definitions.
+ * Authoritative runtime caps live in the DB table `plan_configs` (editable by Super-Admin).
+ */
 export const PLANS: Record<PlanTier, PlanDefinition> = {
   starter: {
     id: 'starter',
     name: 'Starter',
     priceMonthlyInr: 500,
     setupFeeInr: SETUP_FEE_INR,
-    limits: { email: 500, whatsapp: 0, sms: 0 },
+    limits: { email: 500, whatsapp: 200, sms: 0 },
+    creditCaps: { wa_marketing: 200, wa_utility: 300, email: 500, sms: 0 },
     perks: [
-      'Table QR + instant 1-visit coupon',
-      '500 emails/mo (own Brevo or Gmail)',
-      '₹0 WhatsApp Community + wa.me queue',
-      '₹0 1-tap sms: SIM link queue',
-      'Auto birthday email & 1 promo template/mo',
+      '200 WhatsApp Marketing msgs/mo',
+      '300 WhatsApp Utility receipts/mo',
+      '500 Brevo Emails/mo',
+      'SMS optional add-on (0 included)',
+      'Table QR + Digital Scratch Card',
     ],
   },
   growth: {
@@ -35,14 +55,14 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     priceMonthlyInr: 1000,
     featured: true,
     setupFeeInr: SETUP_FEE_INR,
-    limits: { email: 2000, whatsapp: 150, sms: 0 },
+    limits: { email: 1500, whatsapp: 450, sms: 0 },
+    creditCaps: { wa_marketing: 450, wa_utility: 600, email: 1500, sms: 0 },
     perks: [
-      'Everything in Starter',
-      '2,000 emails/mo hard cap',
-      '150 WhatsApp API DMs/mo (hard stop)',
-      'Digital Stamp Card toggle',
-      'Win-Back automation (30 / 45 days)',
-      '2 custom promo poster slots',
+      '450 WhatsApp Marketing msgs/mo',
+      '600 WhatsApp Utility receipts/mo',
+      '1,500 Brevo Emails/mo',
+      'SMS optional add-on (0 included)',
+      'Stamp Card + Birthday & Festival Automation',
     ],
   },
   pro: {
@@ -50,21 +70,80 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     name: 'Pro',
     priceMonthlyInr: 2000,
     setupFeeInr: SETUP_FEE_INR,
-    limits: { email: 5000, whatsapp: 800, sms: 1000 },
+    limits: { email: 3000, whatsapp: 1000, sms: 0 },
+    creditCaps: { wa_marketing: 1000, wa_utility: 1500, email: 3000, sms: 0 },
     perks: [
-      'Everything in Growth',
-      '5,000 emails/mo hard cap',
-      '800 WhatsApp API DMs/mo (hard stop)',
-      '1,000 Bulk DLT SMS/mo (hard stop)',
-      'Table-level analytics & Cashier PIN role',
-      'Monthly ROI Win Report (print/PDF)',
+      '1,000 WhatsApp Marketing msgs/mo',
+      '1,500 WhatsApp Utility receipts/mo',
+      '3,000 Brevo Emails/mo',
+      'SMS optional add-on (0 included)',
+      'Multi-table QR analytics & Staff PIN mode',
     ],
   },
 };
 
+export function listPlanConfigs(db: AppDb): PlanConfigRow[] {
+  const rows = db
+    .prepare(
+      `SELECT tier, name, price_monthly_inr as priceMonthlyInr,
+              wa_marketing_cap as waMarketingCap, wa_utility_cap as waUtilityCap,
+              email_cap as emailCap, sms_cap as smsCap, updated_at as updatedAt
+       FROM plan_configs ORDER BY price_monthly_inr ASC`
+    )
+    .all() as unknown as PlanConfigRow[];
+  return rows;
+}
+
+export function getPlanConfig(db: AppDb, tier: PlanTier): PlanConfigRow {
+  const row = db
+    .prepare(
+      `SELECT tier, name, price_monthly_inr as priceMonthlyInr,
+              wa_marketing_cap as waMarketingCap, wa_utility_cap as waUtilityCap,
+              email_cap as emailCap, sms_cap as smsCap, updated_at as updatedAt
+       FROM plan_configs WHERE tier = ?`
+    )
+    .get(tier) as PlanConfigRow | undefined;
+  if (row) return row;
+  const fallback = PLANS[tier] || PLANS.starter;
+  return {
+    tier: fallback.id,
+    name: fallback.name,
+    priceMonthlyInr: fallback.priceMonthlyInr,
+    waMarketingCap: fallback.creditCaps.wa_marketing,
+    waUtilityCap: fallback.creditCaps.wa_utility,
+    emailCap: fallback.creditCaps.email,
+    smsCap: fallback.creditCaps.sms,
+  };
+}
+
+export function updatePlanConfig(
+  db: AppDb,
+  tier: PlanTier,
+  patch: Partial<Omit<PlanConfigRow, 'tier' | 'updatedAt'>>
+): PlanConfigRow {
+  const current = getPlanConfig(db, tier);
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE plan_configs
+     SET name = ?, price_monthly_inr = ?, wa_marketing_cap = ?, wa_utility_cap = ?, email_cap = ?, sms_cap = ?, updated_at = ?
+     WHERE tier = ?`
+  ).run(
+    patch.name ?? current.name,
+    patch.priceMonthlyInr ?? current.priceMonthlyInr,
+    patch.waMarketingCap ?? current.waMarketingCap,
+    patch.waUtilityCap ?? current.waUtilityCap,
+    patch.emailCap ?? current.emailCap,
+    patch.smsCap ?? current.smsCap,
+    now,
+    tier
+  );
+  return getPlanConfig(db, tier);
+}
+
 export interface TopUpDefinition {
   id: TopUpPackId;
   channel: Channel;
+  creditChannel: CreditChannel;
   label: string;
   amount: number;
   priceInr: number;
@@ -75,32 +154,35 @@ export const TOPUP_PACKS: Record<TopUpPackId, TopUpDefinition> = {
   wa_250: {
     id: 'wa_250',
     channel: 'whatsapp',
-    label: '+250 WhatsApp DM Cap',
+    creditChannel: 'wa_marketing',
+    label: '+250 WhatsApp Marketing Credits',
     amount: 250,
     priceInr: 350,
-    note: 'Portal quota upgrade. Meta bills actual delivery separately (~₹1.02/marketing msg incl. GST) under Tech Provider mode.',
+    note: 'Adds 250 prepaid WhatsApp Marketing credits immediately from our master Meta Cloud account.',
   },
   sms_500: {
     id: 'sms_500',
     channel: 'sms',
-    label: '+500 DLT SMS Cap',
+    creditChannel: 'sms',
+    label: '+500 Indian DLT SMS Credits',
     amount: 500,
     priceInr: 220,
-    note: 'Unlocks extra monthly quota on your connected DLT route (Fast2SMS / MSG91).',
+    note: 'Adds 500 prepaid DLT SMS credits (requires master SMS_PROVIDER configured).',
   },
   email_2000: {
     id: 'email_2000',
     channel: 'email',
-    label: '+2,000 Email Cap',
+    creditChannel: 'email',
+    label: '+2,000 Brevo Email Credits',
     amount: 2000,
     priceInr: 99,
-    note: 'Stacks onto your current month email allowance immediately.',
+    note: 'Adds 2,000 prepaid transactional email credits immediately.',
   },
 };
 
-export function calculatePlanCheckout(tier: PlanTier, months: 1 | 3) {
-  const plan = PLANS[tier];
-  const baseTotal = plan.priceMonthlyInr * months;
+export function calculatePlanCheckout(tier: PlanTier, months: 1 | 3, db?: AppDb) {
+  const planPrice = db ? getPlanConfig(db, tier).priceMonthlyInr : PLANS[tier].priceMonthlyInr;
+  const baseTotal = planPrice * months;
   const setupFeeWaived = months >= 3;
   const setupFee = setupFeeWaived ? 0 : SETUP_FEE_INR;
   return {

@@ -1,32 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
-  ShieldCheck,
-  LayoutDashboard,
   Building2,
   CreditCard,
-  Server,
+  Activity,
   ScrollText,
-  BookOpen,
-  Plus,
+  SlidersHorizontal,
   CheckCircle2,
   XCircle,
-  Copy,
-  Check,
-  ArrowUpRight,
-  Trash2,
-  Play,
+  AlertCircle,
   LogOut,
-  Menu,
-  X,
-  Megaphone,
-  Sparkles,
+  Plus,
+  Play,
+  RefreshCw,
+  type LucideIcon,
 } from 'lucide-react';
-import { apiFetch, ApiError, formatInr, getToken, setToken } from '../lib/api';
-import { SetupGuide } from '../components/SetupGuide';
-import { OfferPlanModal } from '../components/OfferPlanModal';
+import { BrandLogo } from '../components/BrandLogo';
+import { apiFetch, ApiError, formatInr, formatShortDate, getToken, setToken } from '../lib/api';
 
-type AdminTab = 'overview' | 'tenants' | 'campaigns' | 'payments' | 'system' | 'logs' | 'guide';
+type AdminTab = 'cafes' | 'payments' | 'plans' | 'diagnostics' | 'logs';
 
 interface AdminCafe {
   id: string;
@@ -37,34 +28,11 @@ interface AdminCafe {
   planStatus: string;
   planExpiresAt: string;
   guests: number;
-  optedIn?: number;
-  redemptionsCount?: number;
-  repeatRevenueInr?: number;
-  campaignCount?: number;
-  monthlyPriceInr?: number;
-  quota: {
-    email: { used: number; totalLimit: number };
-    whatsapp: { used: number; totalLimit: number };
-    sms: { used: number; totalLimit: number };
-  };
-  channels: { wa: string; email: string; sms: string };
+  redemptionsCount: number;
+  monthlyPriceInr: number;
 }
 
-interface AdminCampaign {
-  id: string;
-  cafeName: string;
-  cafeSlug: string;
-  planTier: string;
-  title: string;
-  channel: string;
-  recipientCount: number;
-  sentCount: number;
-  blockedCount: number;
-  status: string;
-  createdAt: string;
-}
-
-interface PendingPayment {
+interface AdminPayment {
   id: string;
   cafeName: string;
   cafeSlug: string;
@@ -72,167 +40,176 @@ interface PendingPayment {
   kind: string;
   planTier: string | null;
   months: number;
-  topupPack: string | null;
   amountInr: number;
-  setupFeeWaived: number;
   method: string;
   status: string;
   utrNumber: string | null;
-  screenshotNote: string | null;
   createdAt: string;
 }
 
-interface SystemStatus {
-  runtime: { nodeEnv: string; demoMode: boolean; dbEngine: string; uptimeSeconds: number; port: number };
-  integrations: { metaWhatsApp: boolean; razorpay: boolean; razorpayWebhook: boolean; supabaseUrl: boolean; platformUpiId: string };
-  tables: Record<string, number>;
+interface PlanRow {
+  tier: 'starter' | 'growth' | 'pro';
+  name: string;
+  priceMonthlyInr: number;
+  waMarketingCap: number;
+  waUtilityCap: number;
+  emailCap: number;
+  smsCap: number;
+}
+
+interface HealthItem {
+  status: string;
+  message?: string;
+  error?: string;
+  httpStatus?: number;
+  latencyMs?: number;
+  engine?: string;
+}
+
+interface HealthPayload {
+  checkedAt: string;
+  database: HealthItem;
+  whatsapp: HealthItem;
+  brevo: HealthItem;
+  sms: HealthItem;
+  cron: HealthItem;
+}
+
+interface MsgLog {
+  id: string;
+  cafeSlug: string;
+  channel: string;
+  adapter: string;
+  recipient: string;
+  status: string;
+  reason: string | null;
+  providerHttpStatus: number | null;
+  providerErrorCode: string | null;
+  providerErrorDetail: string | null;
+  createdAt: string;
+}
+
+interface AuditLog {
+  id: string;
+  actorRole: string;
+  action: string;
+  cafeSlug: string | null;
+  detailsJson: string | null;
+  createdAt: string;
 }
 
 export const AdminPage: React.FC = () => {
-  const [authed, setAuthed] = useState(!!getToken('admin'));
-  const [email, setEmail] = useState('admin@tableback.in');
-  const [password, setPassword] = useState('TableBackAdmin@2026');
-  const [authError, setAuthError] = useState('');
+  const [authed, setAuthed] = useState(() => Boolean(getToken('admin')));
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authErr, setAuthErr] = useState('');
 
-  const [tab, setTab] = useState<AdminTab>('overview');
-  const [mobileNav, setMobileNav] = useState(false);
-  const [kpis, setKpis] = useState<{ activeCafes: number; totalCafes: number; mrrInr: number; pendingUpiCount: number; totalMessages: number; nearCapCount: number } | null>(null);
-  const [nearCapCafes, setNearCapCafes] = useState<Array<{ id: string; name: string; channel: string; used: number; limit: number }>>([]);
+  const [tab, setTab] = useState<AdminTab>('cafes');
+  const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
   const [cafes, setCafes] = useState<AdminCafe[]>([]);
-  const [campaigns, setCampaigns] = useState<AdminCampaign[]>([]);
-  const [payments, setPayments] = useState<PendingPayment[]>([]);
-  const [system, setSystem] = useState<SystemStatus | null>(null);
-  const [auditLogs, setAuditLogs] = useState<Array<{ id: string; actorRole: string; action: string; cafeSlug: string | null; createdAt: string }>>([]);
-  const [msgLogs, setMsgLogs] = useState<Array<{ id: string; cafeSlug: string; channel: string; adapter: string; recipient: string; status: string; createdAt: string }>>([]);
-  const [toast, setToast] = useState('');
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [showOffer, setShowOffer] = useState(false);
+  const [payments, setPayments] = useState<AdminPayment[]>([]);
+  const [plans, setPlans] = useState<PlanRow[]>([]);
+  const [health, setHealth] = useState<HealthPayload | null>(null);
+  const [healthBusy, setHealthBusy] = useState(false);
+  const [msgLogs, setMsgLogs] = useState<MsgLog[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
 
+  // Create cafe form
   const [showCreate, setShowCreate] = useState(false);
   const [newName, setNewName] = useState('');
   const [newSlug, setNewSlug] = useState('');
-  const [newCity, setNewCity] = useState('Pune');
-  const [newPlan, setNewPlan] = useState<'starter' | 'growth' | 'pro'>('growth');
-  const [newOwnerPin, setNewOwnerPin] = useState('1234');
-  const [newCashierPin, setNewCashierPin] = useState('0000');
+  const [newCity, setNewCity] = useState('');
+  const [newPlan, setNewPlan] = useState<'starter' | 'growth' | 'pro'>('starter');
+  const [newOwnerPin, setNewOwnerPin] = useState('');
+  const [newCashierPin, setNewCashierPin] = useState('');
 
-  const flash = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 3500);
+  // Diagnostics test-send state
+  const [testChannel, setTestChannel] = useState<'whatsapp' | 'brevo' | 'sms'>('brevo');
+  const [testTo, setTestTo] = useState('');
+  const [testResult, setTestResult] = useState<string>('');
+  const [testBusy, setTestBusy] = useState(false);
+
+  // Cron dry-run output
+  const [cronOutput, setCronOutput] = useState<string>('');
+
+  const flash = (text: string, type: 'ok' | 'err' = 'ok') => {
+    setToast({ text, type });
+    window.setTimeout(() => setToast(null), 3500);
   };
 
   const loadAll = async () => {
     try {
-      const [ov, cf, cp, pm, lg, sys] = await Promise.all([
-        apiFetch<{ kpis: typeof kpis; nearCapCafes: typeof nearCapCafes }>('/api/admin/overview', { scope: 'admin' }),
+      const [c, p, pl, l] = await Promise.all([
         apiFetch<{ cafes: AdminCafe[] }>('/api/admin/cafes', { scope: 'admin' }),
-        apiFetch<{ campaigns: AdminCampaign[] }>('/api/admin/campaigns', { scope: 'admin' }),
-        apiFetch<{ payments: PendingPayment[] }>('/api/admin/payments/pending', { scope: 'admin' }),
-        apiFetch<{ auditLogs: typeof auditLogs; messageLogs: typeof msgLogs }>('/api/admin/logs', { scope: 'admin' }),
-        apiFetch<SystemStatus>('/api/admin/system', { scope: 'admin' }),
+        apiFetch<{ payments: AdminPayment[] }>('/api/admin/payments/pending', { scope: 'admin' }),
+        apiFetch<{ plans: PlanRow[] }>('/api/admin/plans', { scope: 'admin' }),
+        apiFetch<{ messageLogs: MsgLog[]; auditLogs: AuditLog[] }>('/api/admin/logs', { scope: 'admin' }),
       ]);
-      setKpis(ov.kpis);
-      setNearCapCafes(ov.nearCapCafes || []);
-      setCafes(cf.cafes);
-      setCampaigns(cp.campaigns || []);
-      setPayments(pm.payments);
-      setAuditLogs(lg.auditLogs);
-      setMsgLogs(lg.messageLogs || []);
-      setSystem(sys);
+      setCafes(c.cafes || []);
+      setPayments(p.payments || []);
+      setPlans(pl.plans || []);
+      setMsgLogs(l.messageLogs || []);
+      setAuditLogs(l.auditLogs || []);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setToken('admin', null);
         setAuthed(false);
+      } else {
+        flash(err instanceof ApiError ? err.message : 'Could not load admin data.', 'err');
       }
     }
   };
 
+  const runHealth = async () => {
+    setHealthBusy(true);
+    try {
+      const res = await apiFetch<HealthPayload>('/api/admin/channels/health', { scope: 'admin' });
+      setHealth(res);
+    } catch (err) {
+      flash(err instanceof ApiError ? err.message : 'Health check failed.', 'err');
+    } finally {
+      setHealthBusy(false);
+    }
+  };
+
   useEffect(() => {
-    if (authed) loadAll();
+    if (authed) {
+      loadAll();
+      runHealth();
+    }
   }, [authed]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setAuthError('');
+    setAuthErr('');
+    setAuthBusy(true);
     try {
       const res = await apiFetch<{ token: string }>('/api/auth/admin-login', {
         method: 'POST',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: email.trim(), password }),
       });
       setToken('admin', res.token);
+      setPassword('');
       setAuthed(true);
     } catch (err) {
-      setAuthError(err instanceof ApiError ? err.message : 'Login failed');
+      setAuthErr(err instanceof ApiError ? err.message : 'Invalid credentials.');
+    } finally {
+      setAuthBusy(false);
     }
   };
 
-  const copyText = async (key: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedKey(key);
-      setTimeout(() => setCopiedKey(null), 1600);
-    } catch {
-      // ignore
-    }
-  };
-
-  const handleCafeAction = async (id: string, action: string, packId?: string) => {
-    await apiFetch(`/api/admin/cafes/${id}/action`, {
-      method: 'POST',
-      scope: 'admin',
-      body: JSON.stringify({ action, packId }),
-    });
-    flash(`Applied '${action}'.`);
-    loadAll();
-  };
-
-  const handlePlanChange = async (id: string, planTier: 'starter' | 'growth' | 'pro') => {
-    await apiFetch(`/api/admin/cafes/${id}`, {
-      method: 'PATCH',
-      scope: 'admin',
-      body: JSON.stringify({ planTier }),
-    });
-    flash(`Updated plan to ${planTier.toUpperCase()}.`);
-    loadAll();
-  };
-
-  const handleDeleteCafe = async (id: string, name: string) => {
-    if (!window.confirm(`Delete "${name}" and all its guests/logs? This cannot be undone.`)) return;
-    await apiFetch(`/api/admin/cafes/${id}`, { method: 'DELETE', scope: 'admin' });
-    flash(`Deleted ${name}.`);
-    loadAll();
-  };
-
-  const handleApprove = async (id: string) => {
-    await apiFetch(`/api/admin/payments/${id}/approve`, {
-      method: 'POST',
-      scope: 'admin',
-      body: JSON.stringify({ adminNote: 'UTR verified in backend' }),
-    });
-    flash('Payment approved. Plan extended & invoice marked PAID.');
-    loadAll();
-  };
-
-  const handleReject = async (id: string) => {
-    await apiFetch(`/api/admin/payments/${id}/reject`, {
-      method: 'POST',
-      scope: 'admin',
-      body: JSON.stringify({ adminNote: 'UTR mismatch — please re-submit' }),
-    });
-    flash('Payment rejected.');
-    loadAll();
-  };
-
-  const handleCreateCafe = async (e: React.FormEvent) => {
+  const createCafe = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       await apiFetch('/api/admin/cafes', {
         method: 'POST',
         scope: 'admin',
         body: JSON.stringify({
-          name: newName,
-          slug: newSlug.toLowerCase().replace(/[^a-z0-9-]/g, ''),
-          city: newCity,
+          name: newName.trim(),
+          slug: newSlug.trim().toLowerCase(),
+          city: newCity.trim() || 'Bengaluru',
           planTier: newPlan,
           ownerPin: newOwnerPin,
           cashierPin: newCashierPin,
@@ -241,72 +218,146 @@ export const AdminPage: React.FC = () => {
       setShowCreate(false);
       setNewName('');
       setNewSlug('');
-      flash('New cafe created with QR links and PINs.');
+      setNewCity('');
+      setNewOwnerPin('');
+      setNewCashierPin('');
+      flash('Cafe created.');
       loadAll();
     } catch (err) {
-      flash(err instanceof ApiError ? err.message : 'Could not create cafe');
+      flash(err instanceof ApiError ? err.message : 'Could not create cafe.', 'err');
     }
   };
 
-  const handleImpersonate = async (id: string) => {
-    const res = await apiFetch<{ token: string; slug: string }>(`/api/admin/cafes/${id}/impersonate`, {
-      method: 'POST',
-      scope: 'admin',
-    });
-    setToken('owner', res.token);
-    window.location.href = `/c/${res.slug}/owner`;
+  const cafeAction = async (id: string, action: 'suspend' | 'activate' | 'extend_30d') => {
+    try {
+      await apiFetch(`/api/admin/cafes/${id}/action`, {
+        method: 'POST',
+        scope: 'admin',
+        body: JSON.stringify({ action }),
+      });
+      flash(`Updated cafe (${action}).`);
+      loadAll();
+    } catch (err) {
+      flash(err instanceof ApiError ? err.message : 'Action failed.', 'err');
+    }
   };
 
-  const handleRunAllAutomations = async (dryRun: boolean) => {
-    const res = await apiFetch<{ results: Array<{ name: string; totalMatched: number; sent: number }> }>(
-      '/api/admin/run-all-automations',
-      { method: 'POST', scope: 'admin', body: JSON.stringify({ dryRun }) }
-    );
-    const total = res.results.reduce((acc, r) => acc + r.totalMatched, 0);
-    flash(dryRun ? `Dry-run complete: ${total} total matches across ${res.results.length} cafes.` : `Ran automations across ${res.results.length} cafes.`);
-    loadAll();
+  const decidePayment = async (id: string, approve: boolean) => {
+    try {
+      await apiFetch(`/api/admin/payments/${id}/${approve ? 'approve' : 'reject'}`, {
+        method: 'POST',
+        scope: 'admin',
+        body: JSON.stringify({}),
+      });
+      flash(approve ? 'Payment approved and plan activated.' : 'Payment rejected.');
+      loadAll();
+    } catch (err) {
+      flash(err instanceof ApiError ? err.message : 'Payment update failed.', 'err');
+    }
+  };
+
+  const savePlan = async (row: PlanRow) => {
+    try {
+      await apiFetch(`/api/admin/plans/${row.tier}`, {
+        method: 'PUT',
+        scope: 'admin',
+        body: JSON.stringify({
+          priceMonthlyInr: Number(row.priceMonthlyInr),
+          waMarketingCap: Number(row.waMarketingCap),
+          waUtilityCap: Number(row.waUtilityCap),
+          emailCap: Number(row.emailCap),
+          smsCap: Number(row.smsCap),
+        }),
+      });
+      flash(`${row.name} plan caps updated.`);
+      loadAll();
+    } catch (err) {
+      flash(err instanceof ApiError ? err.message : 'Could not update plan.', 'err');
+    }
+  };
+
+  const sendDiagnosticTest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setTestBusy(true);
+    setTestResult('');
+    try {
+      const res = await fetch(`${(import.meta.env.VITE_API_URL || '').replace(/\/$/, '')}/api/admin/channels/test`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${getToken('admin') || ''}`,
+        },
+        credentials: 'include',
+        body: JSON.stringify({ channel: testChannel, to: testTo.trim() }),
+      });
+      const json = await res.json();
+      setTestResult(JSON.stringify({ httpStatus: res.status, ...json }, null, 2));
+      loadAll();
+    } catch (err) {
+      setTestResult(JSON.stringify({ error: err instanceof Error ? err.message : 'Network error' }, null, 2));
+    } finally {
+      setTestBusy(false);
+    }
+  };
+
+  const runCronDryRun = async () => {
+    try {
+      const res = await apiFetch<Record<string, unknown>>('/api/admin/run-all-automations', {
+        method: 'POST',
+        scope: 'admin',
+        body: JSON.stringify({ dryRun: true }),
+      });
+      setCronOutput(JSON.stringify(res, null, 2));
+      flash('Cron dry-run completed.');
+    } catch (err) {
+      setCronOutput(JSON.stringify({ error: err instanceof Error ? err.message : 'Failed' }, null, 2));
+    }
   };
 
   if (!authed) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#111315] px-4">
-        <div className="w-full max-w-sm rounded-xl border border-white/10 bg-[#1A1D21] p-6 text-white">
-          <div className="mb-5 flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-md bg-emerald-500/20 text-emerald-400">
-              <ShieldCheck className="h-5 w-5" />
+      <div className="paper-grain flex min-h-screen items-center justify-center bg-[#FAF7F2] px-5 text-[#1F1A17]">
+        <div className="tb-card w-full max-w-sm p-7 sm:p-8">
+          <BrandLogo size="sm" subtext="Founder Console" />
+          <h1 className="font-display mt-6 text-2xl font-semibold">Admin sign in</h1>
+          <p className="mt-1 text-xs text-[#6B6056]">
+            Restricted to TableBack administrators.
+          </p>
+
+          {authErr && (
+            <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#B24334]/25 bg-[#FAECEA] px-3 py-2.5 text-xs text-[#B24334]">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+              <span>{authErr}</span>
             </div>
+          )}
+
+          <form onSubmit={handleLogin} className="mt-5 space-y-4">
             <div>
-              <h1 className="text-lg font-semibold tracking-tight">TableBack Backend</h1>
-              <p className="text-xs text-white/60">Master platform control console</p>
-            </div>
-          </div>
-          <form onSubmit={handleLogin} className="space-y-3.5">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-white/80">Admin email</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">Admin email</label>
               <input
                 type="email"
+                className="tb-input"
+                autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-md border border-white/15 bg-[#111315] px-3 py-2 text-sm text-white outline-none focus:border-emerald-400"
+                required
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-white/80">Password</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">Password</label>
               <input
                 type="password"
+                className="tb-input"
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-md border border-white/15 bg-[#111315] px-3 py-2 text-sm text-white outline-none focus:border-emerald-400"
+                required
               />
             </div>
-            {authError && <p className="rounded-md bg-red-500/15 px-3 py-2 text-xs text-red-300">{authError}</p>}
-            <button type="submit" className="w-full rounded-md bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500">
-              Sign in to Backend
+            <button type="submit" disabled={authBusy} className="tb-btn-espresso w-full py-3 text-sm">
+              {authBusy ? 'Signing in…' : 'Sign in'}
             </button>
           </form>
-          <p className="mt-4 text-center font-mono text-[11px] text-white/50">
-            admin@tableback.in / TableBackAdmin@2026
-          </p>
         </div>
       </div>
     );
@@ -314,563 +365,478 @@ export const AdminPage: React.FC = () => {
 
   const pendingCount = payments.filter((p) => p.status === 'PENDING_VERIFICATION').length;
 
-  const navItems: Array<{ id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }> = [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'tenants', label: 'All Businesses & KPIs', icon: Building2, badge: cafes.length },
-    { id: 'campaigns', label: 'Campaigns', icon: Megaphone, badge: campaigns.length || undefined },
-    { id: 'payments', label: 'UPI Approvals', icon: CreditCard, badge: pendingCount > 0 ? pendingCount : undefined },
-    { id: 'system', label: 'System & DB', icon: Server },
-    { id: 'logs', label: 'Global Logs', icon: ScrollText },
-    { id: 'guide', label: 'How to Use', icon: BookOpen },
+  const navItems: Array<{ id: AdminTab; label: string; icon: LucideIcon; badge?: number }> = [
+    { id: 'cafes', label: 'Cafes', icon: Building2 },
+    { id: 'payments', label: 'Payments', icon: CreditCard, badge: pendingCount || undefined },
+    { id: 'plans', label: 'Plan caps', icon: SlidersHorizontal },
+    { id: 'diagnostics', label: 'Diagnostics', icon: Activity },
+    { id: 'logs', label: 'Logs & Cron', icon: ScrollText },
   ];
 
+  const badgeClass = (status: string) => {
+    const s = (status || '').toUpperCase();
+    if (s === 'PASS' || s === 'OK' || s === 'SENT' || s === 'DELIVERED') return 'bg-[#EAF3EE] text-[#2D6A4F]';
+    if (s === 'MISSING_CREDENTIAL') return 'bg-[#FBF2E6] text-[#B26A27]';
+    return 'bg-[#FAECEA] text-[#B24334]';
+  };
+
   return (
-    <div className="flex min-h-screen bg-canvas text-ink">
-      {/* Dark Charcoal Backend Rail */}
-      <aside className="hidden w-[228px] shrink-0 flex-col bg-[#111315] text-white lg:flex">
-        <div className="flex h-14 items-center gap-2.5 border-b border-white/10 px-4">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-emerald-500 text-xs font-bold text-[#111315]">
-            TB
-          </div>
-          <div>
-            <div className="text-sm font-semibold leading-tight">My Backend</div>
-            <div className="text-[10px] text-white/50">Master Control</div>
+    <div className="paper-grain min-h-screen bg-[#FAF7F2] text-[#1F1A17]">
+      <header className="border-b border-[#E6DFD3] bg-white">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
+          <BrandLogo size="sm" subtext="Founder Admin" />
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                loadAll();
+                runHealth();
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#1F1A17] hover:border-[#B58A42]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setToken('admin', null);
+                setAuthed(false);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[#6B6056] hover:bg-[#FAECEA] hover:text-[#B24334]"
+            >
+              <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Sign out
+            </button>
           </div>
         </div>
-
-        <nav className="flex-1 space-y-0.5 p-2.5">
+        <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-5 pb-2 sm:px-8">
           {navItems.map((item) => {
+            const Icon = item.icon;
             const active = tab === item.id;
             return (
               <button
                 key={item.id}
+                type="button"
                 onClick={() => setTab(item.id)}
-                className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-xs font-medium transition ${
-                  active ? 'bg-white/12 text-white' : 'text-white/65 hover:bg-white/5 hover:text-white'
+                className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                  active ? 'bg-[#F7F1E3] text-[#1F1A17]' : 'text-[#6B6056] hover:text-[#1F1A17]'
                 }`}
               >
-                <span className="flex items-center gap-2.5">
-                  <item.icon className="h-4 w-4 shrink-0" />
-                  {item.label}
-                </span>
-                {item.badge !== undefined && (
-                  <span className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${item.id === 'payments' ? 'bg-amber-500/20 text-amber-300' : 'bg-white/10 text-white/80'}`}>
+                <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
+                {item.label}
+                {item.badge && (
+                  <span className="tabular-nums rounded-full bg-[#B58A42] px-1.5 py-0.5 text-[10px] text-white">
                     {item.badge}
                   </span>
                 )}
               </button>
             );
           })}
-        </nav>
-
-        <div className="space-y-1.5 border-t border-white/10 p-3 text-xs">
-          <a
-            href={import.meta.env.VITE_PUBLIC_APP_URL || 'https://tableback-cafes.netlify.app'}
-            target="_blank"
-            rel="noreferrer"
-            className="flex items-center justify-center gap-1.5 rounded-md border border-white/15 px-3 py-1.5 text-center text-white/80 hover:bg-white/5 hover:text-white"
-          >
-            Public Cafe App <ArrowUpRight className="h-3.5 w-3.5" />
-          </a>
-          <button
-            onClick={() => {
-              setToken('admin', null);
-              setAuthed(false);
-            }}
-            className="flex w-full items-center justify-center gap-1.5 rounded-md py-1.5 text-white/60 hover:text-red-300"
-          >
-            <LogOut className="h-3.5 w-3.5" /> Sign out
-          </button>
         </div>
-      </aside>
+      </header>
 
-      {/* Main Content */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-surface px-4 lg:px-6">
-          <div className="flex items-center gap-2.5">
-            <button onClick={() => setMobileNav((v) => !v)} className="rounded-md border border-border p-1.5 lg:hidden">
-              {mobileNav ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-            </button>
-            <h1 className="text-base font-semibold text-ink">
-              {navItems.find((n) => n.id === tab)?.label}
-            </h1>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setShowOffer(true)}
-              className="hidden h-9 items-center gap-1.5 rounded-md border border-pine/30 bg-pine-soft px-3 text-xs font-semibold text-pine hover:bg-pine hover:text-white sm:inline-flex"
-            >
-              <Sparkles className="h-3.5 w-3.5" /> Offers &amp; Plans
-            </button>
-            <button
-              onClick={() => setShowCreate(true)}
-              className="inline-flex items-center gap-1.5 rounded-md bg-pine px-3 py-1.5 text-xs font-semibold text-white hover:bg-pine-hover"
-            >
-              <Plus className="h-3.5 w-3.5" /> New Business
-            </button>
-          </div>
-        </header>
-
-        {mobileNav && (
-          <div className="grid grid-cols-2 gap-1 border-b border-border bg-[#111315] p-2.5 text-white lg:hidden">
-            {navItems.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => {
-                  setTab(item.id);
-                  setMobileNav(false);
-                }}
-                className={`flex items-center gap-2 rounded-md px-3 py-2 text-xs ${tab === item.id ? 'bg-white/15 text-white' : 'text-white/70'}`}
-              >
-                <item.icon className="h-3.5 w-3.5" /> {item.label}
-              </button>
-            ))}
+      <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8">
+        {toast && (
+          <div
+            className={`mb-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium ${
+              toast.type === 'ok'
+                ? 'border-[#2D6A4F]/25 bg-[#EAF3EE] text-[#2D6A4F]'
+                : 'border-[#B24334]/25 bg-[#FAECEA] text-[#B24334]'
+            }`}
+          >
+            {toast.type === 'ok' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+            ) : (
+              <AlertCircle className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+            )}
+            <span>{toast.text}</span>
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 p-5 pb-20 lg:p-6">
-          {toast && (
-            <div className="rounded-md border border-sage/30 bg-sage-soft px-4 py-2.5 text-xs font-medium text-sage">
-              {toast}
+        {/* CAFES */}
+        {tab === 'cafes' && (
+          <div className="space-y-5">
+            <div className="flex items-center justify-between gap-3">
+              <h1 className="font-display text-2xl font-semibold">Cafes ({cafes.length})</h1>
+              <button
+                type="button"
+                onClick={() => setShowCreate((v) => !v)}
+                className="tb-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs"
+              >
+                <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                Add cafe
+              </button>
             </div>
-          )}
 
-          {/* OVERVIEW */}
-          {tab === 'overview' && kpis && (
-            <div className="space-y-6">
-              <div className="tb-panel grid grid-cols-2 divide-x divide-y divide-border sm:grid-cols-5 sm:divide-y-0">
-                <div className="p-4">
-                  <div className="text-xs text-muted">Active Cafes</div>
-                  <div className="mt-1 text-2xl font-semibold tabular-nums text-ink">{kpis.activeCafes}</div>
-                </div>
-                <div className="p-4">
-                  <div className="text-xs text-muted">MRR</div>
-                  <div className="mt-1 text-2xl font-semibold tabular-nums text-pine">{formatInr(kpis.mrrInr)}</div>
-                </div>
-                <div className="p-4">
-                  <div className="text-xs text-muted">Pending UPI</div>
-                  <div className={`mt-1 text-2xl font-semibold tabular-nums ${kpis.pendingUpiCount > 0 ? 'text-ochre' : 'text-ink'}`}>
-                    {kpis.pendingUpiCount}
-                  </div>
-                </div>
-                <div className="p-4">
-                  <div className="text-xs text-muted">Messages</div>
-                  <div className="mt-1 text-2xl font-semibold tabular-nums text-ink">{kpis.totalMessages}</div>
-                </div>
-                <div className="p-4">
-                  <div className="text-xs text-muted">Near Cap</div>
-                  <div className={`mt-1 text-2xl font-semibold tabular-nums ${kpis.nearCapCount > 0 ? 'text-brick' : 'text-ink'}`}>
-                    {kpis.nearCapCount}
-                  </div>
-                </div>
-              </div>
+            {showCreate && (
+              <form onSubmit={createCafe} className="tb-card grid grid-cols-1 gap-3 p-5 sm:grid-cols-3">
+                <input className="tb-input" placeholder="Cafe name" value={newName} onChange={(e) => setNewName(e.target.value)} required />
+                <input className="tb-input" placeholder="slug-handle" value={newSlug} onChange={(e) => setNewSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))} required />
+                <input className="tb-input" placeholder="City" value={newCity} onChange={(e) => setNewCity(e.target.value)} required />
+                <select className="tb-input" value={newPlan} onChange={(e) => setNewPlan(e.target.value as typeof newPlan)}>
+                  <option value="starter">Starter (₹500)</option>
+                  <option value="growth">Growth (₹1,000)</option>
+                  <option value="pro">Pro (₹2,000)</option>
+                </select>
+                <input className="tb-input tabular-nums" placeholder="Owner PIN (4–8 digits)" value={newOwnerPin} onChange={(e) => setNewOwnerPin(e.target.value.replace(/\D/g, '').slice(0, 8))} required />
+                <input className="tb-input tabular-nums" placeholder="Staff PIN (4–8 digits)" value={newCashierPin} onChange={(e) => setNewCashierPin(e.target.value.replace(/\D/g, '').slice(0, 8))} required />
+                <button type="submit" className="tb-btn-espresso py-2.5 text-sm sm:col-span-3">
+                  Create cafe account
+                </button>
+              </form>
+            )}
 
-              <div className="grid gap-5 lg:grid-cols-2">
-                <div className="tb-panel">
-                  <div className="flex items-center justify-between border-b border-border px-4 py-3">
-                    <span className="text-sm font-semibold text-ink">Cafes Near Monthly Cap (&gt;75%)</span>
-                    <button onClick={() => setTab('tenants')} className="text-xs font-medium text-pine hover:underline">
-                      Manage quotas
-                    </button>
-                  </div>
-                  <div className="divide-y divide-border">
-                    {nearCapCafes.length === 0 ? (
-                      <p className="px-4 py-6 text-xs text-muted">All cafes are comfortably inside their monthly caps.</p>
-                    ) : (
-                      nearCapCafes.map((nc, i) => (
-                        <div key={i} className="flex items-center justify-between px-4 py-3 text-xs">
-                          <div>
-                            <div className="font-semibold text-ink">{nc.name}</div>
-                            <div className="text-muted capitalize">{nc.channel} cap</div>
-                          </div>
-                          <span className="font-mono font-semibold text-brick">
-                            {nc.used} / {nc.limit}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
-
-                <div className="tb-panel">
-                  <div className="flex items-center justify-between border-b border-border px-4 py-3">
-                    <span className="text-sm font-semibold text-ink">Global Automation Runner</span>
-                  </div>
-                  <div className="space-y-3 p-4">
-                    <p className="text-xs leading-relaxed text-muted">
-                      Trigger birthday countdown (-7d), exact birthday wishes (IST + Feb 29 safe), and win-back rules across every active cafe from your backend.
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      <button onClick={() => handleRunAllAutomations(true)} className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-3 py-2 text-xs font-medium hover:border-ink/40">
-                        <Play className="h-3.5 w-3.5" /> Dry-Run All Cafes
-                      </button>
-                      <button onClick={() => handleRunAllAutomations(false)} className="inline-flex items-center gap-1.5 rounded-md bg-pine px-3 py-2 text-xs font-semibold text-white hover:bg-pine-hover">
-                        <Play className="h-3.5 w-3.5" /> Execute Live Now
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TENANTS */}
-          {tab === 'tenants' && (
-            <div className="tb-panel overflow-x-auto">
-              <table className="w-full min-w-[880px] text-left text-xs">
-                <thead className="border-b border-border bg-linen text-muted">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Cafe &amp; Links</th>
-                    <th className="px-4 py-3 font-medium">Connected KPIs</th>
-                    <th className="px-4 py-3 font-medium">Plan &amp; Expiry</th>
-                    <th className="px-4 py-3 font-medium">Quotas (Used / Cap)</th>
-                    <th className="px-4 py-3 font-medium text-right">Controls</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border">
-                  {cafes.map((c) => {
-                    const publicBase = import.meta.env.VITE_PUBLIC_APP_URL || 'https://tableback-cafes.netlify.app';
-                    const ownerUrl = `${publicBase}/c/${c.slug}/owner`;
-                    return (
-                      <tr key={c.id} className="hover:bg-canvas/50">
-                        <td className="px-4 py-3.5">
-                          <div className="text-sm font-semibold text-ink">{c.name}</div>
-                          <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-muted">
-                            <span>/c/{c.slug}</span>
-                            <button
-                              onClick={() => copyText(c.id, ownerUrl)}
-                              className="inline-flex items-center gap-1 rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] text-ink hover:border-pine"
-                            >
-                              {copiedKey === c.id ? <Check className="h-3 w-3 text-pine" /> : <Copy className="h-3 w-3" />}
-                              Copy Owner URL
-                            </button>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3.5 text-[11px] tabular-nums">
-                          <div className="font-semibold text-ink">{c.guests} guests ({c.optedIn ?? c.guests} opted in)</div>
-                          <div className="text-muted">{c.campaignCount ?? 0} campaigns · {c.redemptionsCount ?? 0} redemptions</div>
-                          <div className="font-mono font-medium text-pine">{formatInr(c.repeatRevenueInr ?? 0)} repeat bills</div>
-                        </td>
-                        <td className="px-4 py-3.5">
-                          <div className="flex items-center gap-2">
-                            <select
-                              value={c.planTier}
-                              onChange={(e) => handlePlanChange(c.id, e.target.value as 'starter' | 'growth' | 'pro')}
-                              className="rounded border border-border bg-surface px-2 py-1 text-[11px] font-medium capitalize"
-                            >
-                              <option value="starter">Starter (₹500)</option>
-                              <option value="growth">Growth (₹1,000)</option>
-                              <option value="pro">Pro (₹2,000)</option>
-                            </select>
-                            <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${c.planStatus === 'active' ? 'bg-sage-soft text-sage' : 'bg-brick-soft text-brick'}`}>
-                              {c.planStatus}
-                            </span>
-                          </div>
-                          <div className="mt-1 font-mono text-[11px] text-muted">Exp: {c.planExpiresAt.slice(0, 10)}</div>
-                        </td>
-                        <td className="px-4 py-3.5 font-mono text-[11px] tabular-nums">
-                          <div>WA: {c.quota.whatsapp.used}/{c.quota.whatsapp.totalLimit} ({c.channels.wa})</div>
-                          <div>Email: {c.quota.email.used}/{c.quota.email.totalLimit} ({c.channels.email})</div>
-                          <div>SMS: {c.quota.sms.used}/{c.quota.sms.totalLimit} ({c.channels.sms})</div>
-                        </td>
-                        <td className="px-4 py-3.5 text-right">
-                          <div className="flex flex-wrap justify-end gap-1.5">
-                            <button onClick={() => handleCafeAction(c.id, 'extend_30d')} className="rounded border border-border bg-surface px-2 py-1 hover:border-pine">+30d</button>
-                            <button onClick={() => handleCafeAction(c.id, 'grant_topup', 'wa_250')} className="rounded border border-border bg-surface px-2 py-1 hover:border-pine">+250 WA</button>
-                            <button onClick={() => handleCafeAction(c.id, c.planStatus === 'active' ? 'suspend' : 'activate')} className="rounded border border-border bg-surface px-2 py-1 text-ochre hover:border-ochre">
-                              {c.planStatus === 'active' ? 'Suspend' : 'Activate'}
-                            </button>
-                            <button onClick={() => handleImpersonate(c.id)} className="inline-flex items-center gap-1 rounded bg-ink px-2 py-1 font-medium text-white">
-                              Owner <ArrowUpRight className="h-3 w-3" />
-                            </button>
-                            <button onClick={() => handleDeleteCafe(c.id, c.name)} className="rounded border border-border p-1 text-muted hover:border-brick hover:text-brick" title="Delete cafe">
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          {/* CAMPAIGNS (ALL CAFES) */}
-          {tab === 'campaigns' && (
-            <div className="tb-panel overflow-x-auto">
-              <div className="border-b border-border px-4 py-3 text-sm font-semibold text-ink">
-                All Campaigns Across Cafes ({campaigns.length})
-              </div>
-              {campaigns.length === 0 ? (
-                <p className="px-4 py-8 text-center text-xs text-muted">No campaigns sent yet.</p>
-              ) : (
-                <table className="w-full min-w-[740px] text-left text-xs">
-                  <thead className="border-b border-border bg-linen text-muted">
-                    <tr>
-                      <th className="px-4 py-3 font-medium">Cafe &amp; Plan</th>
-                      <th className="px-4 py-3 font-medium">Campaign Title</th>
-                      <th className="px-4 py-3 font-medium">Channel</th>
-                      <th className="px-4 py-3 font-medium">Sent / Recipients</th>
-                      <th className="px-4 py-3 font-medium">Status</th>
-                      <th className="px-4 py-3 font-medium text-right">Date</th>
+            <div className="tb-card overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[700px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056]">
+                      <th className="px-5 py-3 font-medium">Cafe</th>
+                      <th className="px-5 py-3 font-medium">Plan</th>
+                      <th className="px-5 py-3 font-medium">Status</th>
+                      <th className="px-5 py-3 font-medium">Guests</th>
+                      <th className="px-5 py-3 font-medium">Expires</th>
+                      <th className="px-5 py-3 text-right font-medium">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border">
-                    {campaigns.map((cp) => (
-                      <tr key={cp.id} className="hover:bg-canvas/50">
-                        <td className="px-4 py-3">
-                          <div className="font-semibold text-ink">{cp.cafeName}</div>
-                          <div className="font-mono text-[10px] uppercase text-muted">{cp.planTier}</div>
+                  <tbody className="divide-y divide-[#E6DFD3]">
+                    {cafes.map((c) => (
+                      <tr key={c.id}>
+                        <td className="px-5 py-3.5">
+                          <p className="font-semibold text-[#1F1A17]">{c.name}</p>
+                          <p className="text-[#6B6056]">/q/{c.slug} · {c.city}</p>
                         </td>
-                        <td className="px-4 py-3 font-medium text-ink">{cp.title}</td>
-                        <td className="px-4 py-3">
-                          <span className="rounded bg-linen px-2 py-0.5 font-mono text-[10px] uppercase text-ink">
-                            {cp.channel}
+                        <td className="tabular-nums px-5 py-3.5 uppercase text-[#1F1A17]">
+                          {c.planTier} ({formatInr(c.monthlyPriceInr)})
+                        </td>
+                        <td className="px-5 py-3.5">
+                          <span className={`rounded-full px-2.5 py-0.5 font-medium ${c.planStatus === 'active' ? 'bg-[#EAF3EE] text-[#2D6A4F]' : 'bg-[#FAECEA] text-[#B24334]'}`}>
+                            {c.planStatus}
                           </span>
                         </td>
-                        <td className="px-4 py-3 font-mono tabular-nums text-ink">
-                          {cp.sentCount} / {cp.recipientCount}
-                          {cp.blockedCount > 0 && (
-                            <span className="ml-1.5 text-brick">({cp.blockedCount} blocked)</span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="rounded bg-sage-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-sage">
-                            {cp.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono text-[11px] text-muted">
-                          {cp.createdAt.slice(0, 10)}
+                        <td className="tabular-nums px-5 py-3.5 text-[#1F1A17]">{c.guests}</td>
+                        <td className="tabular-nums px-5 py-3.5 text-[#6B6056]">{formatShortDate(c.planExpiresAt)}</td>
+                        <td className="space-x-2 px-5 py-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => cafeAction(c.id, 'extend_30d')}
+                            className="rounded-lg border border-[#E6DFD3] px-2.5 py-1 font-medium hover:border-[#B58A42]"
+                          >
+                            +30d
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => cafeAction(c.id, c.planStatus === 'active' ? 'suspend' : 'activate')}
+                            className="rounded-lg border border-[#E6DFD3] px-2.5 py-1 font-medium hover:border-[#B24334]"
+                          >
+                            {c.planStatus === 'active' ? 'Suspend' : 'Activate'}
+                          </button>
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-              )}
+              </div>
             </div>
-          )}
+          </div>
+        )}
 
-          {/* PAYMENTS */}
-          {tab === 'payments' && (
-            <div className="tb-panel divide-y divide-border">
-              {payments.map((p) => (
-                <div key={p.id} className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold text-ink">{p.cafeName}</span>
-                      <span className="font-mono text-xs text-muted">{p.invoiceNumber}</span>
-                      <span className={`rounded px-2 py-0.5 text-[10px] font-semibold ${p.status === 'PAID' ? 'bg-sage-soft text-sage' : p.status === 'REJECTED' ? 'bg-brick-soft text-brick' : 'bg-ochre-soft text-ochre'}`}>
-                        {p.status}
-                      </span>
-                    </div>
-                    <div className="mt-1 text-xs text-muted">
-                      {p.kind === 'plan' ? `${p.planTier?.toUpperCase()} Plan · ${p.months} month(s)` : `Top-up: ${p.topupPack || 'Prepaid Bonus Pack'}`}{' '}
-                      {p.setupFeeWaived === 1 && '· ₹750 setup waived'} · Method: <strong className="text-ink">{p.method}</strong>
-                      {p.utrNumber && <> · UTR: <code className="font-mono font-semibold text-ink">{p.utrNumber}</code></>}
-                    </div>
-                    {p.screenshotNote && <p className="mt-1 text-xs text-muted">Note: {p.screenshotNote}</p>}
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <span className="text-lg font-semibold tabular-nums text-ink">{formatInr(p.amountInr)}</span>
-                    {p.status === 'PENDING_VERIFICATION' && (
-                      <div className="flex gap-1.5">
-                        <button onClick={() => handleApprove(p.id)} className="inline-flex items-center gap-1 rounded-md bg-pine px-3 py-1.5 text-xs font-semibold text-white">
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Approve
-                        </button>
-                        <button onClick={() => handleReject(p.id)} className="inline-flex items-center gap-1 rounded-md border border-brick/40 bg-brick-soft px-3 py-1.5 text-xs font-semibold text-brick">
-                          <XCircle className="h-3.5 w-3.5" /> Reject
-                        </button>
-                      </div>
+        {/* PAYMENTS */}
+        {tab === 'payments' && (
+          <div className="space-y-5">
+            <h1 className="font-display text-2xl font-semibold">Manual UPI queue &amp; Razorpay history</h1>
+            <div className="tb-card overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[700px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056]">
+                      <th className="px-5 py-3 font-medium">Invoice / Cafe</th>
+                      <th className="px-5 py-3 font-medium">Plan</th>
+                      <th className="px-5 py-3 font-medium">Amount</th>
+                      <th className="px-5 py-3 font-medium">Method / UTR</th>
+                      <th className="px-5 py-3 font-medium">Status</th>
+                      <th className="px-5 py-3 text-right font-medium">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E6DFD3]">
+                    {payments.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-5 py-10 text-center text-[#6B6056]">
+                          No payments submitted yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      payments.map((p) => (
+                        <tr key={p.id}>
+                          <td className="px-5 py-3.5">
+                            <p className="tabular-nums font-semibold text-[#1F1A17]">{p.invoiceNumber}</p>
+                            <p className="text-[#6B6056]">{p.cafeName}</p>
+                          </td>
+                          <td className="px-5 py-3.5 text-[#1F1A17]">{p.planTier || p.kind} ({p.months}m)</td>
+                          <td className="tabular-nums px-5 py-3.5 font-semibold text-[#1F1A17]">{formatInr(p.amountInr)}</td>
+                          <td className="tabular-nums px-5 py-3.5 text-[#6B6056]">
+                            {p.method}
+                            {p.utrNumber ? ` · ${p.utrNumber}` : ''}
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 font-medium ${
+                                p.status === 'PENDING_VERIFICATION'
+                                  ? 'bg-[#FBF2E6] text-[#B26A27]'
+                                  : p.status === 'REJECTED'
+                                    ? 'bg-[#FAECEA] text-[#B24334]'
+                                    : 'bg-[#EAF3EE] text-[#2D6A4F]'
+                              }`}
+                            >
+                              {p.status}
+                            </span>
+                          </td>
+                          <td className="space-x-2 px-5 py-3.5 text-right">
+                            {p.status === 'PENDING_VERIFICATION' && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => decidePayment(p.id, true)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[#2D6A4F] px-3 py-1.5 font-semibold text-white hover:bg-[#24553F]"
+                                >
+                                  <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                                  Approve
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => decidePayment(p.id, false)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#B24334]/30 px-2.5 py-1.5 font-medium text-[#B24334]"
+                                >
+                                  <XCircle className="h-3.5 w-3.5" strokeWidth={1.75} />
+                                  Reject
+                                </button>
+                              </>
+                            )}
+                          </td>
+                        </tr>
+                      ))
                     )}
-                  </div>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* PLAN CAPS */}
+        {tab === 'plans' && (
+          <div className="space-y-5">
+            <h1 className="font-display text-2xl font-semibold">Editable plan caps</h1>
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+              {plans.map((p, idx) => (
+                <div key={p.tier} className="tb-card space-y-3 p-6">
+                  <h2 className="font-display text-xl font-semibold text-[#1F1A17]">{p.name}</h2>
+                  {(
+                    [
+                      ['priceMonthlyInr', 'Monthly price (₹)'],
+                      ['waMarketingCap', 'WA Marketing cap'],
+                      ['waUtilityCap', 'WA Utility cap'],
+                      ['emailCap', 'Brevo Email cap'],
+                      ['smsCap', 'SMS cap'],
+                    ] as Array<[keyof PlanRow, string]>
+                  ).map(([key, label]) => (
+                    <label key={key} className="block">
+                      <span className="mb-1 block text-xs text-[#6B6056]">{label}</span>
+                      <input
+                        type="number"
+                        className="tb-input tabular-nums"
+                        value={p[key] as number}
+                        onChange={(e) => {
+                          const next = [...plans];
+                          next[idx] = { ...p, [key]: Number(e.target.value) };
+                          setPlans(next);
+                        }}
+                      />
+                    </label>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => savePlan(p)}
+                    className="tb-btn-primary w-full py-2.5 text-xs"
+                  >
+                    Save {p.name}
+                  </button>
                 </div>
               ))}
             </div>
-          )}
+          </div>
+        )}
 
-          {/* SYSTEM & DB HEALTH */}
-          {tab === 'system' && system && (
-            <div className="grid gap-5 lg:grid-cols-2">
-              <div className="tb-panel">
-                <div className="border-b border-border px-4 py-3 text-sm font-semibold text-ink">Runtime & Integrations</div>
-                <div className="divide-y divide-border text-xs">
-                  <div className="flex items-center justify-between px-4 py-3">
-                    <span className="text-muted">Database Engine</span>
-                    <code className="font-mono font-medium text-ink">{system.runtime.dbEngine}</code>
-                  </div>
-                  <div className="flex items-center justify-between px-4 py-3">
-                    <span className="text-muted">API Port / Mode</span>
-                    <code className="font-mono text-ink">:{system.runtime.port} ({system.runtime.nodeEnv})</code>
-                  </div>
-                  <div className="flex items-center justify-between px-4 py-3">
-                    <span className="text-muted">Platform UPI ID</span>
-                    <code className="font-mono text-ink">{system.integrations.platformUpiId}</code>
-                  </div>
-                  {[
-                    { label: 'Meta Embedded Signup v5 Keys', ok: system.integrations.metaWhatsApp },
-                    { label: 'Razorpay Live Keys', ok: system.integrations.razorpay },
-                    { label: 'Razorpay Webhook Secret', ok: system.integrations.razorpayWebhook },
-                    { label: 'Supabase Postgres URL', ok: system.integrations.supabaseUrl },
-                  ].map((it) => (
-                    <div key={it.label} className="flex items-center justify-between px-4 py-3">
-                      <span className="text-muted">{it.label}</span>
-                      <span className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold ${it.ok ? 'bg-sage-soft text-sage' : 'bg-linen text-muted'}`}>
-                        {it.ok ? 'CONFIGURED' : 'SANDBOX'}
+        {/* LIVE CHANNEL DIAGNOSTICS */}
+        {tab === 'diagnostics' && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className="font-display text-2xl font-semibold">Live Channel Diagnostics</h1>
+                <p className="text-xs text-[#6B6056]">
+                  Honest server-side checks against master `.env` credentials.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={healthBusy}
+                onClick={runHealth}
+                className="tb-btn-espresso inline-flex items-center gap-2 px-4 py-2 text-xs"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${healthBusy ? 'animate-spin' : ''}`} strokeWidth={1.75} />
+                Re-check all channels
+              </button>
+            </div>
+
+            {health && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {[
+                  { label: 'Database', data: health.database },
+                  { label: 'Meta WhatsApp Cloud', data: health.whatsapp },
+                  { label: 'Brevo Email', data: health.brevo },
+                  { label: 'Indian DLT SMS', data: health.sms },
+                  { label: 'Cron Secret', data: health.cron },
+                ].map(({ label, data }) => (
+                  <div key={label} className="tb-card p-5">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-[#1F1A17]">{label}</p>
+                      <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badgeClass(data.status)}`}>
+                        {data.status}
                       </span>
                     </div>
-                  ))}
-                </div>
+                    <p className="mt-2 text-xs leading-relaxed text-[#6B6056]">
+                      {data.message || data.error || 'No details returned.'}
+                    </p>
+                    {data.httpStatus !== undefined && (
+                      <p className="tabular-nums mt-1 text-[11px] text-[#6B6056]">
+                        HTTP {data.httpStatus}
+                      </p>
+                    )}
+                    {data.latencyMs !== undefined && (
+                      <p className="tabular-nums mt-1 text-[11px] text-[#6B6056]">
+                        Latency {data.latencyMs} ms
+                      </p>
+                    )}
+                  </div>
+                ))}
               </div>
+            )}
 
-              <div className="tb-panel">
-                <div className="border-b border-border px-4 py-3 text-sm font-semibold text-ink">Database Table Row Counts</div>
-                <div className="divide-y divide-border text-xs">
-                  {Object.entries(system.tables).map(([tbl, count]) => (
-                    <div key={tbl} className="flex items-center justify-between px-4 py-2.5">
-                      <code className="font-mono text-ink">{tbl}</code>
-                      <span className="font-mono font-semibold tabular-nums text-pine">{count} rows</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* GLOBAL LOGS */}
-          {tab === 'logs' && (
-            <div className="grid gap-5 lg:grid-cols-2">
-              <div className="tb-panel">
-                <div className="border-b border-border px-4 py-3 text-sm font-semibold text-ink">Admin & System Audit Logs</div>
-                <div className="divide-y divide-border">
-                  {auditLogs.map((l) => (
-                    <div key={l.id} className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs">
-                      <div className="min-w-0 truncate">
-                        <code className="font-mono font-semibold text-ink">{l.action}</code>
-                        <span className="ml-2 text-muted">{l.actorRole}</span>
-                      </div>
-                      <span className="shrink-0 font-mono text-[10px] text-muted">{l.createdAt.slice(5, 16).replace('T', ' ')}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="tb-panel">
-                <div className="border-b border-border px-4 py-3 text-sm font-semibold text-ink">Outbound Message Logs (All Cafes)</div>
-                <div className="divide-y divide-border">
-                  {msgLogs.map((m) => (
-                    <div key={m.id} className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs">
-                      <div className="min-w-0 truncate">
-                        <span className="rounded bg-linen px-1.5 py-0.5 font-mono text-[10px] uppercase">{m.channel}</span>
-                        <span className="ml-2 font-medium text-ink">{m.cafeSlug}</span>
-                        <span className="ml-1 text-muted">→ {m.recipient}</span>
-                      </div>
-                      <span className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${m.status === 'BLOCKED_CAP' ? 'bg-brick-soft text-brick' : 'bg-sage-soft text-sage'}`}>
-                        {m.status}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* HOW TO USE (PLATFORM OWNER) */}
-          {tab === 'guide' && (
-            <SetupGuide
-              storageKey="tb_admin_guide"
-              heading="How to Run Your TableBack Backend"
-              subtitle="Your personal operator checklist for onboarding cafes, collecting revenue, and going live."
-              steps={[
-                {
-                  id: 'a1',
-                  title: 'Create a new cafe tenant in 10 seconds',
-                  detail: 'Click "New Cafe" in the top bar. Pick a short URL slug (no spaces), select Starter/Growth/Pro, and set their Owner + Cashier PINs.',
-                  actionLabel: 'Create Cafe',
-                  onAction: () => setShowCreate(true),
-                },
-                {
-                  id: 'a2',
-                  title: 'Send the owner their links via WhatsApp',
-                  detail: 'Open "All Cafes" and click "Copy Owner URL". Share /c/:slug/owner (their PIN) and /c/:slug/cashier (counter staff PIN).',
-                  actionLabel: 'Go to All Cafes',
-                  onAction: () => setTab('tenants'),
-                },
-                {
-                  id: 'a3',
-                  title: 'Approve incoming manual UPI payments',
-                  detail: 'When a cafe pays via zero-fee UPI QR and enters their 12-digit UTR, check your bank app and click Approve under "UPI Approvals". Their plan extends automatically.',
-                  actionLabel: 'Open UPI Approvals',
-                  onAction: () => setTab('payments'),
-                },
-                {
-                  id: 'a4',
-                  title: 'Verify system health & switch to live keys when ready',
-                  detail: 'Check "System & DB" to confirm which integrations are still in Sandbox vs configured. Follow DEPLOYMENT.md to add live Meta, Razorpay, and Supabase keys.',
-                  actionLabel: 'Open System & DB',
-                  onAction: () => setTab('system'),
-                },
-              ]}
-            />
-          )}
-        </main>
-      </div>
-
-      {/* Create Cafe Modal */}
-      {showCreate && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <form onSubmit={handleCreateCafe} className="w-full max-w-md space-y-4 rounded-xl border border-border bg-surface p-6">
-            <h2 className="text-lg font-semibold text-ink">Create New Cafe Tenant</h2>
-            <div>
-              <label className="mb-1 block text-xs font-medium">Cafe name</label>
-              <input
-                required
-                value={newName}
-                onChange={(e) => {
-                  setNewName(e.target.value);
-                  if (!newSlug) setNewSlug(e.target.value.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20));
-                }}
-                placeholder="e.g. Third Wave Indiranagar"
-                className="w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium">URL slug</label>
-                <input required value={newSlug} onChange={(e) => setNewSlug(e.target.value)} className="w-full rounded-md border border-border bg-canvas px-3 py-2 font-mono text-sm" />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium">City</label>
-                <input value={newCity} onChange={(e) => setNewCity(e.target.value)} className="w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm" />
-              </div>
-            </div>
-            <div className="grid grid-cols-3 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium">Plan</label>
-                <select value={newPlan} onChange={(e) => setNewPlan(e.target.value as 'starter' | 'growth' | 'pro')} className="w-full rounded-md border border-border bg-canvas px-2 py-2 text-xs">
-                  <option value="starter">Starter ₹500</option>
-                  <option value="growth">Growth ₹1k</option>
-                  <option value="pro">Pro ₹2k</option>
+            <form onSubmit={sendDiagnosticTest} className="tb-card space-y-4 p-6">
+              <h2 className="font-display text-lg font-semibold">Live test send</h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <select className="tb-input" value={testChannel} onChange={(e) => setTestChannel(e.target.value as typeof testChannel)}>
+                  <option value="brevo">Brevo Email</option>
+                  <option value="whatsapp">Meta WhatsApp (Utility)</option>
+                  <option value="sms">Indian DLT SMS</option>
                 </select>
+                <input
+                  className="tb-input"
+                  placeholder={testChannel === 'brevo' ? 'you@domain.com' : '9876543210'}
+                  value={testTo}
+                  onChange={(e) => setTestTo(e.target.value)}
+                  required
+                />
+                <button type="submit" disabled={testBusy} className="tb-btn-primary px-5 py-2.5 text-sm">
+                  {testBusy ? 'Sending…' : 'Send real test'}
+                </button>
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium">Owner PIN</label>
-                <input value={newOwnerPin} onChange={(e) => setNewOwnerPin(e.target.value)} className="w-full rounded-md border border-border bg-canvas px-3 py-2 font-mono text-sm" />
+              {testResult && (
+                <pre className="tb-inset max-h-64 overflow-auto p-4 text-[11px] text-[#1F1A17]">
+                  {testResult}
+                </pre>
+              )}
+            </form>
+          </div>
+        )}
+
+        {/* LOGS & CRON */}
+        {tab === 'logs' && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h1 className="font-display text-2xl font-semibold">Logs &amp; Cron Dry-Run</h1>
+              <button
+                type="button"
+                onClick={runCronDryRun}
+                className="tb-btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs"
+              >
+                <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
+                Run Cron Dry-Run
+              </button>
+            </div>
+
+            {cronOutput && (
+              <pre className="tb-inset max-h-64 overflow-auto p-4 text-[11px] text-[#1F1A17]">
+                {cronOutput}
+              </pre>
+            )}
+
+            <div className="tb-card overflow-hidden">
+              <div className="border-b border-[#E6DFD3] px-5 py-3.5">
+                <h2 className="font-display text-base font-semibold">Message logs ({msgLogs.length})</h2>
               </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium">Cashier PIN</label>
-                <input value={newCashierPin} onChange={(e) => setNewCashierPin(e.target.value)} className="w-full rounded-md border border-border bg-canvas px-3 py-2 font-mono text-sm" />
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[740px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056]">
+                      <th className="px-4 py-2.5">Cafe</th>
+                      <th className="px-4 py-2.5">Channel</th>
+                      <th className="px-4 py-2.5">Recipient</th>
+                      <th className="px-4 py-2.5">Status</th>
+                      <th className="px-4 py-2.5">HTTP / Error</th>
+                      <th className="px-4 py-2.5">Time</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E6DFD3]">
+                    {msgLogs.map((m) => (
+                      <tr key={m.id}>
+                        <td className="px-4 py-2.5 font-medium text-[#1F1A17]">{m.cafeSlug}</td>
+                        <td className="px-4 py-2.5 uppercase text-[#6B6056]">{m.channel}</td>
+                        <td className="tabular-nums px-4 py-2.5 text-[#1F1A17]">{m.recipient}</td>
+                        <td className="px-4 py-2.5 font-medium">{m.status}</td>
+                        <td className="max-w-xs truncate px-4 py-2.5 text-[#6B6056]">
+                          {m.providerHttpStatus ? `HTTP ${m.providerHttpStatus} · ` : ''}
+                          {m.providerErrorDetail || m.reason || '—'}
+                        </td>
+                        <td className="tabular-nums px-4 py-2.5 text-[#6B6056]">{formatShortDate(m.createdAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setShowCreate(false)} className="rounded-md border border-border px-4 py-2 text-xs font-medium">Cancel</button>
-              <button type="submit" className="rounded-md bg-pine px-4 py-2 text-xs font-semibold text-white">Create Cafe</button>
+
+            <div className="tb-card overflow-hidden">
+              <div className="border-b border-[#E6DFD3] px-5 py-3.5">
+                <h2 className="font-display text-base font-semibold">Audit &amp; webhook inspector ({auditLogs.length})</h2>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056]">
+                      <th className="px-4 py-2.5">Action</th>
+                      <th className="px-4 py-2.5">Actor</th>
+                      <th className="px-4 py-2.5">Cafe</th>
+                      <th className="px-4 py-2.5">Time</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E6DFD3]">
+                    {auditLogs.map((a) => (
+                      <tr key={a.id}>
+                        <td className="px-4 py-2.5 font-medium text-[#1F1A17]">{a.action}</td>
+                        <td className="px-4 py-2.5 text-[#6B6056]">{a.actorRole}</td>
+                        <td className="px-4 py-2.5 text-[#6B6056]">{a.cafeSlug || '—'}</td>
+                        <td className="tabular-nums px-4 py-2.5 text-[#6B6056]">{formatShortDate(a.createdAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </form>
-        </div>
-      )}
-      <OfferPlanModal open={showOffer} onClose={() => setShowOffer(false)} contextLabel="Platform Plan & Collective Quote" />
+          </div>
+        )}
+      </main>
     </div>
   );
 };

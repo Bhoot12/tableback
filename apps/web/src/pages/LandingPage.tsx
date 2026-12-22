@@ -1,420 +1,608 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
-  Download,
-  Smartphone,
-  QrCode,
-  MessageCircle,
-  ShieldCheck,
   ArrowRight,
-  Sparkles,
   Check,
+  QrCode,
+  CalendarHeart,
+  RotateCcw,
+  ShieldCheck,
   X,
-  CreditCard,
-  Image as ImageIcon,
+  AlertCircle,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
+import { CuteCrewPullAnimation } from '../components/CuteCrewPullAnimation';
+import { apiFetch, ApiError, formatInr, setToken } from '../lib/api';
+
+interface PlanRow {
+  tier: 'starter' | 'growth' | 'pro';
+  name: string;
+  priceMonthlyInr: number;
+  waMarketingCap: number;
+  waUtilityCap: number;
+  emailCap: number;
+  smsCap: number;
+}
+
+const FALLBACK_TIERS: PlanRow[] = [
+  { tier: 'starter', name: 'Starter', priceMonthlyInr: 500, waMarketingCap: 200, waUtilityCap: 300, emailCap: 500, smsCap: 0 },
+  { tier: 'growth', name: 'Growth', priceMonthlyInr: 1000, waMarketingCap: 450, waUtilityCap: 600, emailCap: 1500, smsCap: 0 },
+  { tier: 'pro', name: 'Pro', priceMonthlyInr: 2000, waMarketingCap: 1000, waUtilityCap: 1500, emailCap: 3000, smsCap: 0 },
+];
 
 export const LandingPage: React.FC = () => {
+  const navigate = useNavigate();
+  const [plans, setPlans] = useState<PlanRow[]>([]);
+  const [plansError, setPlansError] = useState(false);
+  const [plansLoading, setPlansLoading] = useState(true);
+  const [previewToken, setPreviewToken] = useState(0);
+
+  // Auth drawer/modal state
+  const [authModal, setAuthModal] = useState<'none' | 'signup' | 'login'>('none');
+  const [cafeName, setCafeName] = useState('');
+  const [city, setCity] = useState('');
+  const [ownerPin, setOwnerPin] = useState('');
+  const [cashierPin, setCashierPin] = useState('');
+  const [offerTitle, setOfferTitle] = useState('20% off your next visit');
+  const [loginSlug, setLoginSlug] = useState('');
+  const [loginPin, setLoginPin] = useState('');
+  const [loginRole, setLoginRole] = useState<'owner' | 'cashier'>('owner');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authErr, setAuthErr] = useState('');
+
+  useEffect(() => {
+    setPlansLoading(true);
+    setPlansError(false);
+    apiFetch<{ plans: PlanRow[] }>('/api/public/plans')
+      .then((res) => {
+        if (Array.isArray(res.plans) && res.plans.length > 0) {
+          setPlans(res.plans);
+        } else {
+          setPlans(FALLBACK_TIERS);
+        }
+      })
+      .catch(() => {
+        setPlansError(true);
+      })
+      .finally(() => setPlansLoading(false));
+  }, []);
+
+  const handleSignup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthErr('');
+    if (cafeName.trim().length < 2) {
+      setAuthErr('Enter your cafe name.');
+      return;
+    }
+    if (city.trim().length < 2) {
+      setAuthErr('Enter your city or neighbourhood.');
+      return;
+    }
+    if (!/^\d{4,8}$/.test(ownerPin) || !/^\d{4,8}$/.test(cashierPin)) {
+      setAuthErr('Both Owner PIN and Counter Staff PIN must be 4 to 8 digits.');
+      return;
+    }
+    if (ownerPin === cashierPin) {
+      setAuthErr('Choose a different PIN for staff so owner billing stays private.');
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const res = await apiFetch<{ token: string; cafe: { slug: string; name: string } }>(
+        '/api/auth/register-shop',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            name: cafeName.trim(),
+            city: city.trim(),
+            ownerPin,
+            cashierPin,
+            welcomeOfferTitle: offerTitle.trim() || '20% off your next visit',
+          }),
+        }
+      );
+      setToken('owner', res.token, res.cafe.slug, res.cafe.name);
+      navigate('/dashboard');
+    } catch (err) {
+      setAuthErr(err instanceof ApiError ? err.message : 'Could not create your cafe account right now.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthErr('');
+    const slug = loginSlug.trim().toLowerCase();
+    if (!slug) {
+      setAuthErr('Enter your cafe handle.');
+      return;
+    }
+    if (!/^\d{4,12}$/.test(loginPin)) {
+      setAuthErr('Enter your 4 to 8 digit PIN.');
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const res = await apiFetch<{ token: string; session: { slug: string; name: string } }>(
+        '/api/auth/cafe-login',
+        {
+          method: 'POST',
+          body: JSON.stringify({ slug, role: loginRole, pin: loginPin }),
+        }
+      );
+      setToken(loginRole, res.token, res.session.slug, res.session.name);
+      if (loginRole === 'cashier') {
+        navigate(`/c/${res.session.slug}/cashier`);
+      } else {
+        navigate('/dashboard');
+      }
+    } catch (err) {
+      setAuthErr(err instanceof ApiError ? err.message : 'Sign-in failed. Check your handle and PIN.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const displayPlans = plans.length > 0 ? plans : plansError ? [] : FALLBACK_TIERS;
+
   return (
-    <div className="min-h-screen bg-[#F6F2EB] text-[#0B1411]">
-      {/* Full-Bleed Editorial Hero with Real Photography */}
-      <section className="relative overflow-hidden bg-[#0B1411] text-[#FFFBF5]">
-        <img
-          src="/images/hero-cafe-bg.jpg"
-          alt="Indian cafe counter"
-          className="absolute inset-0 h-full w-full object-cover object-center opacity-40 scale-105"
-        />
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(125deg, rgba(11,20,17,0.92) 0%, rgba(11,20,17,0.72) 52%, rgba(179,97,45,0.42) 100%)',
-          }}
-        />
+    <div className="paper-grain min-h-screen bg-[#FAF7F2] text-[#1F1A17]">
+      {/* Minimal Header */}
+      <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6 sm:px-8">
+        <BrandLogo size="md" />
+        <nav className="flex items-center gap-3 sm:gap-5">
+          <a
+            href="#plans"
+            className="hidden text-sm font-medium text-[#6B6056] transition hover:text-[#1F1A17] sm:inline"
+          >
+            Pricing
+          </a>
+          <Link
+            to="/preview-animation"
+            className="hidden text-sm font-medium text-[#6B6056] transition hover:text-[#1F1A17] sm:inline"
+          >
+            Pass preview
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setAuthErr('');
+              setAuthModal('login');
+            }}
+            className="text-sm font-medium text-[#1F1A17] transition hover:text-[#966F2F]"
+          >
+            Log in
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setAuthErr('');
+              setAuthModal('signup');
+            }}
+            className="tb-btn-espresso px-4 py-2 text-sm"
+          >
+            Start your cafe
+          </button>
+        </nav>
+      </header>
 
-        {/* Navbar */}
-        <header className="relative z-10 mx-auto max-w-6xl px-5 py-5 flex items-center justify-between gap-4">
-          <BrandLogo inverted />
-          <div className="flex items-center gap-2.5">
-            <a
-              href="#install-help"
-              className="hidden sm:inline-flex items-center rounded-full border border-white/20 bg-white/10 backdrop-blur px-4 py-2 text-xs font-semibold text-white/90 hover:bg-white/15"
-            >
-              APK Help
-            </a>
-            <Link
-              to="/app"
-              className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-extrabold text-[#0B1411] shadow-sm hover:bg-[#F6F2EB]"
-            >
-              Open App
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        </header>
+      {/* Hero Section */}
+      <main>
+        <section className="mx-auto max-w-6xl px-6 pb-20 pt-8 sm:px-8 sm:pb-24 sm:pt-14">
+          <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
+            <div className="lg:col-span-6">
+              <h1 className="font-display text-4xl font-semibold leading-[1.08] tracking-tight text-[#1F1A17] sm:text-5xl lg:text-[56px]">
+                Bring every table guest back for a second cup.
+              </h1>
+              <p className="mt-5 max-w-lg text-base leading-relaxed text-[#6B6056] sm:text-[17px]">
+                Place one calm QR tent at your billing counter. Guests claim a reward pass in twenty seconds, and TableBack sends their birthday and festival invites automatically from one simple monthly plan.
+              </p>
 
-        {/* Hero Grid */}
-        <div className="relative z-10 mx-auto max-w-6xl px-5 pb-16 pt-8 md:pb-24 md:pt-14 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          <div className="lg:col-span-7 space-y-6">
-            <div className="inline-flex items-center gap-2 rounded-full border border-amber-400/35 bg-amber-400/15 px-3.5 py-1.5 text-xs font-bold text-amber-200">
-              <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-              Built for Indian Cafes, Salons, Bakeries &amp; Retail Shops
-            </div>
-
-            <h1 className="font-display text-4xl sm:text-5xl lg:text-[56px] font-extrabold leading-[1.06] tracking-tight text-white">
-              Turn one-time walk-ins into regular customers.
-            </h1>
-
-            <p className="max-w-xl text-base sm:text-lg leading-relaxed text-[#E7E0D5]">
-              One counter QR code. Your customer scans, verifies their mobile number, joins your
-              WhatsApp Channel, and scratches a reward card. You send offer flyers back in one tap.
-            </p>
-
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
-              <a
-                href="/TableBack.apk"
-                download="TableBack.apk"
-                className="inline-flex items-center justify-center gap-2.5 rounded-2xl bg-[#B3612D] px-7 py-4 text-sm sm:text-base font-extrabold text-white shadow-xl shadow-black/30 hover:bg-[#9C5223] active:scale-[0.98]"
-              >
-                <Download className="h-5 w-5" />
-                Download Android App (APK v1.1)
-              </a>
-              <Link
-                to="/app"
-                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/25 bg-white/10 backdrop-blur px-6 py-4 text-sm font-bold text-white hover:bg-white/20"
-              >
-                <Smartphone className="h-4 w-4 text-emerald-300" />
-                Use Web App (No APK warning)
-              </Link>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-white/75 pt-1">
-              <span className="inline-flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-emerald-400" /> Free to start
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-emerald-400" /> Real app icon • 6.1 MB
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Check className="h-3.5 w-3.5 text-emerald-400" /> Customers need zero app
-              </span>
-            </div>
-          </div>
-
-          {/* Real Visual Phone Mockup Card */}
-          <div className="lg:col-span-5 flex justify-center lg:justify-end">
-            <div className="relative w-full max-w-[320px] rounded-[34px] border-[6px] border-[#1E2924] bg-[#F6F2EB] text-[#0B1411] shadow-2xl overflow-hidden">
-              <div className="relative h-32">
-                <img
-                  src="/images/offer-banner.jpg"
-                  alt="Cafe offer banner"
-                  className="h-full w-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#0B1411]/90 via-[#0B1411]/40 to-transparent" />
-                <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between text-white">
-                  <div>
-                    <div className="text-[10px] uppercase tracking-widest text-amber-300 font-bold">
-                      Sample Customer Pass
-                    </div>
-                    <div className="font-display text-lg font-extrabold leading-tight">
-                      Your Shop Name
-                    </div>
-                  </div>
-                  <div className="h-9 w-9 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center">
-                    <QrCode className="h-5 w-5 text-white" />
-                  </div>
-                </div>
+              <div className="mt-8 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthErr('');
+                    setAuthModal('signup');
+                  }}
+                  className="tb-btn-primary inline-flex items-center gap-2 px-6 py-3.5 text-sm sm:text-[15px]"
+                >
+                  Create cafe account
+                  <ArrowRight className="h-4 w-4" strokeWidth={1.75} />
+                </button>
+                <a
+                  href="#plans"
+                  className="inline-flex items-center gap-2 rounded-xl border border-[#E6DFD3] bg-white px-5 py-3.5 text-sm font-medium text-[#1F1A17] transition hover:border-[#B58A42]"
+                >
+                  View monthly plans
+                </a>
               </div>
-              <div className="p-4 space-y-3">
-                <div className="rounded-2xl bg-[#0B1411] px-4 py-5 text-center text-[#FFFBF5] border border-dashed border-amber-400/50">
-                  <div className="text-[10px] uppercase tracking-widest text-amber-300 font-bold">
-                    Scratch &amp; Reveal
+
+              <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 border-t border-[#E6DFD3] pt-5 text-xs text-[#6B6056]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Check className="h-3.5 w-3.5 text-[#2D6A4F]" strokeWidth={2} />
+                  No Meta or Brevo API bills
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Check className="h-3.5 w-3.5 text-[#2D6A4F]" strokeWidth={2} />
+                  Zero app download for guests
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Check className="h-3.5 w-3.5 text-[#2D6A4F]" strokeWidth={2} />
+                  Redeem in 3 seconds at billing
+                </span>
+              </div>
+            </div>
+
+            {/* Interactive Mini-Preview of Post-Scan Animation */}
+            <div className="lg:col-span-6">
+              <div className="tb-card p-5 sm:p-6">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-[#1F1A17]">What your guest sees after scanning</p>
+                    <p className="text-xs text-[#6B6056]">Tap replay to watch the reward pass arrive.</p>
                   </div>
-                  <div className="font-mono text-2xl font-extrabold tracking-[0.18em] mt-1 text-emerald-400">
-                    10% OFF
-                  </div>
-                  <div className="text-[11px] text-white/65 mt-1">
-                    Verified Mobile • WhatsApp Joined
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewToken((n) => n + 1)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#E6DFD3] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#1F1A17] transition hover:border-[#B58A42]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    Replay
+                  </button>
                 </div>
-                <div className="flex items-center justify-between rounded-xl bg-white border border-[#E5DDD0] px-3 py-2.5 text-xs">
-                  <span className="font-bold text-[#0B1411] inline-flex items-center gap-1.5">
-                    <MessageCircle className="h-4 w-4 text-[#0D6E4E]" />
-                    WhatsApp Channel
-                  </span>
-                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                    Joined ✓
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-1.5">
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <div
-                      key={n}
-                      className={`h-8 flex-1 rounded-full flex items-center justify-center text-xs font-extrabold ${
-                        n <= 3
-                          ? 'bg-[#B3612D] text-white'
-                          : 'bg-white border border-[#DDD3C3] text-[#A89E8E]'
+                <CuteCrewPullAnimation
+                  cafeName="Roast & Grain"
+                  offerLabel="20% OFF"
+                  stampStatus="READY"
+                  codePreview="RGT-204"
+                  compact
+                  showReplay={false}
+                  replayToken={previewToken}
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Three Calm Pillars (No card soup) */}
+        <section className="border-y border-[#E6DFD3] bg-[#F3EEE5]/60">
+          <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-6 py-16 sm:grid-cols-3 sm:px-8 sm:py-20">
+            <div>
+              <QrCode className="h-5 w-5 text-[#B58A42]" strokeWidth={1.75} />
+              <h2 className="font-display mt-3 text-xl font-semibold text-[#1F1A17]">
+                One counter scan
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#6B6056]">
+                Guests enter their name, mobile number, and birthday day and month. No passwords, no OTP delays, no app store links.
+              </p>
+            </div>
+            <div>
+              <CalendarHeart className="h-5 w-5 text-[#B58A42]" strokeWidth={1.75} />
+              <h2 className="font-display mt-3 text-xl font-semibold text-[#1F1A17]">
+                Birthdays &amp; festivals
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#6B6056]">
+                Warm wishes go out 7 days before a guest’s birthday, on the day itself, and for the Indian festivals you switch on.
+              </p>
+            </div>
+            <div>
+              <ShieldCheck className="h-5 w-5 text-[#B58A42]" strokeWidth={1.75} />
+              <h2 className="font-display mt-3 text-xl font-semibold text-[#1F1A17]">
+                Zero API key setup
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-[#6B6056]">
+                TableBack runs WhatsApp Cloud and email delivery centrally. You never register Meta developer accounts or pay surprise messaging bills.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Transparent Flat Monthly Plans */}
+        <section id="plans" className="mx-auto max-w-6xl px-6 py-20 sm:px-8 sm:py-24">
+          <div className="max-w-xl">
+            <h2 className="font-display text-3xl font-semibold tracking-tight text-[#1F1A17] sm:text-4xl">
+              Simple prepaid monthly plans
+            </h2>
+            <p className="mt-3 text-[15px] leading-relaxed text-[#6B6056]">
+              Pay upfront via Razorpay or UPI. Every WhatsApp and email credit is included — zero hidden API charges for cafe owners.
+            </p>
+          </div>
+
+          {plansLoading ? (
+            <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="tb-card h-80 animate-pulse bg-[#F3EEE5]" />
+              ))}
+            </div>
+          ) : plansError ? (
+            <div className="mt-10 flex items-start gap-3 rounded-2xl border border-[#B24334]/25 bg-[#FAECEA] p-5 text-sm text-[#B24334]">
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+              <div>
+                <p className="font-medium">Could not load live plan quotas from the server.</p>
+                <p className="mt-1 text-xs text-[#6B6056]">
+                  Refresh the page once the TableBack API is running.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
+              {displayPlans.map((plan) => {
+                const featured = plan.tier === 'growth';
+                return (
+                  <div
+                    key={plan.tier}
+                    className={`flex flex-col justify-between rounded-2xl border bg-white p-7 ${
+                      featured ? 'border-[#B58A42] ring-1 ring-[#B58A42]/30' : 'border-[#E6DFD3]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="font-display text-2xl font-semibold text-[#1F1A17]">
+                          {plan.name}
+                        </h3>
+                        {featured && (
+                          <span className="rounded-full bg-[#F7F1E3] px-3 py-1 text-xs font-medium text-[#966F2F]">
+                            Most picked
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-4 flex items-baseline gap-1.5">
+                        <span className="font-display tabular-nums text-4xl font-semibold text-[#1F1A17]">
+                          {formatInr(plan.priceMonthlyInr)}
+                        </span>
+                        <span className="text-sm text-[#6B6056]">/ month</span>
+                      </div>
+                      <p className="mt-1.5 text-xs text-[#6B6056]">
+                        Prepaid flat fee · zero hidden API bills
+                      </p>
+
+                      <ul className="mt-6 space-y-3 border-t border-[#E6DFD3] pt-6 text-sm text-[#1F1A17]">
+                        <li className="flex items-center justify-between gap-2">
+                          <span className="text-[#6B6056]">WhatsApp Marketing</span>
+                          <span className="tabular-nums font-semibold">
+                            {plan.waMarketingCap.toLocaleString('en-IN')} / mo
+                          </span>
+                        </li>
+                        <li className="flex items-center justify-between gap-2">
+                          <span className="text-[#6B6056]">WhatsApp Utility</span>
+                          <span className="tabular-nums font-semibold">
+                            {plan.waUtilityCap.toLocaleString('en-IN')} / mo
+                          </span>
+                        </li>
+                        <li className="flex items-center justify-between gap-2">
+                          <span className="text-[#6B6056]">Brevo Email</span>
+                          <span className="tabular-nums font-semibold">
+                            {plan.emailCap.toLocaleString('en-IN')} / mo
+                          </span>
+                        </li>
+                        <li className="flex items-center justify-between gap-2">
+                          <span className="text-[#6B6056]">Indian DLT SMS</span>
+                          <span className="tabular-nums font-medium text-[#6B6056]">
+                            {plan.smsCap > 0 ? `${plan.smsCap.toLocaleString('en-IN')} / mo` : '0 included (add-on)'}
+                          </span>
+                        </li>
+                      </ul>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAuthErr('');
+                        setAuthModal('signup');
+                      }}
+                      className={`mt-8 w-full py-3 text-sm ${
+                        featured ? 'tb-btn-primary' : 'tb-btn-espresso'
                       }`}
                     >
-                      {n}
-                    </div>
-                  ))}
-                </div>
-              </div>
+                      Choose {plan.name}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
-          </div>
-        </div>
-      </section>
+          )}
+        </section>
+      </main>
 
-      {/* BEFORE vs AFTER VISUAL COMPARISON */}
-      <section className="mx-auto max-w-6xl px-5 py-16 space-y-8">
-        <div className="text-center max-w-2xl mx-auto space-y-2">
-          <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#B3612D]">
-            Why Shops Switch
-          </p>
-          <h2 className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-[#0B1411]">
-            Paper bills forget customers. TableBack brings them back.
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* BEFORE */}
-          <div className="overflow-hidden rounded-3xl border border-[#DFD6C7] bg-white shadow-sm">
-            <div className="relative h-52">
-              <img
-                src="/images/step-qr-scan.jpg"
-                alt="Traditional counter"
-                className="h-full w-full object-cover grayscale contrast-90"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
-              <span className="absolute top-4 left-4 rounded-full bg-black/70 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white">
-                Before TableBack
-              </span>
-              <h3 className="absolute bottom-4 left-5 right-5 font-display text-2xl font-extrabold text-white">
-                Zero contact after payment
-              </h3>
-            </div>
-            <ul className="p-6 space-y-3 text-sm text-[#4A443C]">
-              {[
-                'Customer pays the bill, walks out, and you have no number or WhatsApp contact.',
-                'Paper punch cards get lost inside wallets and washing machines.',
-                'Posting offers in random statuses only reaches a few friends.',
-              ].map((t) => (
-                <li key={t} className="flex items-start gap-2.5">
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-red-100 text-red-700">
-                    <X className="h-3.5 w-3.5" />
-                  </span>
-                  <span>{t}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {/* AFTER */}
-          <div className="overflow-hidden rounded-3xl border-2 border-[#0D6E4E]/35 bg-white shadow-md">
-            <div className="relative h-52">
-              <img
-                src="/images/step-growth.jpg"
-                alt="Repeat customers with TableBack"
-                className="h-full w-full object-cover"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0B1411]/85 via-[#0B1411]/25 to-transparent" />
-              <span className="absolute top-4 left-4 rounded-full bg-[#0D6E4E] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white">
-                With TableBack
-              </span>
-              <h3 className="absolute bottom-4 left-5 right-5 font-display text-2xl font-extrabold text-white">
-                Verified WhatsApp list that grows daily
-              </h3>
-            </div>
-            <ul className="p-6 space-y-3 text-sm text-[#2C2823]">
-              {[
-                'Every scan verifies a real 10-digit Indian mobile number & blocks fake entries.',
-                'Customers join your WhatsApp Channel BEFORE unlocking their scratch card.',
-                'Send offer flyers & templates back anytime — staff scans coupons in 2 seconds.',
-              ].map((t) => (
-                <li key={t} className="flex items-start gap-2.5">
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-[#0D6E4E]">
-                    <Check className="h-3.5 w-3.5" />
-                  </span>
-                  <span>{t}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      {/* BUILT FOR EVERY LOCAL BUSINESS (3 PHOTO CARDS) */}
-      <section className="bg-[#ECE5D9] py-16 px-5 border-y border-[#DFD6C7]">
-        <div className="mx-auto max-w-6xl space-y-8">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-            <div>
-              <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#0D6E4E]">
-                One App, Every Counter
-              </p>
-              <h2 className="mt-1 font-display text-3xl font-extrabold text-[#0B1411]">
-                Designed for busy Indian counters
-              </h2>
-            </div>
-            <p className="text-sm text-[#564E43] max-w-md">
-              No training needed. The built-in Spark Spotlight Guide highlights every button and shows what it does.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {[
-              {
-                img: '/images/hero-cafe-bg.jpg',
-                tag: 'Cafes & Bakeries',
-                title: 'Table QR + Free Coffee Stamps',
-                desc: 'Place QR standees on every table. Reward repeat visits automatically.',
-              },
-              {
-                img: '/images/step-salon-retail.jpg',
-                tag: 'Salons & Retail',
-                title: 'Festival Flyers on WhatsApp',
-                desc: 'Upload your Diwali or weekend flyer and share straight to your customer list.',
-              },
-              {
-                img: '/images/offer-banner.jpg',
-                tag: 'Gyms & Clinics',
-                title: 'Separate Staff Counter Mode',
-                desc: 'Your receptionist scans QR passes with a Staff PIN — owner settings stay locked.',
-              },
-            ].map((card) => (
-              <div
-                key={card.tag}
-                className="group overflow-hidden rounded-3xl bg-white border border-[#DFD6C7] shadow-sm"
-              >
-                <div className="h-44 overflow-hidden">
-                  <img
-                    src={card.img}
-                    alt={card.tag}
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
-                </div>
-                <div className="p-5 space-y-1.5">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#B3612D]">
-                    {card.tag}
-                  </span>
-                  <h3 className="font-display text-lg font-extrabold text-[#0B1411]">
-                    {card.title}
-                  </h3>
-                  <p className="text-sm text-[#564E43] leading-relaxed">{card.desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* FREE vs CONNECTED (HONEST BUSINESS MODEL) */}
-      <section className="mx-auto max-w-6xl px-5 py-16 space-y-8">
-        <div className="text-center max-w-2xl mx-auto space-y-2">
-          <p className="text-xs font-extrabold uppercase tracking-[0.2em] text-[#B3612D]">
-            How Usage &amp; WhatsApp Work
-          </p>
-          <h2 className="font-display text-3xl font-extrabold text-[#0B1411]">
-            Start free today — upgrade only when you connect paid APIs
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="rounded-3xl bg-white border border-[#DFD6C7] p-6 sm:p-7 space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-extrabold text-[#0D6E4E]">
-                Available Now • ₹0
-              </span>
-              <ImageIcon className="h-5 w-5 text-[#0D6E4E]" />
-            </div>
-            <h3 className="font-display text-2xl font-extrabold text-[#0B1411]">
-              Free Shop Mode (No API Needed)
-            </h3>
-            <p className="text-sm text-[#564E43] leading-relaxed">
-              Owners don&apos;t need any payment setup or Meta approval to start testing and using TableBack today:
-            </p>
-            <ul className="space-y-2.5 text-sm text-[#2C2823]">
-              <li className="flex items-center gap-2"><Check className="h-4 w-4 text-[#0D6E4E]" /> Printable Shop QR &amp; Scratch Card</li>
-              <li className="flex items-center gap-2"><Check className="h-4 w-4 text-[#0D6E4E]" /> WhatsApp Channel / Group Join Gate</li>
-              <li className="flex items-center gap-2"><Check className="h-4 w-4 text-[#0D6E4E]" /> Upload Offer Flyers + Bulk `wa.me` Queue</li>
-              <li className="flex items-center gap-2"><Check className="h-4 w-4 text-[#0D6E4E]" /> Staff Camera QR Scanner &amp; Stamp Card</li>
-            </ul>
-          </div>
-
-          <div className="rounded-3xl bg-[#0B1411] text-[#FFFBF5] p-6 sm:p-7 space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="rounded-full bg-amber-400/20 border border-amber-400/40 px-3 py-1 text-xs font-extrabold text-amber-200">
-                Optional Paid Setup Later
-              </span>
-              <CreditCard className="h-5 w-5 text-amber-300" />
-            </div>
-            <h3 className="font-display text-2xl font-extrabold text-white">
-              UPI Billing &amp; Automated WhatsApp API
-            </h3>
-            <p className="text-sm text-[#D6CEC2] leading-relaxed">
-              When you&apos;re ready to charge shops and send automatic messages without tapping:
-            </p>
-            <ul className="space-y-2.5 text-sm text-[#EFE9DF]">
-              <li className="flex items-start gap-2"><Check className="h-4 w-4 text-amber-300 mt-0.5 shrink-0" /> <span><b>Payments:</b> Add your UPI ID (no Razorpay KYC needed to start) and approve UTRs from your laptop admin panel.</span></li>
-              <li className="flex items-start gap-2"><Check className="h-4 w-4 text-amber-300 mt-0.5 shrink-0" /> <span><b>WhatsApp API:</b> Enable Meta Embedded Signup v5 so each shop connects their own WhatsApp Business number &amp; pays Meta directly.</span></li>
-              <li className="flex items-start gap-2"><Check className="h-4 w-4 text-amber-300 mt-0.5 shrink-0" /> <span><b>Real SMS OTP:</b> Add a Fast2SMS or MSG91 DLT key to send live 4-digit SMS codes.</span></li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      {/* HONEST APK WARNING EXPLANATION + ZERO-WARNING INSTALL */}
-      <section id="install-help" className="mx-auto max-w-6xl px-5 pb-16">
-        <div className="overflow-hidden rounded-3xl border border-[#DFD6C7] bg-white shadow-sm">
-          <div className="grid grid-cols-1 lg:grid-cols-12">
-            <div className="lg:col-span-7 p-6 sm:p-8 space-y-4">
-              <div className="inline-flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#B3612D]">
-                <ShieldCheck className="h-4 w-4" />
-                Why Android shows “File might be harmful”
-              </div>
-              <h2 className="font-display text-2xl font-extrabold text-[#0B1411]">
-                It is normal for every APK downloaded outside Google Play Store.
-              </h2>
-              <p className="text-sm text-[#564E43] leading-relaxed">
-                Android Chrome &amp; Play Protect always show a warning for direct `.apk` files from websites until the app is published on the Google Play Store (which requires a one-time \$25 Google Play Developer account). Our APK only requests <b>Internet</b> and <b>Camera</b> (for scanning customer QR codes).
-              </p>
-              <ol className="space-y-2 text-sm text-[#2C2823] list-decimal list-inside">
-                <li>Tap <b>Download Android App (APK v1.1)</b> and select <b>Download anyway</b>.</li>
-                <li>Open <b>TableBack.apk</b> → tap <b>Settings → Allow from this source</b>.</li>
-                <li>If Play Protect prompts, tap <b>More details → Install anyway</b>.</li>
-              </ol>
-            </div>
-            <div className="lg:col-span-5 bg-[#0B1411] text-white p-6 sm:p-8 flex flex-col justify-center space-y-4">
-              <div className="text-xs font-bold uppercase tracking-wider text-emerald-300">
-                Zero-Warning Option
-              </div>
-              <h3 className="font-display text-xl font-extrabold">
-                Install as a Web App from Chrome
-              </h3>
-              <p className="text-sm text-white/75 leading-relaxed">
-                Don&apos;t want the APK warning? Open the Web App in Chrome on your Android phone, tap the <b>⋮ menu → Add to Home screen / Install app</b>. It installs the exact same TableBack logo on your phone with zero Play Protect warning!
-              </p>
-              <Link
-                to="/app"
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-sm font-extrabold text-[#0B1411] hover:bg-emerald-400"
-              >
-                Open Web App Now
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* FOOTER */}
-      <footer className="border-t border-[#DFD6C7] bg-[#ECE5D9] py-8 px-5">
-        <div className="mx-auto max-w-6xl flex flex-col sm:flex-row items-center justify-between gap-4">
+      {/* Quiet Footer (zero admin links) */}
+      <footer className="border-t border-[#E6DFD3] bg-[#FAF7F2]">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-6 py-10 text-xs text-[#6B6056] sm:flex-row sm:items-center sm:px-8">
           <BrandLogo size="sm" />
-          <p className="text-xs text-[#6B6154]">
-            TableBack v1.1 • QR Loyalty, Flyers &amp; WhatsApp for Indian Local Businesses.
-          </p>
+          <div className="flex flex-wrap items-center gap-6">
+            <a href="#plans" className="hover:text-[#1F1A17]">
+              Pricing
+            </a>
+            <Link to="/preview-animation" className="hover:text-[#1F1A17]">
+              Reward animation
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthErr('');
+                setAuthModal('login');
+              }}
+              className="hover:text-[#1F1A17]"
+            >
+              Cafe login
+            </button>
+            <span>© {new Date().getFullYear()} TableBack</span>
+          </div>
         </div>
       </footer>
+
+      {/* Frictionless Cafe Signup / Login Modal */}
+      {authModal !== 'none' && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1A17]/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={authModal === 'signup' ? 'Create cafe account' : 'Sign in to TableBack'}
+        >
+          <div className="relative w-full max-w-md rounded-2xl border border-[#E6DFD3] bg-white p-6 sm:p-8">
+            <button
+              type="button"
+              onClick={() => setAuthModal('none')}
+              className="absolute right-4 top-4 rounded-full p-1.5 text-[#6B6056] transition hover:bg-[#F3EEE5] hover:text-[#1F1A17]"
+              aria-label="Close modal"
+            >
+              <X className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+
+            <div className="mb-5 flex gap-2 border-b border-[#E6DFD3] pb-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthErr('');
+                  setAuthModal('signup');
+                }}
+                className={`text-sm font-semibold pb-1 border-b-2 transition ${
+                  authModal === 'signup'
+                    ? 'border-[#B58A42] text-[#1F1A17]'
+                    : 'border-transparent text-[#6B6056]'
+                }`}
+              >
+                New cafe
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthErr('');
+                  setAuthModal('login');
+                }}
+                className={`text-sm font-semibold pb-1 border-b-2 transition ${
+                  authModal === 'login'
+                    ? 'border-[#B58A42] text-[#1F1A17]'
+                    : 'border-transparent text-[#6B6056]'
+                }`}
+              >
+                Log in
+              </button>
+            </div>
+
+            {authErr && (
+              <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#B24334]/25 bg-[#FAECEA] px-3.5 py-2.5 text-xs text-[#B24334]">
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                <span>{authErr}</span>
+              </div>
+            )}
+
+            {authModal === 'signup' ? (
+              <form onSubmit={handleSignup} className="space-y-4">
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">Cafe name</label>
+                  <input
+                    className="tb-input"
+                    placeholder="e.g. Roast & Grain"
+                    value={cafeName}
+                    onChange={(e) => setCafeName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">City or area</label>
+                  <input
+                    className="tb-input"
+                    placeholder="e.g. Indiranagar, Bengaluru"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">First welcome offer</label>
+                  <input
+                    className="tb-input"
+                    placeholder="20% off your next visit"
+                    value={offerTitle}
+                    onChange={(e) => setOfferTitle(e.target.value)}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">Owner PIN</label>
+                    <input
+                      className="tb-input tabular-nums"
+                      inputMode="numeric"
+                      type="password"
+                      placeholder="4–8 digits"
+                      value={ownerPin}
+                      onChange={(e) => setOwnerPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">Staff PIN</label>
+                    <input
+                      className="tb-input tabular-nums"
+                      inputMode="numeric"
+                      type="password"
+                      placeholder="Different PIN"
+                      value={cashierPin}
+                      onChange={(e) => setCashierPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                      required
+                    />
+                  </div>
+                </div>
+                <button type="submit" disabled={authBusy} className="tb-btn-primary w-full py-3 text-sm">
+                  {authBusy ? 'Creating cafe…' : 'Open dashboard'}
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleLogin} className="space-y-4">
+                <div className="grid grid-cols-2 gap-2 rounded-xl bg-[#F3EEE5] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setLoginRole('owner')}
+                    className={`rounded-lg py-2 text-xs font-semibold transition ${
+                      loginRole === 'owner' ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'
+                    }`}
+                  >
+                    Owner
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLoginRole('cashier')}
+                    className={`rounded-lg py-2 text-xs font-semibold transition ${
+                      loginRole === 'cashier' ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'
+                    }`}
+                  >
+                    Counter staff
+                  </button>
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">Cafe handle</label>
+                  <input
+                    className="tb-input"
+                    placeholder="e.g. roast-and-grain"
+                    value={loginSlug}
+                    onChange={(e) => setLoginSlug(e.target.value.toLowerCase().replace(/\s+/g, '-'))}
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">
+                    {loginRole === 'owner' ? 'Owner PIN' : 'Staff PIN'}
+                  </label>
+                  <input
+                    className="tb-input tabular-nums"
+                    type="password"
+                    inputMode="numeric"
+                    placeholder="Enter PIN"
+                    value={loginPin}
+                    onChange={(e) => setLoginPin(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                    required
+                  />
+                </div>
+                <button type="submit" disabled={authBusy} className="tb-btn-espresso w-full py-3 text-sm">
+                  {authBusy ? 'Signing in…' : 'Sign in'}
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

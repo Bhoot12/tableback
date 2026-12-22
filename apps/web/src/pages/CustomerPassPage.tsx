@@ -11,7 +11,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { apiFetch, ApiError, formatShortDate } from '../lib/api';
-import { CuteCrewPullAnimation } from '../components/CuteCrewPullAnimation';
+import { RandomCuteFriend3D } from '../components/RandomCuteFriend3D';
 
 interface CafePublic {
   slug: string;
@@ -362,31 +362,27 @@ export const CustomerPassPage: React.FC = () => {
           </div>
         )}
 
-        {/* STAGE 2: Signature Cute Crew Pull Animation */}
+        {/* STAGE 2: Random Front-Facing Cute 3D Character Celebration */}
         {stage === 'animating' && pass && (
           <div className="space-y-4">
-            <div className="tb-card p-5">
-              <p className="font-display text-center text-xl font-semibold text-[#1F1A17]">
-                Bringing your pass right over
+            <div className="tb-card p-6 text-center">
+              <p className="font-display text-2xl font-semibold text-[#1F1A17]">
+                Your pass is ready!
               </p>
-              <p className="mt-1 text-center text-xs text-[#6B6056]">
-                Hold on for a second while the crew stamps it ready.
+              <p className="mt-1 text-xs text-[#6B6056]">
+                {stampText} at {cafe.name}
               </p>
-              <div className="mt-4">
-                <CuteCrewPullAnimation
-                  cafeName={cafe.name}
-                  offerLabel={stampText}
-                  stampStatus="READY"
-                  codePreview={pass.couponCode}
-                  autoLoop={false}
-                  replayToken={replayToken}
+              <div className="mt-2">
+                <RandomCuteFriend3D
+                  key={replayToken}
+                  loop={false}
                   onComplete={() => setStage('pass')}
                 />
               </div>
               <button
                 type="button"
                 onClick={() => setStage('pass')}
-                className="mx-auto mt-3 block text-xs font-medium text-[#6B6056] underline-offset-4 hover:text-[#1F1A17] hover:underline"
+                className="mx-auto mt-1 block text-xs font-medium text-[#6B6056] underline-offset-4 hover:text-[#1F1A17] hover:underline"
               >
                 Skip to pass
               </button>

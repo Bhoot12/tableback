@@ -3,6 +3,9 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { CuteCrewPullAnimation } from '../components/CuteCrewPullAnimation';
+import { RandomCuteFriend3D, FRIEND_LABEL, type CuteFriendKind } from '../components/RandomCuteFriend3D';
+
+const PREVIEW_FRIENDS: CuteFriendKind[] = ['duck', 'dog', 'bear', 'cat'];
 
 export const PreviewAnimationPage: React.FC = () => {
   const [cafeName, setCafeName] = useState('Roast & Grain');
@@ -69,6 +72,23 @@ export const PreviewAnimationPage: React.FC = () => {
                 maxLength={10}
               />
             </label>
+          </div>
+        </div>
+
+        <div className="mt-10">
+          <h2 className="font-display text-2xl font-semibold text-[#1F1A17]">
+            Random front-facing celebration friend
+          </h2>
+          <p className="mt-1 text-sm text-[#6B6056]">
+            One of these four greets each guest randomly right after they claim their reward pass.
+          </p>
+          <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {PREVIEW_FRIENDS.map((kind) => (
+              <div key={kind} className="tb-card overflow-hidden p-3 text-center">
+                <RandomCuteFriend3D character={kind} className="h-[155px]" />
+                <p className="mt-1 text-xs font-medium text-[#6B6056]">{FRIEND_LABEL[kind]}</p>
+              </div>
+            ))}
           </div>
         </div>
       </main>

@@ -563,7 +563,7 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
     [-0.12, 0.12].forEach((zOff) => {
       const hip = new THREE.Group();
       hip.position.set(0, 0.24, zOff);
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.12, 6, 10), creamMat);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.12, 6, 10), kittenMat);
       leg.position.set(0, -0.12, 0);
       leg.castShadow = true;
       hip.add(leg);

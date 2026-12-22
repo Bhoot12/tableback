@@ -15,7 +15,7 @@ export const PreviewAnimationPage: React.FC = () => {
   return (
     <div className="paper-grain min-h-screen bg-[#FAF7F2] text-[#1F1A17]">
       <header className="mx-auto flex max-w-4xl items-center justify-between px-6 py-6">
-        <BrandLogo size="sm" subtext="3D Animation Preview" />
+        <BrandLogo size="sm" subtext="Mascot Reveal Preview" />
         <Link
           to="/"
           className="inline-flex items-center gap-1.5 rounded-full border border-[#E6DFD3] bg-white px-4 py-2 text-xs font-medium text-[#1F1A17] transition hover:border-[#B58A42]"
@@ -28,10 +28,10 @@ export const PreviewAnimationPage: React.FC = () => {
       <main className="mx-auto max-w-4xl px-6 pb-20 pt-4">
         <div className="mb-8 max-w-xl">
           <h1 className="font-display text-3xl font-semibold tracking-tight text-[#1F1A17] sm:text-4xl">
-            Live 3D reward pass pull
+            Live reward pass reveal
           </h1>
           <p className="mt-2 text-[15px] leading-relaxed text-[#6B6056]">
-            Built in real-time Three.js — the wooden duck on wheels, gift cart, teddy cub, tabby kitten, and golden puppy walk in sync with parented joints pulling each guest’s 3D reward pass card into view on a continuous loop.
+            Studio-rendered fluffy mascots — Teddy Cub, Tabby Kitten, Golden Pup, and Baby Duckling — heave your guest’s live reward pass into view with expressive effort, then burst into celebration when the pass stamps READY. Tap any friend to make them jump.
           </p>
         </div>
 
@@ -77,15 +77,15 @@ export const PreviewAnimationPage: React.FC = () => {
 
         <div className="mt-10">
           <h2 className="font-display text-2xl font-semibold text-[#1F1A17]">
-            Random front-facing celebration friend
+            Front-facing celebration friends
           </h2>
           <p className="mt-1 text-sm text-[#6B6056]">
-            One of these four greets each guest randomly right after they claim their reward pass.
+            One of these four greets each guest right after they claim their pass — shifting from curious anticipation into a joyful jump. Click or tap any friend!
           </p>
           <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
             {PREVIEW_FRIENDS.map((kind) => (
               <div key={kind} className="tb-card overflow-hidden p-3 text-center">
-                <RandomCuteFriend3D character={kind} className="h-[155px]" />
+                <RandomCuteFriend3D character={kind} className="h-[185px]" />
                 <p className="mt-1 text-xs font-medium text-[#6B6056]">{FRIEND_LABEL[kind]}</p>
               </div>
             ))}

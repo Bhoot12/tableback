@@ -253,7 +253,7 @@ export const LandingPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Live 3D Three.js Reward Pass Parade */}
+            {/* Live Expressive Mascot Reward Pass Parade */}
             <div className="lg:col-span-6">
               <div className="tb-card overflow-hidden p-5 sm:p-6">
                 <div className="mb-1 flex items-center justify-between gap-2">

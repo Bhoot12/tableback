@@ -68,8 +68,8 @@ const CREW: CrewMemberSpec[] = [
     joyHeight: 128,
     stridePhase: 1.7,
     celebrateDelay: 0.08,
-    ropeOffsetX: 20,
-    ropeOffsetY: -47,
+    ropeOffsetX: 46,
+    ropeOffsetY: -51,
   },
   {
     id: 'duck',
@@ -81,8 +81,8 @@ const CREW: CrewMemberSpec[] = [
     joyHeight: 108,
     stridePhase: 2.5,
     celebrateDelay: 0.0,
-    ropeOffsetX: -16,
-    ropeOffsetY: -38,
+    ropeOffsetX: -14,
+    ropeOffsetY: -40,
   },
 ];
 
@@ -910,17 +910,23 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
       const cardEyeletY = cardCenterY + 8 + stampRecoilY;
       const ropePts: Array<{ x: number; y: number }> = [{ x: cardEyeletX, y: cardEyeletY }];
 
-      crewPoses.forEach(({ member, cx, hopY }) => {
-        const tautY = GROUND_Y + member.ropeOffsetY - hopY * 0.55;
+      // Transform each animal's exact local grip/mouth point through its live squash/rotate/hop matrix
+      crewPoses.forEach(({ member, cx, hopY, scaleX, scaleY, rot }) => {
+        const lx = member.ropeOffsetX * scaleX;
+        const ly = member.ropeOffsetY * scaleY;
+        const cosR = Math.cos(rot);
+        const sinR = Math.sin(rot);
+        const tautX = cx + lx * cosR - ly * sinR;
+        const tautY = GROUND_Y - hopY + lx * sinR + ly * cosR;
+        const slackX = cx + member.ropeOffsetX * 0.35;
         const slackY = GROUND_Y - 5;
-        const y = tautY + (slackY - tautY) * slackFactor;
         ropePts.push({
-          x: cx + member.ropeOffsetX * (1 - slackFactor * 0.55),
-          y,
+          x: tautX + (slackX - tautX) * slackFactor,
+          y: tautY + (slackY - tautY) * slackFactor,
         });
       });
 
-      // Draw slack rope behind cheering crew so it never crosses their tummies; taut rope right at paw depth
+      // Draw slack rope behind cheering crew so it never crosses their tummies; taut rope right at paw/mouth depth
       if (slackFactor > 0.35) {
         drawBraidedRope(ctx, ropePts, 14 * slackFactor, t * 8);
       }
@@ -954,10 +960,35 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
         ctx.restore();
       });
 
-      // Draw taut rope cleanly across paw-grip depth while actively pulling!
+      // Draw taut rope cleanly across paw-grip & puppy-mouth depth while actively pulling!
       if (slackFactor <= 0.35) {
-        const sag = 3.5 + (1 - Math.abs(heaveSurge)) * 4 + slackFactor * 14;
+        const sag = 3.2 + (1 - Math.abs(heaveSurge)) * 3.6 + slackFactor * 14;
         drawBraidedRope(ctx, ropePts, sag, t * 18);
+
+        // Foreground upper-snout occlusion slice for the Golden Pup so the rope sits PHYSICALLY INSIDE his mouth!
+        const dogPose = crewPoses[2];
+        if (dogPose && !dogPose.isJoyState && dogPose.sprite && dogPose.sprite.naturalWidth > 0) {
+          const sp = dogPose.sprite;
+          const aspect = sp.naturalWidth / sp.naturalHeight;
+          const drawH = dogPose.targetH;
+          const drawW = drawH * aspect;
+          // Crop upper snout, nose & upper lip (x: 72%..94%, y: 40%..54.8%) cleanly over the rope
+          const sx = sp.naturalWidth * 0.72;
+          const sy = sp.naturalHeight * 0.40;
+          const sw = sp.naturalWidth * 0.22;
+          const sh = sp.naturalHeight * 0.148;
+          const dx = -drawW * 0.5 + drawW * 0.72;
+          const dy = -drawH + drawH * 0.40;
+          const dw = drawW * 0.22;
+          const dh = drawH * 0.148;
+
+          ctx.save();
+          ctx.translate(dogPose.cx, GROUND_Y - dogPose.hopY);
+          ctx.rotate(dogPose.rot);
+          ctx.scale(dogPose.scaleX, dogPose.scaleY);
+          ctx.drawImage(sp, sx, sy, sw, sh, dx, dy, dw, dh);
+          ctx.restore();
+        }
       }
 
       // 6. Update & draw emotional particles (floating hearts, golden sparkles, effort sweat drops)

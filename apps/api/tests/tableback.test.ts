@@ -593,7 +593,11 @@ describe('TableBack Core Business Invariants', () => {
 
     const plansRes = await request(app).get('/api/admin/plans').set('Authorization', `Bearer ${adminToken}`);
     expect(plansRes.status).toBe(200);
-    expect(plansRes.body.plans.length).toBe(3);
+    expect(plansRes.body.plans.length).toBe(4); // test, starter, growth, pro
+
+    const pubPlans = await request(app).get('/api/public/plans');
+    expect(pubPlans.status).toBe(200);
+    expect(pubPlans.body.plans.length).toBe(3); // starter, growth, pro only on public page
 
     const updPlan = await request(app)
       .put('/api/admin/plans/starter')
@@ -606,5 +610,72 @@ describe('TableBack Core Business Invariants', () => {
     const hz = await request(app).get('/healthz');
     expect(hz.status).toBe(200);
     expect(hz.body.status).toBe('ok');
+  });
+
+  it('16. supports cafe logo & cover image uploads, reflects them on public QR page, syncs qr_passes on redeem, and respects central vs dedicated sender mode', async () => {
+    const ownerLogin = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'brewbean', role: 'owner', pin: '1234' });
+    const ownerToken = ownerLogin.body.token;
+
+    // Upload cafe logo & cover photo + branding
+    const sampleLogo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const sampleCover = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0a';
+    const profRes = await request(app)
+      .put('/api/owner/profile')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        name: 'Brew & Bean Roasters',
+        tagline: 'Handcrafted pour-overs in Indiranagar',
+        accentColor: '#966F2F',
+        logoUrl: sampleLogo,
+        coverImageUrl: sampleCover,
+      });
+    expect(profRes.status).toBe(200);
+    expect(profRes.body.logoUrl).toBe(sampleLogo);
+    expect(profRes.body.coverImageUrl).toBe(sampleCover);
+
+    // Reject invalid image URL
+    const badImg = await request(app)
+      .put('/api/owner/profile')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ logoUrl: 'javascript:alert(1)' });
+    expect(badImg.status).toBe(422);
+
+    // Public QR page returns uploaded branding
+    const pubCafe = await request(app).get('/api/public/brewbean');
+    expect(pubCafe.status).toBe(200);
+    expect(pubCafe.body.cafe.logoUrl).toBe(sampleLogo);
+    expect(pubCafe.body.cafe.coverImageUrl).toBe(sampleCover);
+
+    // Signup creates qr_pass and redeeming marks qr_passes status='redeemed'
+    const signup = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ name: 'Kavita Rao', phone: '9820415889', optIn: true });
+    expect(signup.status).toBe(201);
+    const code = signup.body.pass.couponCode;
+
+    const passBefore = db.prepare('SELECT status FROM qr_passes WHERE coupon_code = ?').get(code) as { status: string };
+    expect(passBefore.status).toBe('active');
+
+    const cashierLogin = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'brewbean', role: 'cashier', pin: '0000' });
+    const cashierMe = await request(app).get('/api/cashier/me').set('Authorization', `Bearer ${cashierLogin.body.token}`);
+    expect(cashierMe.status).toBe(200);
+    expect(cashierMe.body.cafe.logoUrl).toBe(sampleLogo);
+
+    const redeem = await request(app)
+      .post('/api/cashier/redeem')
+      .set('Authorization', `Bearer ${cashierLogin.body.token}`)
+      .send({ code, billAmount: 600, addStamp: true });
+    expect(redeem.status).toBe(200);
+
+    const passAfter = db.prepare('SELECT status, redeemed_at FROM qr_passes WHERE coupon_code = ?').get(code) as {
+      status: string;
+      redeemed_at: string | null;
+    };
+    expect(passAfter.status).toBe('redeemed');
+    expect(passAfter.redeemed_at).toBeTruthy();
   });
 });

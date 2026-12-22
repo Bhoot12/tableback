@@ -8,9 +8,9 @@ import { RandomCuteFriend3D, FRIEND_LABEL, type CuteFriendKind } from '../compon
 const PREVIEW_FRIENDS: CuteFriendKind[] = ['duck', 'dog', 'bear', 'cat'];
 
 export const PreviewAnimationPage: React.FC = () => {
-  const [cafeName, setCafeName] = useState('Roast & Grain');
+  const [cafeName, setCafeName] = useState('Your Cafe');
   const [offerLabel, setOfferLabel] = useState('20% OFF');
-  const [codePreview, setCodePreview] = useState('RGT-482');
+  const [codePreview, setCodePreview] = useState('TBK-482');
 
   return (
     <div className="paper-grain min-h-screen bg-[#FAF7F2] text-[#1F1A17]">

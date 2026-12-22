@@ -30,6 +30,8 @@ export function initSchema(db: AppDb): void {
       city TEXT NOT NULL DEFAULT 'Bengaluru',
       accent_color TEXT NOT NULL DEFAULT '#B85A2B',
       logo_initials TEXT NOT NULL,
+      logo_url TEXT,
+      cover_image_url TEXT,
       welcome_offer_title TEXT NOT NULL DEFAULT '20% OFF your next visit',
       welcome_offer_desc TEXT NOT NULL DEFAULT 'Show this code at billing within 30 days.',
       offer_discount_type TEXT NOT NULL DEFAULT 'percent',
@@ -379,6 +381,8 @@ export function initSchema(db: AppDb): void {
   safeAddColumn('cafes', 'offer_audience', "TEXT NOT NULL DEFAULT 'all'");
   safeAddColumn('cafes', 'offer_valid_days', 'INTEGER NOT NULL DEFAULT 30');
   safeAddColumn('cafes', 'owner_email', 'TEXT');
+  safeAddColumn('cafes', 'logo_url', 'TEXT');
+  safeAddColumn('cafes', 'cover_image_url', 'TEXT');
   safeAddColumn('cafes', 'staff_pin_version', 'INTEGER NOT NULL DEFAULT 1');
   safeAddColumn('cafes', 'selected_festivals_json', 'TEXT NOT NULL DEFAULT \'["diwali","holi","new_year"]\'');
 

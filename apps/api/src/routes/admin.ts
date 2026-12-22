@@ -5,8 +5,10 @@ import { apiError, requireRole, SESSION_COOKIE_NAME, signSession } from '../lib/
 import { encryptSecret, hashPin, maskSecret, newId } from '../lib/crypto.js';
 import { listPlanConfigs, PLANS, TOPUP_PACKS, updatePlanConfig, type PlanTier, type TopUpPackId } from '../services/plans.js';
 import { getCurrentMonthKey, getQuotaSnapshot } from '../services/quota.js';
+import { addTopUpCredits, ensureTenantQuota } from '../services/creditGate.js';
 import { finalizeApprovedPayment } from '../adapters/payments.js';
 import { runAutomationsForCafe } from '../services/automations.js';
+import { runScheduledJobs } from '../services/scheduler.js';
 import { checkWhatsAppHealth, sendWhatsAppMessage } from '../adapters/whatsapp.js';
 import { checkBrevoHealth, sendEmailMessage } from '../adapters/email.js';
 import { checkSmsHealth, sendDltSms } from '../services/sms/index.js';
@@ -60,8 +62,10 @@ export function createAdminRouter(db: AppDb): Router {
   });
 
   router.get('/cafes', (_req, res) => {
+    const planConfigs = listPlanConfigs(db);
+    const planPriceMap = new Map(planConfigs.map((p) => [p.tier, p.priceMonthlyInr]));
     const cafes = db
-      .prepare('SELECT id, slug, name, city, accent_color as accentColor, logo_initials as logoInitials, plan_tier as planTier, plan_status as planStatus, plan_expires_at as planExpiresAt, created_at as createdAt FROM cafes ORDER BY created_at DESC')
+      .prepare('SELECT id, slug, name, city, accent_color as accentColor, logo_initials as logoInitials, logo_url as logoUrl, plan_tier as planTier, plan_status as planStatus, plan_expires_at as planExpiresAt, created_at as createdAt FROM cafes ORDER BY created_at DESC')
       .all() as Array<Record<string, unknown>>;
 
     const enriched = cafes.map((c) => {
@@ -77,12 +81,12 @@ export function createAdminRouter(db: AppDb): Router {
         redemptionsCount: redemptions.cnt,
         repeatRevenueInr: redemptions.rev,
         campaignCount,
-        monthlyPriceInr: PLANS[c.planTier as PlanTier]?.priceMonthlyInr || 500,
+        monthlyPriceInr: planPriceMap.get(c.planTier as PlanTier) ?? PLANS[c.planTier as PlanTier]?.priceMonthlyInr ?? 500,
         quota: getQuotaSnapshot(db, c.id as string),
         channels: {
-          wa: ch?.wa_mode || 'community',
-          email: ch?.email_mode || 'sandbox',
-          sms: ch?.sms_mode || 'sim_tap',
+          wa: ch?.wa_mode || 'central',
+          email: ch?.email_mode || 'central_brevo',
+          sms: ch?.sms_mode || 'central_dlt',
         },
       };
     });
@@ -134,12 +138,17 @@ export function createAdminRouter(db: AppDb): Router {
     const initials = d.name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase() || 'TB';
     const prefix = d.slug.replace(/[^a-z0-9]/gi, '').slice(0, 3).toUpperCase();
 
+    const ownerHash = hashPin(d.ownerPin);
+    const cashierHash = hashPin(d.cashierPin);
     db.prepare(`
       INSERT INTO cafes (id, slug, name, city, logo_initials, welcome_offer_title, coupon_prefix, plan_tier, plan_status, plan_expires_at, billing_cycle_start, owner_pin_hash, cashier_pin_hash, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
-    `).run(id, d.slug, d.name, d.city, initials, d.welcomeOfferTitle, prefix, d.planTier, expires, now, hashPin(d.ownerPin), hashPin(d.cashierPin), now);
+    `).run(id, d.slug, d.name, d.city, initials, d.welcomeOfferTitle, prefix, d.planTier, expires, now, ownerHash, cashierHash, now);
 
+    db.prepare('INSERT INTO users (id, cafe_id, role, name, pin_hash, is_active, created_at) VALUES (?, ?, \'cafe_owner\', ?, ?, 1, ?)').run(newId('usr'), id, `${d.name} Owner`, ownerHash, now);
+    db.prepare('INSERT INTO users (id, cafe_id, role, name, pin_hash, is_active, created_at) VALUES (?, ?, \'cashier\', ?, ?, 1, ?)').run(newId('usr'), id, `${d.name} Cashier`, cashierHash, now);
     db.prepare('INSERT INTO cafe_quotas (cafe_id, month_key, updated_at) VALUES (?, ?, ?)').run(id, getCurrentMonthKey(), now);
+    ensureTenantQuota(db, id);
     db.prepare('INSERT INTO cafe_channels (cafe_id, updated_at) VALUES (?, ?)').run(id, now);
     db.prepare('INSERT INTO automations (cafe_id, updated_at) VALUES (?, ?)').run(id, now);
     db.prepare("INSERT INTO cafe_tables (id, cafe_id, code, label, scan_count, created_at) VALUES (?, ?, 'T01', 'Table 1', 0, ?)").run(newId('tbl'), id, now);
@@ -184,6 +193,7 @@ export function createAdminRouter(db: AppDb): Router {
       db.prepare(`UPDATE cafe_quotas SET ${col} = ${col} + ?, updated_at = ? WHERE cafe_id = ?`).run(
         pack.amount, now.toISOString(), cafeId
       );
+      addTopUpCredits(db, cafeId, pack.creditChannel, pack.amount, `Admin grant: ${pack.label}`, undefined, now);
     } else {
       apiError(res, 400, 'UNKNOWN_ACTION', 'Unknown action');
       return;
@@ -204,8 +214,13 @@ export function createAdminRouter(db: AppDb): Router {
       return;
     }
     const token = signSession({ role: 'owner', cafeId: cafe.id, slug: cafe.slug, name: cafe.name, impersonated: true });
-    res.cookie(SESSION_COOKIE_NAME, token, { httpOnly: true, sameSite: 'lax', maxAge: 3600 * 1000 });
-    res.json({ ok: true, token, slug: cafe.slug });
+    res.cookie(SESSION_COOKIE_NAME, token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 3600 * 1000,
+    });
+    res.json({ ok: true, token, slug: cafe.slug, name: cafe.name });
   });
 
   router.get('/payments/pending', (_req, res) => {
@@ -335,6 +350,12 @@ export function createAdminRouter(db: AppDb): Router {
       results.push({ slug: c.slug, name: c.name, ...r });
     }
     res.json({ ok: true, dryRun, results });
+  });
+
+  router.post('/run-scheduled', async (req, res) => {
+    const dryRun = req.body?.dryRun !== false;
+    const summary = await runScheduledJobs(db, { dryRun });
+    res.json({ ok: true, ...summary });
   });
 
   router.get('/logs', (_req, res) => {
@@ -565,6 +586,7 @@ export function createAdminRouter(db: AppDb): Router {
       d.emailRemaining !== undefined ||
       d.smsRemaining !== undefined
     ) {
+      ensureTenantQuota(db, cafeId);
       const qUpdates: Array<[string, number | string]> = [['updated_at', now]];
       if (d.waMarketingRemaining !== undefined) qUpdates.push(['wa_marketing_remaining', d.waMarketingRemaining]);
       if (d.waUtilityRemaining !== undefined) qUpdates.push(['wa_utility_remaining', d.waUtilityRemaining]);

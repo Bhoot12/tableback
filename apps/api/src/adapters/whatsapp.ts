@@ -81,10 +81,13 @@ export async function sendWhatsAppMessage(input: {
     };
   }
 
-  // Option B: prefer dedicated per-cafe Meta WhatsApp sender (encrypted by founder in /admin)
+  // Option B: prefer dedicated per-cafe Meta WhatsApp sender only when explicitly enabled
+  const waMode = input.channels?.wa_mode || 'central';
   const dedicatedToken = decryptSecret(input.channels?.wa_token_enc);
   const dedicatedPhoneId = input.channels?.wa_phone_number_id?.trim() || null;
-  const useDedicated = Boolean(dedicatedToken && dedicatedPhoneId);
+  const useDedicated = Boolean(
+    (waMode === 'dedicated' || waMode === 'meta_api') && dedicatedToken && dedicatedPhoneId
+  );
 
   const env = getMetaWaEnv();
   const activeToken = useDedicated ? dedicatedToken : env.token;

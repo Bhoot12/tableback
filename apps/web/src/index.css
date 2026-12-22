@@ -303,9 +303,10 @@ body {
   body { background: #FFFFFF !important; }
   .paper-grain::before { display: none !important; }
   .no-print { display: none !important; }
+  main { padding: 0 !important; max-width: none !important; }
   .print-only-card {
     box-shadow: none !important;
-    border: 1px solid #D8CEBF !important;
+    border: 1.5px solid #D8CEBF !important;
     page-break-inside: avoid;
     margin: 0 auto !important;
   }

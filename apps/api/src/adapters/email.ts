@@ -80,11 +80,14 @@ export async function sendEmailMessage(input: {
     couponCode: input.couponCode,
   });
 
-  // Option B: prefer dedicated per-cafe Brevo sender (encrypted by founder in /admin)
+  // Option B: prefer dedicated per-cafe Brevo sender only when explicitly enabled
+  const emailMode = input.channels?.email_mode || 'central_brevo';
   const dedicatedKey = decryptSecret(input.channels?.email_secret_enc);
   const dedicatedSender = input.channels?.email_sender?.trim() || null;
   const dedicatedName = input.channels?.email_sender_name?.trim() || input.cafeName;
-  const useDedicated = Boolean(dedicatedKey && dedicatedSender);
+  const useDedicated = Boolean(
+    (emailMode === 'dedicated_brevo' || emailMode === 'brevo') && dedicatedKey && dedicatedSender
+  );
 
   const env = getBrevoEnv();
   const activeKey = useDedicated ? dedicatedKey : env.apiKey;

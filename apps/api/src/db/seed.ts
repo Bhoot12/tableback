@@ -37,8 +37,13 @@ export function seedDatabase(db: AppDb): void {
     'INSERT OR IGNORE INTO admins (id, email, password_hash, name) VALUES (?, ?, ?, ?)'
   ).run('admin_root', adminEmail.toLowerCase(), hashPin(adminPassword), 'TableBack Founder');
 
-  // Skip fake demo cafes in production when SEED_DEMO_DATA=false
-  if (process.env.SEED_DEMO_DATA === 'false') {
+  // Never seed fake demo cafes in real/production databases.
+  // Demo fixtures are ONLY seeded during automated tests or when explicitly opted in via SEED_DEMO_DATA=true.
+  const shouldSeedDemo =
+    process.env.NODE_ENV === 'test' ||
+    process.env.VITEST === 'true' ||
+    process.env.SEED_DEMO_DATA === 'true';
+  if (!shouldSeedDemo) {
     return;
   }
 
@@ -49,20 +54,21 @@ export function seedDatabase(db: AppDb): void {
   const brewId = 'cafe_brewbean';
   db.prepare(`
     INSERT INTO cafes (
-      id, slug, name, tagline, city, accent_color, logo_initials,
+      id, slug, name, tagline, city, accent_color, logo_initials, cover_image_url,
       welcome_offer_title, welcome_offer_desc, coupon_prefix,
       plan_tier, plan_status, plan_expires_at, billing_cycle_start,
       stamp_card_enabled, stamp_target, stamp_reward, wa_community_url,
       auto_fallback_email, owner_pin_hash, cashier_pin_hash, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     brewId,
     'brewbean',
     'Brew & Bean Roasters',
     'Small-batch pour-overs & sourdough toasts',
     'Indiranagar, Bengaluru',
-    '#B3612D',
+    '#B58A42',
     'BB',
+    '/images/hero-cafe-bg.jpg',
     '20% OFF your next visit',
     'Valid on any specialty coffee or brunch order within 30 days.',
     'BRW',
@@ -84,6 +90,11 @@ export function seedDatabase(db: AppDb): void {
     INSERT INTO cafe_quotas (cafe_id, month_key, email_used, email_topup, wa_used, wa_topup, sms_used, sms_topup, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(brewId, monthKey, 640, 0, 118, 0, 0, 0, now);
+
+  db.prepare(`
+    INSERT INTO tenant_quotas (cafe_id, month_key, wa_marketing_remaining, wa_utility_remaining, email_remaining, sms_remaining, wa_marketing_used, wa_utility_used, email_used, sms_used, updated_at)
+    VALUES (?, ?, 332, 540, 860, 0, 118, 60, 640, 0, ?)
+  `).run(brewId, monthKey, now);
 
   const sampleWaToken = 'EAAG_sandbox_brewbean_9a2f';
   const sampleBrevoKey = 'xkeysib-sandbox-brewbean-7c4d';
@@ -281,6 +292,11 @@ export function seedDatabase(db: AppDb): void {
   `).run(chaiId, monthKey, 185, 0, 0, 0, 0, 0, now);
 
   db.prepare(`
+    INSERT INTO tenant_quotas (cafe_id, month_key, wa_marketing_remaining, wa_utility_remaining, email_remaining, sms_remaining, wa_marketing_used, wa_utility_used, email_used, sms_used, updated_at)
+    VALUES (?, ?, 200, 290, 315, 0, 0, 10, 185, 0, ?)
+  `).run(chaiId, monthKey, now);
+
+  db.prepare(`
     INSERT INTO cafe_channels (cafe_id, wa_mode, email_mode, email_sender, email_sender_name, sms_mode, updated_at)
     VALUES (?, 'community', 'sandbox', 'namaste@chaisamosaco.in', 'Chai & Samosa Co.', 'sim_tap', ?)
   `).run(chaiId, now);
@@ -363,6 +379,11 @@ export function seedDatabase(db: AppDb): void {
     INSERT INTO cafe_quotas (cafe_id, month_key, email_used, email_topup, wa_used, wa_topup, sms_used, sms_topup, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(crumbId, monthKey, 1120, 0, 290, 0, 410, 0, now);
+
+  db.prepare(`
+    INSERT INTO tenant_quotas (cafe_id, month_key, wa_marketing_remaining, wa_utility_remaining, email_remaining, sms_remaining, wa_marketing_used, wa_utility_used, email_used, sms_used, updated_at)
+    VALUES (?, ?, 710, 1340, 1880, 90, 290, 160, 1120, 410, ?)
+  `).run(crumbId, monthKey, now);
 
   const crumbSmsKey = 'fast2sms_sandbox_crumb_8f1e';
   db.prepare(`

@@ -1,57 +1,71 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, HashRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { LandingPage } from './pages/LandingPage';
-import { CustomerPassPage, UnsubscribePage } from './pages/CustomerPassPage';
-import { PreviewAnimationPage } from './pages/PreviewAnimationPage';
-import { OwnerDashboardPage } from './pages/OwnerDashboardPage';
-import { CashierPage } from './pages/CashierPage';
-import { AdminPage } from './pages/AdminPage';
+
+const LandingPage = lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })));
+const CustomerPassPage = lazy(() => import('./pages/CustomerPassPage').then((m) => ({ default: m.CustomerPassPage })));
+const UnsubscribePage = lazy(() => import('./pages/CustomerPassPage').then((m) => ({ default: m.UnsubscribePage })));
+const PreviewAnimationPage = lazy(() => import('./pages/PreviewAnimationPage').then((m) => ({ default: m.PreviewAnimationPage })));
+const OwnerDashboardPage = lazy(() => import('./pages/OwnerDashboardPage').then((m) => ({ default: m.OwnerDashboardPage })));
+const CashierPage = lazy(() => import('./pages/CashierPage').then((m) => ({ default: m.CashierPage })));
+const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 
 const APP_MODE = import.meta.env.VITE_APP_MODE || 'public';
 
+const PageFallback: React.FC = () => (
+  <div className="flex min-h-screen items-center justify-center bg-[#FAF7F2]">
+    <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#E6DFD3] border-t-[#B58A42]" />
+  </div>
+);
+
 export const App: React.FC = () => {
-  // Standalone Private Admin Console (tableback-hq.netlify.app)
   if (APP_MODE === 'admin') {
     return (
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<AdminPage />} />
-          <Route path="/admin/*" element={<AdminPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <Suspense fallback={<PageFallback />}>
+          <Routes>
+            <Route path="/" element={<AdminPage />} />
+            <Route path="/admin/*" element={<AdminPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
       </BrowserRouter>
     );
   }
 
-  // Android APK — Owner & Staff Counter App
   if (APP_MODE === 'mobile') {
     return (
       <HashRouter>
-        <Routes>
-          <Route path="/c/:slug/cashier" element={<CashierPage />} />
-          <Route path="*" element={<OwnerDashboardPage />} />
-        </Routes>
+        <Suspense fallback={<PageFallback />}>
+          <Routes>
+            <Route path="/c/:slug/cashier" element={<CashierPage />} />
+            <Route path="/cashier" element={<CashierPage />} />
+            <Route path="/preview-animation" element={<PreviewAnimationPage />} />
+            <Route path="/q/:cafeSlug" element={<CustomerPassPage />} />
+            <Route path="/c/:slug" element={<CustomerPassPage />} />
+            <Route path="*" element={<OwnerDashboardPage />} />
+          </Routes>
+        </Suspense>
       </HashRouter>
     );
   }
 
-  // Public Web App & Single-Origin Production Build
   return (
     <BrowserRouter>
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/q/:cafeSlug" element={<CustomerPassPage />} />
-        <Route path="/c/:slug" element={<CustomerPassPage />} />
-        <Route path="/c/:slug/unsubscribe" element={<UnsubscribePage />} />
-        <Route path="/c/:slug/cashier" element={<CashierPage />} />
-        <Route path="/preview-animation" element={<PreviewAnimationPage />} />
-        <Route path="/dashboard/*" element={<OwnerDashboardPage />} />
-        <Route path="/app/*" element={<OwnerDashboardPage />} />
-        <Route path="/c/:slug/owner/*" element={<OwnerDashboardPage />} />
-        {/* Direct founder route — intentionally NOT linked from public or owner UI */}
-        <Route path="/admin/*" element={<AdminPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<PageFallback />}>
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/q/:cafeSlug" element={<CustomerPassPage />} />
+          <Route path="/c/:slug" element={<CustomerPassPage />} />
+          <Route path="/c/:slug/unsubscribe" element={<UnsubscribePage />} />
+          <Route path="/c/:slug/cashier" element={<CashierPage />} />
+          <Route path="/preview-animation" element={<PreviewAnimationPage />} />
+          <Route path="/dashboard/*" element={<OwnerDashboardPage />} />
+          <Route path="/app/*" element={<OwnerDashboardPage />} />
+          <Route path="/c/:slug/owner/*" element={<OwnerDashboardPage />} />
+          <Route path="/admin/*" element={<AdminPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 };

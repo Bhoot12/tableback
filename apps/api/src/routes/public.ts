@@ -55,7 +55,9 @@ export function createPublicRouter(db: AppDb): Router {
   const router = Router();
 
   router.get('/plans', (_req, res) => {
-    res.json({ plans: listPlanConfigs(db) });
+    // Exclude internal ₹5 Test Pass from public marketing pricing; keep Starter / Growth / Pro clean
+    const publicPlans = listPlanConfigs(db).filter((p) => p.tier !== 'test');
+    res.json({ plans: publicPlans });
   });
 
   router.post('/:slug/send-otp', async (req, res) => {
@@ -126,8 +128,9 @@ export function createPublicRouter(db: AppDb): Router {
     const tableCode = typeof req.query.table === 'string' ? req.query.table.toUpperCase().slice(0, 16) : null;
     const cafe = db
       .prepare(`
-        SELECT id, slug, name, tagline, city, accent_color, logo_initials,
-               welcome_offer_title, welcome_offer_desc, plan_status, plan_expires_at,
+        SELECT id, slug, name, tagline, city, accent_color, logo_initials, logo_url, cover_image_url,
+               welcome_offer_title, welcome_offer_desc, offer_min_bill, offer_valid_days,
+               plan_status, plan_expires_at,
                stamp_card_enabled, stamp_target, stamp_reward, wa_community_url
         FROM cafes WHERE slug = ?
       `)
@@ -156,8 +159,12 @@ export function createPublicRouter(db: AppDb): Router {
         city: cafe.city,
         accentColor: cafe.accent_color,
         logoInitials: cafe.logo_initials,
+        logoUrl: cafe.logo_url || null,
+        coverImageUrl: cafe.cover_image_url || null,
         welcomeOfferTitle: cafe.welcome_offer_title,
         welcomeOfferDesc: cafe.welcome_offer_desc,
+        offerMinBill: Number(cafe.offer_min_bill ?? 0),
+        offerValidDays: Number(cafe.offer_valid_days ?? 30),
         stampCardEnabled: cafe.stamp_card_enabled === 1,
         stampTarget: cafe.stamp_target,
         stampReward: cafe.stamp_reward,
@@ -197,6 +204,8 @@ export function createPublicRouter(db: AppDb): Router {
           accent_color: string;
           coupon_prefix: string;
           welcome_offer_title: string;
+          offer_valid_days?: number;
+          owner_email?: string | null;
           plan_status: string;
           plan_expires_at: string;
           stamp_card_enabled: number;
@@ -302,7 +311,8 @@ export function createPublicRouter(db: AppDb): Router {
       now
     );
 
-    const passExpiresAt = new Date(Date.now() + 30 * 86400 * 1000).toISOString();
+    const validDays = Number(cafe.offer_valid_days || 30);
+    const passExpiresAt = new Date(Date.now() + validDays * 86400 * 1000).toISOString();
     db.prepare(`
       INSERT OR IGNORE INTO qr_passes (id, cafe_id, customer_id, coupon_code, status, expires_at, created_at)
       VALUES (?, ?, ?, ?, 'active', ?, ?)
@@ -344,6 +354,7 @@ export function createPublicRouter(db: AppDb): Router {
             channels,
             cafeName: cafe.name,
             accentColor: cafe.accent_color,
+            ownerEmail: cafe.owner_email,
             to: cleanEmail,
             subject: `Your ${cafe.name} welcome treat (${couponCode})`,
             body: msgBody,
@@ -389,6 +400,25 @@ export function createPublicRouter(db: AppDb): Router {
               : waRes.status === 'MISSING_CREDENTIAL'
                 ? 'Saved below — screenshot anytime'
                 : 'WhatsApp delayed — saved below',
+          };
+        } else if (gate.effectiveChannel === 'sms') {
+          const smsRes = await sendDltSms({
+            to: phone,
+            body: msgBody,
+            variableValues: [parsed.data.name.split(' ')[0], cafe.name, couponCode],
+            kind: 'transactional',
+          });
+          db.prepare(`
+            INSERT INTO message_logs (id, cafe_id, customer_id, automation_type, channel, adapter, recipient, body, sms_credits, status, reason, created_at)
+            VALUES (?, ?, ?, 'WELCOME', 'sms', ?, ?, ?, ?, ?, ?, ?)
+          `).run(newId('msg'), cafe.id, customerId, smsRes.adapter, phone, msgBody, smsRes.credits || 1, smsRes.status, smsRes.error || null, now);
+          delivery = {
+            attempted: true,
+            channel: 'none',
+            status: smsRes.ok ? 'SENT' : smsRes.status === 'MISSING_CREDENTIAL' ? 'MISSING_CREDENTIAL' : 'FAILED',
+            detail: smsRes.ok
+              ? 'Sent via SMS'
+              : 'Saved below — screenshot anytime',
           };
         }
       } else {

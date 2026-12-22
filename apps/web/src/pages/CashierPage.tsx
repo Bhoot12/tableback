@@ -10,36 +10,14 @@ import {
   CameraOff,
   Upload,
   Award,
-  ShieldAlert,
+  ShieldCheck,
   LogOut,
-  Sparkles,
+  AlertCircle,
+  BookOpen,
 } from 'lucide-react';
+import { BrandLogo } from '../components/BrandLogo';
+import { StaffGuideModal } from '../components/QuickGuideModal';
 import { apiFetch, ApiError, formatInr, getSessionSlug, getToken, setToken } from '../lib/api';
-import { SpotlightTour, type SpotlightStep } from '../components/SpotlightTour';
-
-const STAFF_TOUR_STEPS: SpotlightStep[] = [
-  {
-    id: 'scanner',
-    target: 'staff-scanner',
-    title: 'Scan Customer QR Code',
-    whatItDoes: 'Opens your phone camera to scan the coupon QR shown by the customer.',
-    whereItHappens: 'Point the camera at the customer’s phone screen to load their offer automatically.',
-  },
-  {
-    id: 'manual',
-    target: 'staff-manual',
-    title: 'Or Type Coupon Code',
-    whatItDoes: 'If the camera cannot read a cracked screen, switch here and type the short code (like BRW-102A).',
-    whereItHappens: 'Works right below the customer’s QR code on their phone.',
-  },
-  {
-    id: 'guide',
-    target: 'staff-guide-btn',
-    title: 'Staff Guide Button',
-    whatItDoes: 'Tap anytime to see this quick visual walkthrough again.',
-    whereItHappens: 'Always visible in the top bar of Counter Mode.',
-  },
-];
 
 interface CouponLookup {
   code: string;
@@ -60,6 +38,14 @@ interface CouponLookup {
   stampCardEnabled: boolean;
 }
 
+interface CafeMeta {
+  name: string;
+  city: string;
+  logoInitials: string;
+  logoUrl: string | null;
+  accentColor: string;
+}
+
 function extractCouponCode(raw: string): string {
   const cleaned = raw.trim().toUpperCase();
   if (cleaned.includes('CODE=')) {
@@ -69,13 +55,15 @@ function extractCouponCode(raw: string): string {
 }
 
 export const CashierPage: React.FC = () => {
-  const { slug = 'brewbean' } = useParams();
-  const normalizedSlug = slug.toLowerCase();
+  const { slug: routeSlug } = useParams();
+  const [slugInput, setSlugInput] = useState((routeSlug || getSessionSlug('cashier') || '').toLowerCase());
+  const normalizedSlug = (routeSlug || slugInput || '').toLowerCase();
 
-  // Strictly match session token to THIS business slug so sessions never bleed across tenants
   const [authed, setAuthed] = useState(
-    () => Boolean(getToken('cashier')) && getSessionSlug('cashier') === normalizedSlug
+    () => Boolean(getToken('cashier')) && Boolean(normalizedSlug) && getSessionSlug('cashier') === normalizedSlug
   );
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [cafeMeta, setCafeMeta] = useState<CafeMeta | null>(null);
   const [pin, setPin] = useState('');
   const [authError, setAuthError] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
@@ -87,9 +75,7 @@ export const CashierPage: React.FC = () => {
   const [addStamp, setAddStamp] = useState(true);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [tourOpen, setTourOpen] = useState(false);
 
-  // Camera QR Scanner state
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -102,6 +88,19 @@ export const CashierPage: React.FC = () => {
     setAuthed(ok);
   }, [normalizedSlug]);
 
+  useEffect(() => {
+    if (!authed) return;
+    apiFetch<{ cafe: CafeMeta }>('/api/cashier/me', { scope: 'cashier' })
+      .then((res) => setCafeMeta(res.cafe))
+      .catch((err) => {
+        if (err instanceof ApiError && err.status === 401) {
+          setToken('cashier', null);
+          setAuthed(false);
+          setAuthError(err.message);
+        }
+      });
+  }, [authed]);
+
   const stopCamera = () => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
@@ -112,9 +111,7 @@ export const CashierPage: React.FC = () => {
     setCameraActive(false);
   };
 
-  useEffect(() => {
-    return () => stopCamera();
-  }, []);
+  useEffect(() => () => stopCamera(), []);
 
   const performLookup = async (rawCode: string) => {
     const cleanCode = extractCouponCode(rawCode);
@@ -140,7 +137,7 @@ export const CashierPage: React.FC = () => {
       }
       setStatusMsg({
         type: 'err',
-        text: err instanceof ApiError ? err.message : 'Coupon code not found for this store.',
+        text: err instanceof ApiError ? err.message : 'Coupon code not found for this cafe.',
       });
     } finally {
       setBusy(false);
@@ -151,7 +148,7 @@ export const CashierPage: React.FC = () => {
     setCameraError('');
     setStatusMsg(null);
     if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError('Camera is not available in this browser. Use "Upload QR Photo" or type the code below.');
+      setCameraError('Camera is unavailable here. Use "Upload QR Photo" or type the code.');
       return;
     }
     try {
@@ -160,32 +157,35 @@ export const CashierPage: React.FC = () => {
       });
       streamRef.current = stream;
       setCameraActive(true);
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
-      }
-      const tick = () => {
+      window.setTimeout(() => {
         const video = videoRef.current;
-        const canvas = canvasRef.current;
-        if (video && canvas && video.readyState === video.HAVE_ENOUGH_DATA) {
-          canvas.width = video.videoWidth;
-          canvas.height = video.videoHeight;
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const decoded = jsQR(imgData.data, imgData.width, imgData.height);
-            if (decoded?.data) {
-              performLookup(decoded.data);
-              return;
+        if (!video) return;
+        video.srcObject = stream;
+        video.play().catch(() => {});
+        const tick = () => {
+          const v = videoRef.current;
+          const canvas = canvasRef.current;
+          if (!v || !canvas || !streamRef.current) return;
+          if (v.readyState === v.HAVE_ENOUGH_DATA) {
+            canvas.width = v.videoWidth;
+            canvas.height = v.videoHeight;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+              const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              const decoded = jsQR(imgData.data, imgData.width, imgData.height);
+              if (decoded?.data) {
+                performLookup(decoded.data);
+                return;
+              }
             }
           }
-        }
+          rafRef.current = requestAnimationFrame(tick);
+        };
         rafRef.current = requestAnimationFrame(tick);
-      };
-      rafRef.current = requestAnimationFrame(tick);
+      }, 150);
     } catch {
-      setCameraError('Camera permission denied. Tap "Upload QR Photo" or type the code manually.');
+      setCameraError('Camera permission denied. Upload a QR screenshot or type the code manually.');
       setCameraActive(false);
     }
   };
@@ -209,12 +209,13 @@ export const CashierPage: React.FC = () => {
         if (decoded?.data) {
           performLookup(decoded.data);
         } else {
-          setCameraError('Could not read a QR code from that photo. Please try a clearer photo or type the code.');
+          setCameraError('Could not read a QR code from that photo. Try a clearer image or type the code.');
         }
       };
       if (typeof reader.result === 'string') img.src = reader.result;
     };
     reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -222,11 +223,11 @@ export const CashierPage: React.FC = () => {
     setAuthError('');
     setLoggingIn(true);
     try {
-      const res = await apiFetch<{ token: string; session: { slug: string } }>('/api/auth/cafe-login', {
+      const res = await apiFetch<{ token: string; session: { slug: string; name: string } }>('/api/auth/cafe-login', {
         method: 'POST',
         body: JSON.stringify({ slug: normalizedSlug, role: 'cashier', pin: pin.trim() }),
       });
-      setToken('cashier', res.token, res.session?.slug || normalizedSlug);
+      setToken('cashier', res.token, res.session?.slug || normalizedSlug, res.session?.name);
       setAuthed(true);
       setPin('');
     } catch (err) {
@@ -247,13 +248,7 @@ export const CashierPage: React.FC = () => {
     setStatusMsg(null);
     try {
       const res = await apiFetch<{
-        redemption: {
-          code: string;
-          billAmount: number;
-          originalBill?: number;
-          discountAmount?: number;
-          newStampCount: number;
-        };
+        redemption: { billAmount: number; discountAmount?: number; newStampCount: number };
       }>('/api/cashier/redeem', {
         method: 'POST',
         scope: 'cashier',
@@ -264,7 +259,7 @@ export const CashierPage: React.FC = () => {
         res.redemption.discountAmount && res.redemption.discountAmount > 0
           ? ` (Discount ${formatInr(res.redemption.discountAmount)} · Collect ${formatInr(res.redemption.billAmount)})`
           : ` (Bill ${formatInr(res.redemption.billAmount)})`;
-      setStatusMsg({ type: 'ok', text: `Coupon verified & marked used!${discText}` });
+      setStatusMsg({ type: 'ok', text: `Pass verified & redeemed!${discText}` });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setToken('cashier', null);
@@ -272,7 +267,7 @@ export const CashierPage: React.FC = () => {
         setAuthError(err.message);
         return;
       }
-      setStatusMsg({ type: 'err', text: err instanceof Error ? err.message : 'Could not redeem coupon' });
+      setStatusMsg({ type: 'err', text: err instanceof Error ? err.message : 'Could not redeem pass.' });
     } finally {
       setBusy(false);
     }
@@ -295,13 +290,12 @@ export const CashierPage: React.FC = () => {
         text: `Added +1 visit stamp for ${res.customerName} (${res.newStampCount}/${lookup.stampTarget}).`,
       });
     } catch (err) {
-      setStatusMsg({ type: 'err', text: err instanceof Error ? err.message : 'Could not add stamp' });
+      setStatusMsg({ type: 'err', text: err instanceof Error ? err.message : 'Could not add stamp.' });
     } finally {
       setBusy(false);
     }
   };
 
-  // Live discount calculator
   const numericBill = Math.max(0, Number(billAmount) || 0);
   const meetsMinBill = lookup ? numericBill >= (lookup.minBill || 0) : true;
   const estDiscount =
@@ -316,113 +310,144 @@ export const CashierPage: React.FC = () => {
 
   if (!authed) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F4F5F7] px-4">
-        <div className="w-full max-w-sm rounded-2xl border border-[#E4E7EC] bg-white p-7 shadow-sm">
-          <div className="mb-6 text-center">
-            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#090B0E] text-white">
-              <KeyRound className="h-5 w-5" />
+      <div className="paper-grain flex min-h-screen items-center justify-center bg-[#FAF7F2] px-5 text-[#1F1A17]">
+        <div className="tb-card w-full max-w-sm p-7 sm:p-8">
+          <BrandLogo size="sm" subtext="Staff Counter Mode" />
+          <div className="mt-6 flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F7F1E3] text-[#966F2F]">
+              <KeyRound className="h-5 w-5" strokeWidth={1.75} />
             </div>
-            <h1 className="text-xl font-bold text-[#090B0E]">Staff Counter Check-In</h1>
-            <p className="mt-1 text-xs text-[#525B6B]">
-              Store: <span className="font-mono font-semibold text-[#090B0E]">{normalizedSlug}</span>
-            </p>
+            <div>
+              <h1 className="font-display text-2xl font-semibold leading-tight">Counter check-in</h1>
+              <p className="text-xs text-[#6B6056]">
+                {routeSlug ? (
+                  <>Cafe: <strong className="text-[#1F1A17]">{normalizedSlug}</strong></>
+                ) : (
+                  'Enter your cafe handle and Staff PIN'
+                )}
+              </p>
+            </div>
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-4">
+          {authError && (
+            <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#B24334]/25 bg-[#FAECEA] px-3 py-2.5 text-xs text-[#B24334]">
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{authError}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleLogin} className="mt-5 space-y-4">
+            {!routeSlug && (
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">Cafe handle</label>
+                <input
+                  required
+                  value={slugInput}
+                  onChange={(e) => setSlugInput(e.target.value.toLowerCase().replace(/\s+/g, '-'))}
+                  placeholder="e.g. your-cafe-name"
+                  className="tb-input"
+                />
+              </div>
+            )}
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-[#090B0E]">Enter Staff PIN</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">Enter Staff PIN</label>
               <input
                 type="password"
                 inputMode="numeric"
                 maxLength={8}
                 required
                 value={pin}
-                onChange={(e) => setPin(e.target.value)}
+                onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
                 placeholder="••••"
-                className="w-full rounded-xl border border-[#E4E7EC] bg-[#F8F9FA] px-4 py-3 text-center font-mono text-2xl tracking-[0.45em] text-[#090B0E] outline-none focus:border-[#059669]"
+                className="tb-input tabular-nums text-center text-2xl tracking-[0.4em]"
               />
             </div>
-            {authError && (
-              <p className="rounded-lg bg-red-50 px-3 py-2 text-center text-xs font-medium text-red-700">
-                {authError}
-              </p>
-            )}
-            <button
-              type="submit"
-              disabled={loggingIn}
-              className="h-11 w-full rounded-xl bg-[#090B0E] text-sm font-bold text-white transition hover:bg-[#1E232B] disabled:opacity-60"
-            >
-              {loggingIn ? 'Checking PIN...' : 'Unlock Staff Counter'}
+            <button type="submit" disabled={loggingIn} className="tb-btn-espresso w-full py-3 text-sm">
+              {loggingIn ? 'Checking PIN…' : 'Unlock Staff Counter'}
             </button>
           </form>
 
-          <p className="mt-5 flex items-center justify-center gap-1.5 text-[11px] text-[#525B6B]">
-            <ShieldAlert className="h-3.5 w-3.5 text-[#059669]" />
-            Restricted staff panel · Ask the owner for your PIN
+          <p className="mt-5 flex items-center justify-center gap-1.5 text-[11px] text-[#6B6056]">
+            <ShieldCheck className="h-3.5 w-3.5 text-[#2D6A4F]" />
+            Restricted to counter redemptions &amp; visit stamps
           </p>
         </div>
       </div>
     );
   }
 
+  const isInvalid = lookup && (lookup.alreadyRedeemed || lookup.isExpired);
+
   return (
-    <div className="min-h-screen bg-[#F4F5F7] px-4 py-6 pb-16">
+    <div className="paper-grain min-h-screen bg-[#FAF7F2] px-4 py-6 pb-16 text-[#1F1A17]">
       <div className="mx-auto max-w-md space-y-5">
-        {/* Clean Restricted Staff Header — NO Owner links anywhere! */}
-        <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#E4E7EC] bg-white px-4 py-4 shadow-sm">
-          <div>
-            <div className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#059669]">
-              Staff Counter Mode
+        {/* Warm Editorial Staff Header */}
+        <header className="tb-card flex items-center justify-between gap-3 px-4 py-3.5">
+          <div className="flex min-w-0 items-center gap-3">
+            {cafeMeta?.logoUrl ? (
+              <img src={cafeMeta.logoUrl} alt="" className="h-10 w-10 shrink-0 rounded-xl border border-[#E6DFD3] object-cover" />
+            ) : (
+              <div
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-sm font-semibold text-white"
+                style={{ backgroundColor: cafeMeta?.accentColor || '#1F1A17' }}
+              >
+                {cafeMeta?.logoInitials || normalizedSlug.slice(0, 2).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#2D6A4F]">
+                Staff Counter Mode
+              </p>
+              <h1 className="font-display truncate text-lg font-semibold text-[#1F1A17]">
+                {cafeMeta?.name || normalizedSlug}
+              </h1>
             </div>
-            <h1 className="text-lg font-bold text-[#090B0E]">Verify &amp; Stamp Pass</h1>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              data-tour="staff-guide-btn"
-              onClick={() => setTourOpen(true)}
-              className="inline-flex h-9 items-center gap-1 rounded-full bg-amber-400 px-3 text-xs font-extrabold text-slate-950"
+              onClick={() => setGuideOpen(true)}
+              className="inline-flex h-9 items-center gap-1 rounded-xl border border-[#B58A42]/35 bg-[#F7F1E3] px-2.5 text-xs font-semibold text-[#966F2F]"
             >
-              <Sparkles className="h-3.5 w-3.5" /> Guide
+              <BookOpen className="h-3.5 w-3.5" /> Guide
             </button>
             <button
+              type="button"
               onClick={() => {
                 stopCamera();
                 setToken('cashier', null);
                 setAuthed(false);
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#E4E7EC] bg-[#F8F9FA] px-3 text-xs font-semibold text-[#525B6B] hover:text-[#090B0E]"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#6B6056] hover:text-[#1F1A17]"
             >
               <LogOut className="h-3.5 w-3.5" /> Lock
             </button>
           </div>
-        </div>
+        </header>
 
-        {/* Simple Mode Switcher: Scan QR vs Type Code */}
-        <div className="rounded-2xl border border-[#E4E7EC] bg-white p-4 shadow-sm">
-          <div className="mb-4 grid grid-cols-2 gap-2 rounded-xl bg-[#F1F3F5] p-1 text-xs font-semibold">
+        {/* Scanner / Manual Mode Switcher */}
+        <div className="tb-card p-5">
+          <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-[#F3EEE5] p-1 text-xs font-semibold">
             <button
               type="button"
-              data-tour="staff-scanner"
               onClick={() => {
                 setMode('scan');
                 startCamera();
               }}
               className={`flex h-9 items-center justify-center gap-1.5 rounded-lg transition ${
-                mode === 'scan' ? 'bg-white text-[#090B0E] shadow-sm' : 'text-[#525B6B]'
+                mode === 'scan' ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'
               }`}
             >
               <Camera className="h-4 w-4" /> Scan QR
             </button>
             <button
               type="button"
-              data-tour="staff-manual"
               onClick={() => {
                 stopCamera();
                 setMode('type');
               }}
               className={`flex h-9 items-center justify-center gap-1.5 rounded-lg transition ${
-                mode === 'type' ? 'bg-white text-[#090B0E] shadow-sm' : 'text-[#525B6B]'
+                mode === 'type' ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'
               }`}
             >
               <Search className="h-4 w-4" /> Type Code
@@ -431,19 +456,19 @@ export const CashierPage: React.FC = () => {
 
           {mode === 'scan' ? (
             <div className="space-y-3">
-              <div className="relative overflow-hidden rounded-xl bg-[#090B0E]">
+              <div className="relative overflow-hidden rounded-xl border border-[#E6DFD3] bg-[#1F1A17]">
                 <video ref={videoRef} playsInline muted className="h-64 w-full object-cover" />
                 <canvas ref={canvasRef} className="hidden" />
                 {!cameraActive && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#090B0E]/90 p-5 text-center text-white">
-                    <CameraOff className="h-8 w-8 text-white/50" />
-                    <p className="text-xs text-white/75">
-                      {cameraError || 'Tap Start Camera to scan the customer’s QR pass'}
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#1F1A17]/90 p-5 text-center text-[#FAF7F2]">
+                    <CameraOff className="h-8 w-8 opacity-60" />
+                    <p className="text-xs opacity-85">
+                      {cameraError || 'Tap Start Camera to scan the guest’s QR pass'}
                     </p>
                     <button
                       type="button"
                       onClick={startCamera}
-                      className="mt-1 rounded-lg bg-[#059669] px-4 py-2 text-xs font-bold text-white"
+                      className="tb-btn-primary mt-1 px-4 py-2 text-xs"
                     >
                       Start Camera
                     </button>
@@ -451,8 +476,8 @@ export const CashierPage: React.FC = () => {
                 )}
               </div>
 
-              <label className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8F9FA] text-xs font-semibold text-[#090B0E] hover:border-[#059669]">
-                <Upload className="h-4 w-4 text-[#059669]" />
+              <label className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#D8CEBF] bg-[#FAF7F2] text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]">
+                <Upload className="h-4 w-4 text-[#B58A42]" />
                 Or Upload QR Screenshot / Photo
                 <input type="file" accept="image/*" onChange={handleUploadQrImage} className="hidden" />
               </label>
@@ -469,20 +494,15 @@ export const CashierPage: React.FC = () => {
                 <input
                   value={codeInput}
                   onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
-                  placeholder="e.g. BRW-102A"
-                  className="min-w-0 flex-1 rounded-xl border border-[#E4E7EC] bg-[#F8F9FA] px-4 py-3 font-mono text-base font-bold uppercase tracking-wider text-[#090B0E] outline-none focus:border-[#059669]"
+                  placeholder="e.g. TBK-102A"
+                  className="tb-input tabular-nums text-center text-lg font-semibold uppercase tracking-[0.12em]"
                 />
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="flex shrink-0 items-center gap-1.5 rounded-xl bg-[#059669] px-5 text-sm font-bold text-white hover:bg-[#047857] disabled:opacity-60"
-                >
-                  <Search className="h-4 w-4" />
+                <button type="submit" disabled={busy} className="tb-btn-primary shrink-0 px-5 text-sm">
                   Check
                 </button>
               </div>
-              <p className="text-[11px] text-[#525B6B]">
-                Ask the customer to show their QR pass or read the 6–8 letter code aloud.
+              <p className="text-[11px] text-[#6B6056]">
+                Ask the guest to show their QR pass or read the short code aloud.
               </p>
             </form>
           )}
@@ -490,10 +510,10 @@ export const CashierPage: React.FC = () => {
 
         {statusMsg && (
           <div
-            className={`rounded-xl border px-4 py-3 text-sm font-semibold ${
+            className={`rounded-xl border px-4 py-3 text-sm font-medium ${
               statusMsg.type === 'ok'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                : 'border-red-200 bg-red-50 text-red-700'
+                ? 'border-[#2D6A4F]/25 bg-[#EAF3EE] text-[#2D6A4F]'
+                : 'border-[#B24334]/25 bg-[#FAECEA] text-[#B24334]'
             }`}
           >
             {statusMsg.text}
@@ -502,110 +522,101 @@ export const CashierPage: React.FC = () => {
 
         {lookup && (
           <div
-            className={`rounded-2xl border-2 p-5 shadow-sm ${
-              lookup.alreadyRedeemed || lookup.isExpired
-                ? 'border-red-300 bg-red-50'
-                : 'border-emerald-400 bg-emerald-50'
+            className={`rounded-2xl border p-5 ${
+              isInvalid ? 'border-[#B24334]/30 bg-[#FAECEA]' : 'border-[#2D6A4F]/30 bg-[#EAF3EE]'
             }`}
           >
             <div className="flex items-start gap-3">
-              {lookup.alreadyRedeemed || lookup.isExpired ? (
-                <XCircle className="h-8 w-8 shrink-0 text-red-600" />
+              {isInvalid ? (
+                <XCircle className="mt-0.5 h-7 w-7 shrink-0 text-[#B24334]" strokeWidth={1.75} />
               ) : (
-                <CheckCircle2 className="h-8 w-8 shrink-0 text-emerald-700" />
+                <CheckCircle2 className="mt-0.5 h-7 w-7 shrink-0 text-[#2D6A4F]" strokeWidth={1.75} />
               )}
               <div>
-                <h2
-                  className={`text-xl font-bold ${
-                    lookup.alreadyRedeemed || lookup.isExpired ? 'text-red-700' : 'text-emerald-800'
-                  }`}
-                >
-                  {lookup.alreadyRedeemed
-                    ? 'Already Used'
-                    : lookup.isExpired
-                      ? 'Offer Expired'
-                      : `Valid — ${lookup.offerTitle}`}
-                </h2>
-                <p className="mt-0.5 text-sm font-medium text-[#090B0E]">
-                  {lookup.customerName}{' '}
-                  <span className="font-mono text-xs text-[#525B6B]">{lookup.phoneMasked}</span>
+                <p className={`text-xs font-semibold uppercase tracking-wide ${isInvalid ? 'text-[#B24334]' : 'text-[#2D6A4F]'}`}>
+                  {lookup.alreadyRedeemed ? 'Already Used' : lookup.isExpired ? 'Offer Expired' : 'Valid Pass'}
                 </p>
-                <p className="mt-1 font-mono text-xs font-bold text-[#525B6B]">{lookup.code}</p>
+                <h2 className="font-display mt-0.5 text-xl font-semibold text-[#1F1A17]">
+                  {lookup.offerTitle}
+                </h2>
+                <p className="mt-0.5 text-xs text-[#6B6056]">
+                  {lookup.customerName} ({lookup.phoneMasked}) · <strong>{lookup.code}</strong>
+                </p>
               </div>
             </div>
 
             {lookup.stampCardEnabled && (
-              <div className="mt-4 flex items-center justify-between rounded-xl bg-white px-3.5 py-2.5 text-xs text-[#090B0E]">
-                <span className="flex items-center gap-1.5 font-medium">
-                  <Award className="h-4 w-4 text-[#059669]" />
-                  Stamps: <strong className="font-mono">{lookup.stampsCount} / {lookup.stampTarget}</strong>
+              <div className="mt-4 flex items-center justify-between rounded-xl border border-[#E6DFD3] bg-white px-3.5 py-2.5 text-xs">
+                <span className="flex items-center gap-1.5 font-medium text-[#1F1A17]">
+                  <Award className="h-4 w-4 text-[#B58A42]" />
+                  Stamps: <strong className="tabular-nums">{lookup.stampsCount} / {lookup.stampTarget}</strong>
                 </span>
-                <span className="text-[#525B6B]">{lookup.stampReward}</span>
+                <span className="text-[#6B6056]">{lookup.stampReward}</span>
               </div>
             )}
 
-            <div className="mt-4 space-y-3 rounded-xl bg-white p-4">
+            <div className="mt-4 space-y-3 rounded-xl border border-[#E6DFD3] bg-white p-4">
               <div>
-                <label className="mb-1 block text-xs font-semibold text-[#090B0E]">
-                  Total Bill Amount (₹)
-                </label>
+                <label className="mb-1 block text-xs font-medium text-[#6B6056]">Total Bill Amount (₹)</label>
                 <input
                   type="number"
                   min={0}
                   value={billAmount}
                   onChange={(e) => setBillAmount(e.target.value)}
-                  className="w-full rounded-xl border border-[#E4E7EC] bg-[#F8F9FA] px-4 py-2.5 font-mono text-lg font-bold text-[#090B0E] outline-none focus:border-[#059669]"
+                  className="tb-input tabular-nums text-lg font-semibold"
                 />
               </div>
 
-              {!lookup.alreadyRedeemed && !lookup.isExpired && (
+              {!isInvalid && (
                 <>
                   {lookup.minBill > 0 && !meetsMinBill ? (
-                    <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                    <div className="rounded-xl bg-[#FBF2E6] px-3 py-2 text-xs font-medium text-[#B26A27]">
                       Minimum bill of {formatInr(lookup.minBill)} needed for this discount.
                     </div>
                   ) : (
-                    <div className="rounded-lg bg-[#F4F5F7] px-3.5 py-2.5 text-xs">
-                      <div className="flex justify-between text-[#525B6B]">
+                    <div className="rounded-xl bg-[#FAF7F2] px-3.5 py-2.5 text-xs">
+                      <div className="flex justify-between text-[#6B6056]">
                         <span>Discount applied</span>
-                        <span className="font-mono font-semibold text-[#059669]">
+                        <span className="tabular-nums font-semibold text-[#2D6A4F]">
                           {lookup.discountType === 'free_item' ? 'Free Item' : `-${formatInr(estDiscount)}`}
                         </span>
                       </div>
-                      <div className="mt-1 flex justify-between border-t border-[#E4E7EC] pt-1.5 text-sm font-bold text-[#090B0E]">
-                        <span>Collect from customer</span>
-                        <span className="font-mono">{formatInr(netPayable)}</span>
+                      <div className="mt-1.5 flex justify-between border-t border-[#E6DFD3] pt-1.5 text-sm font-semibold text-[#1F1A17]">
+                        <span>Collect from guest</span>
+                        <span className="tabular-nums">{formatInr(netPayable)}</span>
                       </div>
                     </div>
                   )}
 
                   {lookup.stampCardEnabled && (
-                    <label className="flex items-center gap-2 text-xs font-medium text-[#090B0E]">
+                    <label className="flex items-center gap-2 text-xs font-medium text-[#1F1A17]">
                       <input
                         type="checkbox"
                         checked={addStamp}
                         onChange={(e) => setAddStamp(e.target.checked)}
-                        className="h-4 w-4 accent-[#059669]"
+                        className="h-4 w-4 accent-[#B58A42]"
                       />
                       Add +1 Loyalty Stamp for this visit
                     </label>
                   )}
 
                   <button
+                    type="button"
                     onClick={handleRedeem}
                     disabled={busy || (lookup.minBill > 0 && !meetsMinBill)}
-                    className="h-11 w-full rounded-xl bg-[#059669] text-sm font-bold text-white transition hover:bg-[#047857] disabled:opacity-50"
+                    className="w-full rounded-xl bg-[#2D6A4F] py-3 text-sm font-semibold text-white transition hover:bg-[#24553F] disabled:opacity-50"
                   >
-                    {busy ? 'Saving...' : 'Mark Used & Save Bill'}
+                    {busy ? 'Saving…' : 'Mark Used & Save Bill'}
                   </button>
                 </>
               )}
 
-              {(lookup.alreadyRedeemed || lookup.isExpired) && lookup.stampCardEnabled && (
+              {isInvalid && lookup.stampCardEnabled && (
                 <button
+                  type="button"
                   onClick={handleStampOnly}
                   disabled={busy}
-                  className="h-11 w-full rounded-xl bg-[#090B0E] text-sm font-bold text-white transition hover:bg-[#1E232B] disabled:opacity-50"
+                  className="tb-btn-espresso w-full py-3 text-sm"
                 >
                   +1 Repeat Visit Stamp Only
                 </button>
@@ -614,11 +625,11 @@ export const CashierPage: React.FC = () => {
           </div>
         )}
 
-        <p className="text-center text-[11px] text-[#525B6B]">
-          Staff can only verify codes and add stamps. Owner controls stay private.
+        <p className="text-center text-[11px] text-[#6B6056]">
+          Staff can only verify codes and add visit stamps. Owner controls stay private.
         </p>
       </div>
-      <SpotlightTour steps={STAFF_TOUR_STEPS} open={tourOpen} onClose={() => setTourOpen(false)} />
+      <StaffGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
     </div>
   );
 };

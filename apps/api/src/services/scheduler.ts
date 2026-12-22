@@ -269,6 +269,9 @@ export async function runScheduledJobs(
   const items: Array<ScheduledTaskPreview & { status: string; error?: string }> = [];
 
   for (const cafe of cafes) {
+    const cafeChannels = db
+      .prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?')
+      .get(cafe.id) as Record<string, string | null> | undefined;
     const tasks = collectEligibleForCafe(db, cafe, refDate);
     eligibleCount += tasks.length;
 
@@ -323,6 +326,7 @@ export async function runScheduledJobs(
 
       if (task.channel === 'whatsapp') {
         const res = await sendWhatsAppMessage({
+          channels: cafeChannels,
           to: cust.phone,
           body: task.message,
           category: 'MARKETING',
@@ -337,6 +341,7 @@ export async function runScheduledJobs(
         errorDetail = res.error || null;
       } else if (task.channel === 'email' && cust.email) {
         const res = await sendEmailMessage({
+          channels: cafeChannels,
           cafeName: cafe.name,
           accentColor: cafe.accent_color,
           ownerEmail: cafe.owner_email,

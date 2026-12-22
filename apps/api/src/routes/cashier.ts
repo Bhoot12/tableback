@@ -41,6 +41,23 @@ export function createCashierRouter(db: AppDb): Router {
     next();
   });
 
+  router.get('/me', (req, res) => {
+    const cafeId = req.session!.cafeId!;
+    const cafe = db
+      .prepare('SELECT id, slug, name, city, accent_color as accentColor, logo_initials as logoInitials, logo_url as logoUrl, stamp_card_enabled as stampCardEnabled, stamp_target as stampTarget, stamp_reward as stampReward FROM cafes WHERE id = ?')
+      .get(cafeId) as Record<string, unknown> | undefined;
+    if (!cafe) {
+      apiError(res, 404, 'CAFE_NOT_FOUND', 'Cafe not found');
+      return;
+    }
+    res.json({
+      cafe: {
+        ...cafe,
+        stampCardEnabled: cafe.stampCardEnabled === 1,
+      },
+    });
+  });
+
   router.get('/lookup/:code', (req, res) => {
     const cafeId = req.session!.cafeId!;
     const raw = req.params.code.trim().toUpperCase();
@@ -195,6 +212,12 @@ export function createCashierRouter(db: AppDb): Router {
             last_visit_at = ?
         WHERE id = ? AND cafe_id = ?
       `).run(now, calc.netPayable, stampInc, now, customer.id, cafeId);
+
+      db.prepare(`
+        UPDATE qr_passes
+        SET status = 'redeemed', redeemed_at = ?
+        WHERE cafe_id = ? AND coupon_code = ?
+      `).run(now, cafeId, code);
 
       db.prepare(`
         INSERT INTO redemptions (id, cafe_id, customer_id, coupon_code, bill_amount, stamp_added, redeemed_by, created_at)

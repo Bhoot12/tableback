@@ -12,6 +12,8 @@ import {
   Plus,
   Play,
   RefreshCw,
+  ExternalLink,
+  Trash2,
   type LucideIcon,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
@@ -109,6 +111,16 @@ export const AdminPage: React.FC = () => {
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [cafes, setCafes] = useState<AdminCafe[]>([]);
+  const [adminKpis, setAdminKpis] = useState<{
+    activeCafes: number;
+    totalCafes: number;
+    mrrInr: number;
+    pendingUpiCount: number;
+    totalMessages: number;
+  } | null>(null);
+  const [ledger, setLedger] = useState<
+    Array<{ id: string; cafeSlug: string; channel: string; delta: number; balanceAfter: number; reason: string; createdAt: string }>
+  >([]);
   const [payments, setPayments] = useState<AdminPayment[]>([]);
   const [plans, setPlans] = useState<PlanRow[]>([]);
   const [health, setHealth] = useState<HealthPayload | null>(null);
@@ -162,17 +174,21 @@ export const AdminPage: React.FC = () => {
 
   const loadAll = async () => {
     try {
-      const [c, p, pl, l] = await Promise.all([
+      const [ov, c, p, pl, l, led] = await Promise.all([
+        apiFetch<{ kpis: NonNullable<typeof adminKpis> }>('/api/admin/overview', { scope: 'admin' }),
         apiFetch<{ cafes: AdminCafe[] }>('/api/admin/cafes', { scope: 'admin' }),
         apiFetch<{ payments: AdminPayment[] }>('/api/admin/payments/pending', { scope: 'admin' }),
         apiFetch<{ plans: PlanRow[] }>('/api/admin/plans', { scope: 'admin' }),
         apiFetch<{ messageLogs: MsgLog[]; auditLogs: AuditLog[] }>('/api/admin/logs', { scope: 'admin' }),
+        apiFetch<{ entries: typeof ledger }>('/api/admin/ledger', { scope: 'admin' }),
       ]);
+      setAdminKpis(ov.kpis || null);
       setCafes(c.cafes || []);
       setPayments(p.payments || []);
       setPlans(pl.plans || []);
       setMsgLogs(l.messageLogs || []);
       setAuditLogs(l.auditLogs || []);
+      setLedger(led.entries || []);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setToken('admin', null);
@@ -391,15 +407,42 @@ export const AdminPage: React.FC = () => {
     }
   };
 
-  const runCronDryRun = async () => {
+  const impersonateCafe = async (c: AdminCafe) => {
     try {
-      const res = await apiFetch<Record<string, unknown>>('/api/admin/run-all-automations', {
+      const res = await apiFetch<{ token: string; slug: string; name?: string }>(`/api/admin/cafes/${c.id}/impersonate`, {
         method: 'POST',
         scope: 'admin',
-        body: JSON.stringify({ dryRun: true }),
+        body: JSON.stringify({}),
+      });
+      setToken('owner', res.token, res.slug, res.name || c.name);
+      window.open(`/c/${res.slug}/owner`, '_blank');
+      flash(`Opened ${c.name} Owner Dashboard in a new tab.`);
+    } catch (err) {
+      flash(err instanceof ApiError ? err.message : 'Impersonation failed.', 'err');
+    }
+  };
+
+  const deleteCafe = async (c: AdminCafe) => {
+    if (!window.confirm(`Permanently delete ${c.name} (/q/${c.slug}) and all its data?`)) return;
+    try {
+      await apiFetch(`/api/admin/cafes/${c.id}`, { method: 'DELETE', scope: 'admin' });
+      flash(`Deleted ${c.name}.`);
+      loadAll();
+    } catch (err) {
+      flash(err instanceof ApiError ? err.message : 'Delete failed.', 'err');
+    }
+  };
+
+  const runCronDryRun = async (dryRun = true) => {
+    try {
+      const res = await apiFetch<Record<string, unknown>>('/api/admin/run-scheduled', {
+        method: 'POST',
+        scope: 'admin',
+        body: JSON.stringify({ dryRun }),
       });
       setCronOutput(JSON.stringify(res, null, 2));
-      flash('Cron dry-run completed.');
+      flash(dryRun ? 'Scheduled cron dry-run completed.' : 'Live scheduled job executed.');
+      loadAll();
     } catch (err) {
       setCronOutput(JSON.stringify({ error: err instanceof Error ? err.message : 'Failed' }, null, 2));
     }
@@ -548,6 +591,35 @@ export const AdminPage: React.FC = () => {
         {/* CAFES */}
         {tab === 'cafes' && (
           <div className="space-y-5">
+            {adminKpis && (
+              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+                <div className="tb-card p-5">
+                  <p className="text-xs text-[#6B6056]">Active Cafes</p>
+                  <p className="font-display tabular-nums mt-1 text-3xl font-semibold text-[#1F1A17]">
+                    {adminKpis.activeCafes} <span className="text-sm font-normal text-[#6B6056]">/ {adminKpis.totalCafes}</span>
+                  </p>
+                </div>
+                <div className="tb-card p-5">
+                  <p className="text-xs text-[#6B6056]">Est. Monthly MRR</p>
+                  <p className="font-display tabular-nums mt-1 text-3xl font-semibold text-[#2D6A4F]">
+                    {formatInr(adminKpis.mrrInr)}
+                  </p>
+                </div>
+                <div className="tb-card p-5">
+                  <p className="text-xs text-[#6B6056]">Pending UPI Approvals</p>
+                  <p className="font-display tabular-nums mt-1 text-3xl font-semibold text-[#B26A27]">
+                    {adminKpis.pendingUpiCount}
+                  </p>
+                </div>
+                <div className="tb-card p-5">
+                  <p className="text-xs text-[#6B6056]">Total Messages Logged</p>
+                  <p className="font-display tabular-nums mt-1 text-3xl font-semibold text-[#1F1A17]">
+                    {adminKpis.totalMessages.toLocaleString('en-IN')}
+                  </p>
+                </div>
+              </div>
+            )}
+
             <div className="flex items-center justify-between gap-3">
               <h1 className="font-display text-2xl font-semibold">Cafes ({cafes.length})</h1>
               <button
@@ -609,7 +681,16 @@ export const AdminPage: React.FC = () => {
                         </td>
                         <td className="tabular-nums px-5 py-3.5 text-[#1F1A17]">{c.guests}</td>
                         <td className="tabular-nums px-5 py-3.5 text-[#6B6056]">{formatShortDate(c.planExpiresAt)}</td>
-                        <td className="space-x-2 px-5 py-3.5 text-right">
+                        <td className="space-x-1.5 whitespace-nowrap px-5 py-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => impersonateCafe(c)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#E6DFD3] bg-[#FAF7F2] px-2.5 py-1 font-medium text-[#1F1A17] hover:border-[#B58A42]"
+                            title="Open Owner Dashboard"
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                            Open
+                          </button>
                           <button
                             type="button"
                             onClick={() => openSenderModal(c)}
@@ -630,6 +711,14 @@ export const AdminPage: React.FC = () => {
                             className="rounded-lg border border-[#E6DFD3] px-2.5 py-1 font-medium hover:border-[#B24334]"
                           >
                             {c.planStatus === 'active' ? 'Suspend' : 'Activate'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteCafe(c)}
+                            className="inline-flex items-center rounded-lg border border-[#E6DFD3] p-1 text-[#6B6056] hover:border-[#B24334] hover:text-[#B24334]"
+                            title="Delete cafe"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </td>
                       </tr>
@@ -727,7 +816,7 @@ export const AdminPage: React.FC = () => {
         {tab === 'plans' && (
           <div className="space-y-5">
             <h1 className="font-display text-2xl font-semibold">Editable plan caps</h1>
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {plans.map((p, idx) => (
                 <div key={p.tier} className="tb-card space-y-3 p-6">
                   <h2 className="font-display text-xl font-semibold text-[#1F1A17]">{p.name}</h2>
@@ -854,15 +943,27 @@ export const AdminPage: React.FC = () => {
         {tab === 'logs' && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h1 className="font-display text-2xl font-semibold">Logs &amp; Cron Dry-Run</h1>
-              <button
-                type="button"
-                onClick={runCronDryRun}
-                className="tb-btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs"
-              >
-                <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
-                Run Cron Dry-Run
-              </button>
+              <h1 className="font-display text-2xl font-semibold">Logs, Credit Ledger &amp; Cron</h1>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => runCronDryRun(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-white px-4 py-2 text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]"
+                >
+                  <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  Cron Dry-Run
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm('Run live scheduled birthday & festival sends now?')) runCronDryRun(false);
+                  }}
+                  className="tb-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs"
+                >
+                  <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  Run Live Cron
+                </button>
+              </div>
             </div>
 
             {cronOutput && (
@@ -901,6 +1002,46 @@ export const AdminPage: React.FC = () => {
                         <td className="tabular-nums px-4 py-2.5 text-[#6B6056]">{formatShortDate(m.createdAt)}</td>
                       </tr>
                     ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="tb-card overflow-hidden">
+              <div className="border-b border-[#E6DFD3] px-5 py-3.5">
+                <h2 className="font-display text-base font-semibold">Prepaid Credit Ledger ({ledger.length})</h2>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056]">
+                      <th className="px-4 py-2.5">Cafe</th>
+                      <th className="px-4 py-2.5">Channel</th>
+                      <th className="px-4 py-2.5">Delta</th>
+                      <th className="px-4 py-2.5">Balance</th>
+                      <th className="px-4 py-2.5">Reason</th>
+                      <th className="px-4 py-2.5">Date</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E6DFD3]">
+                    {ledger.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-4 py-6 text-center text-[#6B6056]">No credit ledger entries yet.</td>
+                      </tr>
+                    ) : (
+                      ledger.slice(0, 30).map((e) => (
+                        <tr key={e.id}>
+                          <td className="px-4 py-2.5 font-medium text-[#1F1A17]">{e.cafeSlug}</td>
+                          <td className="px-4 py-2.5 uppercase text-[#6B6056]">{e.channel}</td>
+                          <td className={`tabular-nums px-4 py-2.5 font-semibold ${e.delta >= 0 ? 'text-[#2D6A4F]' : 'text-[#B24334]'}`}>
+                            {e.delta >= 0 ? `+${e.delta}` : e.delta}
+                          </td>
+                          <td className="tabular-nums px-4 py-2.5 text-[#1F1A17]">{e.balanceAfter}</td>
+                          <td className="max-w-xs truncate px-4 py-2.5 text-[#6B6056]">{e.reason}</td>
+                          <td className="tabular-nums px-4 py-2.5 text-[#6B6056]">{formatShortDate(e.createdAt)}</td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppDb } from '../db/client.js';
 import { apiError, extractToken, SESSION_COOKIE_NAME, signSession, verifySession } from '../lib/auth.js';
 import { hashPin, newId, verifyPin } from '../lib/crypto.js';
+import { getPlanConfig } from '../services/plans.js';
 
 function slugifyShopName(name: string): string {
   const base = name
@@ -154,10 +155,11 @@ export function createAuthRouter(db: AppDb): Router {
       VALUES (?, ?, 0, 0, 0, 0, 0, 0, ?)
     `).run(cafeId, currentMonthKey(), now);
 
+    const starterCfg = getPlanConfig(db, 'starter');
     db.prepare(`
       INSERT INTO tenant_quotas (cafe_id, month_key, wa_marketing_remaining, wa_utility_remaining, email_remaining, sms_remaining, wa_marketing_used, wa_utility_used, email_used, sms_used, updated_at)
-      VALUES (?, ?, 200, 300, 500, 0, 0, 0, 0, 0, ?)
-    `).run(cafeId, currentMonthKey(), now);
+      VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?)
+    `).run(cafeId, currentMonthKey(), starterCfg.waMarketingCap, starterCfg.waUtilityCap, starterCfg.emailCap, starterCfg.smsCap, now);
 
     db.prepare(`
       INSERT INTO subscriptions (id, cafe_id, plan_tier, amount_inr, provider, status, starts_at, ends_at, created_at)
@@ -189,6 +191,7 @@ export function createAuthRouter(db: AppDb): Router {
     res.cookie(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
       sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
       maxAge: 30 * 86400 * 1000,
     });
     res.status(201).json({

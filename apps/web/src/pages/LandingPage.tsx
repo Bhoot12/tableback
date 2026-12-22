@@ -8,6 +8,9 @@ import {
   ShieldCheck,
   X,
   AlertCircle,
+  Eye,
+  EyeOff,
+  Sparkles,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { CuteCrewPullAnimation } from '../components/CuteCrewPullAnimation';
@@ -29,14 +32,22 @@ const FALLBACK_TIERS: PlanRow[] = [
   { tier: 'pro', name: 'Pro', priceMonthlyInr: 2000, waMarketingCap: 1000, waUtilityCap: 1500, emailCap: 3000, smsCap: 0 },
 ];
 
+function previewSlug(name: string): string {
+  return (
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32) || 'your-cafe'
+  );
+}
+
 export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
   const [plans, setPlans] = useState<PlanRow[]>([]);
   const [plansError, setPlansError] = useState(false);
   const [plansLoading, setPlansLoading] = useState(true);
-  const [previewToken] = useState(0);
 
-  // Auth drawer/modal state
   const [authModal, setAuthModal] = useState<'none' | 'signup' | 'login'>('none');
   const [cafeName, setCafeName] = useState('');
   const [city, setCity] = useState('');
@@ -46,6 +57,7 @@ export const LandingPage: React.FC = () => {
   const [loginSlug, setLoginSlug] = useState('');
   const [loginPin, setLoginPin] = useState('');
   const [loginRole, setLoginRole] = useState<'owner' | 'cashier'>('owner');
+  const [showPin, setShowPin] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authErr, setAuthErr] = useState('');
 
@@ -54,17 +66,24 @@ export const LandingPage: React.FC = () => {
     setPlansError(false);
     apiFetch<{ plans: PlanRow[] }>('/api/public/plans')
       .then((res) => {
-        if (Array.isArray(res.plans) && res.plans.length > 0) {
-          setPlans(res.plans);
-        } else {
-          setPlans(FALLBACK_TIERS);
-        }
+        const filtered = (res.plans || []).filter((p) => p.tier !== 'test');
+        setPlans(filtered.length > 0 ? filtered : FALLBACK_TIERS);
       })
       .catch(() => {
         setPlansError(true);
       })
       .finally(() => setPlansLoading(false));
   }, []);
+
+  // Close modal cleanly on Escape
+  useEffect(() => {
+    if (authModal === 'none') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAuthModal('none');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [authModal]);
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -150,18 +169,15 @@ export const LandingPage: React.FC = () => {
       {/* Minimal Header */}
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6 sm:px-8">
         <BrandLogo size="md" />
-        <nav className="flex items-center gap-3 sm:gap-5">
-          <a
-            href="#plans"
-            className="hidden text-sm font-medium text-[#6B6056] transition hover:text-[#1F1A17] sm:inline"
-          >
+        <nav className="flex items-center gap-3 sm:gap-6">
+          <a href="#how-it-works" className="hidden text-sm font-medium text-[#6B6056] transition hover:text-[#1F1A17] md:inline">
+            How it works
+          </a>
+          <a href="#plans" className="hidden text-sm font-medium text-[#6B6056] transition hover:text-[#1F1A17] sm:inline">
             Pricing
           </a>
-          <Link
-            to="/preview-animation"
-            className="hidden text-sm font-medium text-[#6B6056] transition hover:text-[#1F1A17] sm:inline"
-          >
-            Pass preview
+          <Link to="/preview-animation" className="hidden text-sm font-medium text-[#6B6056] transition hover:text-[#1F1A17] sm:inline">
+            3D Pass Preview
           </Link>
           <button
             type="button"
@@ -186,16 +202,19 @@ export const LandingPage: React.FC = () => {
         </nav>
       </header>
 
-      {/* Hero Section */}
       <main>
+        {/* Hero Section */}
         <section className="mx-auto max-w-6xl px-6 pb-20 pt-8 sm:px-8 sm:pb-24 sm:pt-14">
           <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
             <div className="lg:col-span-6">
-              <h1 className="font-display text-4xl font-semibold leading-[1.08] tracking-tight text-[#1F1A17] sm:text-5xl lg:text-[56px]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#B58A42]/30 bg-[#F7F1E3] px-3 py-1 text-xs font-semibold text-[#966F2F]">
+                <Sparkles className="h-3.5 w-3.5" /> Built for Indian Cafes &amp; Bakeries
+              </span>
+              <h1 className="font-display mt-4 text-4xl font-semibold leading-[1.08] tracking-tight text-[#1F1A17] sm:text-5xl lg:text-[56px]">
                 Bring every table guest back for a second cup.
               </h1>
               <p className="mt-5 max-w-lg text-base leading-relaxed text-[#6B6056] sm:text-[17px]">
-                Place one calm QR tent at your billing counter. Guests claim a reward pass in twenty seconds, and TableBack sends their birthday and festival invites automatically from one simple monthly plan.
+                Place one clean QR standee at your billing counter. Guests unlock a reward pass in twenty seconds, and TableBack sends birthday &amp; festival invites automatically on one flat monthly plan.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -234,56 +253,85 @@ export const LandingPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Seamless Auto-Replaying 3D Three.js Reward Pass Scene (Zero Replay Button) */}
+            {/* Live 3D Three.js Reward Pass Parade */}
             <div className="lg:col-span-6">
               <div className="tb-card overflow-hidden p-5 sm:p-6">
-                <div className="mb-1">
-                  <p className="text-sm font-semibold text-[#1F1A17]">What your guest sees after scanning</p>
-                  <p className="text-xs text-[#6B6056]">Live 3D reward pass delivery on every table scan.</p>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-[#1F1A17]">What your guest sees after scanning</p>
+                    <p className="text-xs text-[#6B6056]">Real-time 3D reward pass delivery on every table scan.</p>
+                  </div>
+                  <Link
+                    to="/preview-animation"
+                    className="shrink-0 rounded-full border border-[#E6DFD3] bg-[#FAF7F2] px-3 py-1 text-[11px] font-semibold text-[#966F2F] hover:border-[#B58A42]"
+                  >
+                    Customize →
+                  </Link>
                 </div>
                 <CuteCrewPullAnimation
-                  cafeName="Roast & Grain"
+                  cafeName="Your Cafe"
                   offerLabel="20% OFF"
                   stampStatus="READY"
-                  codePreview="RGT-204"
+                  codePreview="TBK-204"
                   compact
                   autoLoop
-                  replayToken={previewToken}
                 />
               </div>
             </div>
           </div>
         </section>
 
-        {/* Three Calm Pillars (No card soup) */}
-        <section className="border-y border-[#E6DFD3] bg-[#F3EEE5]/60">
-          <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-6 py-16 sm:grid-cols-3 sm:px-8 sm:py-20">
-            <div>
-              <QrCode className="h-5 w-5 text-[#B58A42]" strokeWidth={1.75} />
-              <h2 className="font-display mt-3 text-xl font-semibold text-[#1F1A17]">
-                One counter scan
+        {/* Visual Editorial 3-Step Story (Real Cafe Photography) */}
+        <section id="how-it-works" className="border-y border-[#E6DFD3] bg-[#F3EEE5]/60">
+          <div className="mx-auto max-w-6xl px-6 py-16 sm:px-8 sm:py-20">
+            <div className="max-w-xl">
+              <p className="text-xs font-semibold uppercase tracking-widest text-[#966F2F]">How it works</p>
+              <h2 className="font-display mt-2 text-3xl font-semibold tracking-tight text-[#1F1A17] sm:text-4xl">
+                Designed for real counters, not spreadsheets
               </h2>
-              <p className="mt-2 text-sm leading-relaxed text-[#6B6056]">
-                Guests enter their name, mobile number, and birthday day and month. No passwords, no OTP delays, no app store links.
-              </p>
             </div>
-            <div>
-              <CalendarHeart className="h-5 w-5 text-[#B58A42]" strokeWidth={1.75} />
-              <h2 className="font-display mt-3 text-xl font-semibold text-[#1F1A17]">
-                Birthdays &amp; festivals
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-[#6B6056]">
-                Warm wishes go out 7 days before a guest’s birthday, on the day itself, and for the Indian festivals you switch on.
-              </p>
-            </div>
-            <div>
-              <ShieldCheck className="h-5 w-5 text-[#B58A42]" strokeWidth={1.75} />
-              <h2 className="font-display mt-3 text-xl font-semibold text-[#1F1A17]">
-                Zero API key setup
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-[#6B6056]">
-                TableBack runs WhatsApp Cloud and email delivery centrally. You never register Meta developer accounts or pay surprise messaging bills.
-              </p>
+
+            <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
+              {[
+                {
+                  step: '01',
+                  img: '/images/step-qr-scan.jpg',
+                  icon: QrCode,
+                  title: 'Print your branded QR standee',
+                  desc: 'Upload your cafe logo and photo in 30 seconds. Guests scan from the table or counter — no app install, no passwords.',
+                },
+                {
+                  step: '02',
+                  img: '/images/hero-cafe-bg.jpg',
+                  icon: ShieldCheck,
+                  title: 'Staff redeem in 3 seconds',
+                  desc: 'Billing staff scan the guest pass in restricted Counter Mode. Discounts and visit stamps calculate automatically.',
+                },
+                {
+                  step: '03',
+                  img: '/images/step-salon-retail.jpg',
+                  icon: CalendarHeart,
+                  title: 'Birthdays & festivals on autopilot',
+                  desc: 'Warm invites go out 7 days before birthdays, on the day itself, and for Diwali, Holi, or weekend specials — zero API setup.',
+                },
+              ].map((card) => {
+                const Icon = card.icon;
+                return (
+                  <div key={card.step} className="tb-card overflow-hidden">
+                    <div className="relative h-48 w-full overflow-hidden">
+                      <img src={card.img} alt={card.title} className="h-full w-full object-cover" loading="lazy" />
+                      <span className="tabular-nums absolute left-3.5 top-3.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[11px] font-bold text-[#1F1A17]">
+                        {card.step}
+                      </span>
+                    </div>
+                    <div className="p-6">
+                      <Icon className="h-5 w-5 text-[#B58A42]" strokeWidth={1.75} />
+                      <h3 className="font-display mt-3 text-xl font-semibold text-[#1F1A17]">{card.title}</h3>
+                      <p className="mt-2 text-sm leading-relaxed text-[#6B6056]">{card.desc}</p>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </section>
@@ -310,9 +358,7 @@ export const LandingPage: React.FC = () => {
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
               <div>
                 <p className="font-medium">Could not load live plan quotas from the server.</p>
-                <p className="mt-1 text-xs text-[#6B6056]">
-                  Refresh the page once the TableBack API is running.
-                </p>
+                <p className="mt-1 text-xs text-[#6B6056]">Refresh once the TableBack API is running.</p>
               </div>
             </div>
           ) : (
@@ -328,9 +374,7 @@ export const LandingPage: React.FC = () => {
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="font-display text-2xl font-semibold text-[#1F1A17]">
-                          {plan.name}
-                        </h3>
+                        <h3 className="font-display text-2xl font-semibold text-[#1F1A17]">{plan.name}</h3>
                         {featured && (
                           <span className="rounded-full bg-[#F7F1E3] px-3 py-1 text-xs font-medium text-[#966F2F]">
                             Most picked
@@ -343,25 +387,23 @@ export const LandingPage: React.FC = () => {
                         </span>
                         <span className="text-sm text-[#6B6056]">/ month</span>
                       </div>
-                      <p className="mt-1.5 text-xs text-[#6B6056]">
-                        Prepaid flat fee · zero hidden API bills
-                      </p>
+                      <p className="mt-1.5 text-xs text-[#6B6056]">Prepaid flat fee · zero hidden API bills</p>
 
                       <ul className="mt-6 space-y-3 border-t border-[#E6DFD3] pt-6 text-sm text-[#1F1A17]">
                         <li className="flex items-center justify-between gap-2">
-                          <span className="text-[#6B6056]">WhatsApp Marketing</span>
+                          <span className="text-[#6B6056]">WhatsApp Campaigns</span>
                           <span className="tabular-nums font-semibold">
                             {plan.waMarketingCap.toLocaleString('en-IN')} / mo
                           </span>
                         </li>
                         <li className="flex items-center justify-between gap-2">
-                          <span className="text-[#6B6056]">WhatsApp Utility</span>
+                          <span className="text-[#6B6056]">WhatsApp Pass Receipts</span>
                           <span className="tabular-nums font-semibold">
                             {plan.waUtilityCap.toLocaleString('en-IN')} / mo
                           </span>
                         </li>
                         <li className="flex items-center justify-between gap-2">
-                          <span className="text-[#6B6056]">Brevo Email</span>
+                          <span className="text-[#6B6056]">Email Delivery</span>
                           <span className="tabular-nums font-semibold">
                             {plan.emailCap.toLocaleString('en-IN')} / mo
                           </span>
@@ -369,7 +411,7 @@ export const LandingPage: React.FC = () => {
                         <li className="flex items-center justify-between gap-2">
                           <span className="text-[#6B6056]">Indian DLT SMS</span>
                           <span className="tabular-nums font-medium text-[#6B6056]">
-                            {plan.smsCap > 0 ? `${plan.smsCap.toLocaleString('en-IN')} / mo` : '0 included (add-on)'}
+                            {plan.smsCap > 0 ? `${plan.smsCap.toLocaleString('en-IN')} / mo` : 'Optional add-on'}
                           </span>
                         </li>
                       </ul>
@@ -381,9 +423,7 @@ export const LandingPage: React.FC = () => {
                         setAuthErr('');
                         setAuthModal('signup');
                       }}
-                      className={`mt-8 w-full py-3 text-sm ${
-                        featured ? 'tb-btn-primary' : 'tb-btn-espresso'
-                      }`}
+                      className={`mt-8 w-full py-3 text-sm ${featured ? 'tb-btn-primary' : 'tb-btn-espresso'}`}
                     >
                       Choose {plan.name}
                     </button>
@@ -400,11 +440,17 @@ export const LandingPage: React.FC = () => {
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-6 py-10 text-xs text-[#6B6056] sm:flex-row sm:items-center sm:px-8">
           <BrandLogo size="sm" />
           <div className="flex flex-wrap items-center gap-6">
+            <a href="#how-it-works" className="hover:text-[#1F1A17]">
+              How it works
+            </a>
             <a href="#plans" className="hover:text-[#1F1A17]">
               Pricing
             </a>
+            <a href="/TableBack.apk" download className="hover:text-[#1F1A17]">
+              Download Android App (.apk)
+            </a>
             <Link to="/preview-animation" className="hover:text-[#1F1A17]">
-              Reward animation
+              3D Reward Preview
             </Link>
             <button
               type="button"
@@ -428,8 +474,12 @@ export const LandingPage: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-label={authModal === 'signup' ? 'Create cafe account' : 'Sign in to TableBack'}
+          onClick={() => setAuthModal('none')}
         >
-          <div className="relative w-full max-w-md rounded-2xl border border-[#E6DFD3] bg-white p-6 sm:p-8">
+          <div
+            className="relative w-full max-w-md rounded-2xl border border-[#E6DFD3] bg-white p-6 sm:p-8"
+            onClick={(e) => e.stopPropagation()}
+          >
             <button
               type="button"
               onClick={() => setAuthModal('none')}
@@ -439,14 +489,14 @@ export const LandingPage: React.FC = () => {
               <X className="h-4 w-4" strokeWidth={1.75} />
             </button>
 
-            <div className="mb-5 flex gap-2 border-b border-[#E6DFD3] pb-3">
+            <div className="mb-5 flex gap-4 border-b border-[#E6DFD3] pb-3">
               <button
                 type="button"
                 onClick={() => {
                   setAuthErr('');
                   setAuthModal('signup');
                 }}
-                className={`text-sm font-semibold pb-1 border-b-2 transition ${
+                className={`border-b-2 pb-1 text-sm font-semibold transition ${
                   authModal === 'signup'
                     ? 'border-[#B58A42] text-[#1F1A17]'
                     : 'border-transparent text-[#6B6056]'
@@ -460,7 +510,7 @@ export const LandingPage: React.FC = () => {
                   setAuthErr('');
                   setAuthModal('login');
                 }}
-                className={`text-sm font-semibold pb-1 border-b-2 transition ${
+                className={`border-b-2 pb-1 text-sm font-semibold transition ${
                   authModal === 'login'
                     ? 'border-[#B58A42] text-[#1F1A17]'
                     : 'border-transparent text-[#6B6056]'
@@ -488,6 +538,11 @@ export const LandingPage: React.FC = () => {
                     onChange={(e) => setCafeName(e.target.value)}
                     required
                   />
+                  {cafeName.trim() && (
+                    <p className="mt-1 text-[11px] text-[#6B6056]">
+                      Your guest QR link: <strong className="text-[#966F2F]">/q/{previewSlug(cafeName)}</strong>
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">City or area</label>
@@ -514,7 +569,7 @@ export const LandingPage: React.FC = () => {
                     <input
                       className="tb-input tabular-nums"
                       inputMode="numeric"
-                      type="password"
+                      type={showPin ? 'text' : 'password'}
                       placeholder="4–8 digits"
                       value={ownerPin}
                       onChange={(e) => setOwnerPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
@@ -526,7 +581,7 @@ export const LandingPage: React.FC = () => {
                     <input
                       className="tb-input tabular-nums"
                       inputMode="numeric"
-                      type="password"
+                      type={showPin ? 'text' : 'password'}
                       placeholder="Different PIN"
                       value={cashierPin}
                       onChange={(e) => setCashierPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
@@ -534,8 +589,12 @@ export const LandingPage: React.FC = () => {
                     />
                   </div>
                 </div>
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-[#6B6056]">
+                  <input type="checkbox" checked={showPin} onChange={(e) => setShowPin(e.target.checked)} className="accent-[#B58A42]" />
+                  Show PINs while typing
+                </label>
                 <button type="submit" disabled={authBusy} className="tb-btn-primary w-full py-3 text-sm">
-                  {authBusy ? 'Creating cafe…' : 'Open dashboard'}
+                  {authBusy ? 'Creating cafe…' : 'Create Cafe & Open Dashboard'}
                 </button>
               </form>
             ) : (
@@ -564,7 +623,7 @@ export const LandingPage: React.FC = () => {
                   <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">Cafe handle</label>
                   <input
                     className="tb-input"
-                    placeholder="e.g. roast-and-grain"
+                    placeholder="e.g. your-cafe-name"
                     value={loginSlug}
                     onChange={(e) => setLoginSlug(e.target.value.toLowerCase().replace(/\s+/g, '-'))}
                     required
@@ -574,15 +633,25 @@ export const LandingPage: React.FC = () => {
                   <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">
                     {loginRole === 'owner' ? 'Owner PIN' : 'Staff PIN'}
                   </label>
-                  <input
-                    className="tb-input tabular-nums"
-                    type="password"
-                    inputMode="numeric"
-                    placeholder="Enter PIN"
-                    value={loginPin}
-                    onChange={(e) => setLoginPin(e.target.value.replace(/\D/g, '').slice(0, 12))}
-                    required
-                  />
+                  <div className="relative">
+                    <input
+                      className="tb-input tabular-nums pr-10"
+                      type={showPin ? 'text' : 'password'}
+                      inputMode="numeric"
+                      placeholder="Enter PIN"
+                      value={loginPin}
+                      onChange={(e) => setLoginPin(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPin((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6B6056]"
+                      aria-label="Toggle PIN visibility"
+                    >
+                      {showPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
                 </div>
                 <button type="submit" disabled={authBusy} className="tb-btn-espresso w-full py-3 text-sm">
                   {authBusy ? 'Signing in…' : 'Sign in'}

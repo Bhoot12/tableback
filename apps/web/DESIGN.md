@@ -1,23 +1,25 @@
-# TableBack Design System — Crisp Daylight Ledger
+# TableBack Design System — Warm Tactile Cafe Editorial
 
-Replaces the discarded warm-cream/serif/terracotta look with an Operate-mode Swiss-utility interface built for real cafe counters and platform operators.
+Unified across Landing (`/`), Guest Pass (`/q/:slug`), Owner Dashboard (`/dashboard`), Staff Counter Mode (`/c/:slug/cashier`), and Founder Admin (`/admin`).
 
 ## Palette
-- **Canvas:** `#F5F6F8` (cool daylight neutral)
-- **Surface:** `#FFFFFF` (flat hairline panels, `1px solid #E2E5EB`)
-- **Subtle:** `#EEF0F3` (headers, controls, muted bands)
-- **Ink:** `#111315` (charcoal primary text)
-- **Muted:** `#5A6270` (slate secondary text, ≥5.5:1)
-- **Primary Action:** `#0D6E4E` (Forest Pine — money, UPI trust, live state)
-- **Admin Control Rail:** `#111315` (distinct dark charcoal rail to separate platform backend from client dashboards)
-- **Semantic:** Cobalt `#1D4ED8`, Amber `#B45309`, Crimson `#B91C1C`
+- **Canvas:** `#FAF7F2` (warm cream paper)
+- **Surface:** `#FFFFFF` (hairline bordered cards, `1px solid #E6DFD3`)
+- **Inset / Linen:** `#F3EEE5`
+- **Primary Ink:** `#1F1A17` (deep espresso)
+- **Muted Ink:** `#6B6056` (warm slate, ≥5.5:1 contrast)
+- **Primary Accent:** `#B58A42` (brushed brass/gold; hover `#966F2F`, soft `#F7F1E3`)
+- **Success / Live:** `#2D6A4F` (botanical sage; soft `#EAF3EE`)
+- **Warning:** `#B26A27` (warm ochre; soft `#FBF2E6`)
+- **Error:** `#B24334` (terracotta; soft `#FAECEA`)
 
 ## Typography
-- **Single UI family:** `Inter` (`tabular-nums`, tight `-0.025em` display tracking)
-- **Mono strictly for codes/UTRs/IDs:** `IBM Plex Mono`
+- **Display Serif:** `Fraunces` (`letter-spacing: -0.02em`)
+- **Body / UI Sans:** `Plus Jakarta Sans` with `tabular-nums` for figures, codes, and INR amounts
 
-## Structure
-- Flat divided KPI strips (`divide-x`) instead of floating identical metric boxes
-- Border-divided tables and ledgers instead of nested rounded cards
-- Underline tabs inside Owner/Admin views
-- Zero floating overlay pills obstructing mobile actions
+## Craft Principles
+- Subtle 2.8% warm paper grain overlay (`paper-grain`)
+- Perforated ticket styling (`ticket-pass` / `ticket-perforation`) for customer reward passes
+- Real cafe photography + owner-uploaded logos & cover photos
+- Tactile plush/felt Three.js 3D figurines with coordinated physics & `prefers-reduced-motion` support
+- Isolated `@media print` rules for clean A5 Counter QR Standee printing

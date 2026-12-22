@@ -13,7 +13,7 @@ import { sendSmsMessage } from '../adapters/sms.js';
 import { createRazorpayOrder, finalizeApprovedPayment, generateInvoiceNumber, verifyRazorpaySignature } from '../adapters/payments.js';
 import { normalizeIndianPhone } from './public.js';
 import { INDIAN_FESTIVALS, previewScheduledForCafe } from '../services/scheduler.js';
-import { ensureTenantQuota } from '../services/creditGate.js';
+import { deductCreditAtomic, ensureTenantQuota, refundCreditAtomic } from '../services/creditGate.js';
 import { listPlanConfigs } from '../services/plans.js';
 
 export function createOwnerRouter(db: AppDb): Router {
@@ -25,10 +25,11 @@ export function createOwnerRouter(db: AppDb): Router {
     const cafeId = req.session!.cafeId!;
     const rangeDays = req.query.range === '7' ? 7 : req.query.range === '90' ? 90 : 30;
     const cafe = db.prepare(`
-      SELECT id, slug, name, tagline, city, accent_color, logo_initials,
-             welcome_offer_title, welcome_offer_desc, plan_tier, plan_status,
+      SELECT id, slug, name, tagline, city, accent_color, logo_initials, logo_url, cover_image_url,
+             welcome_offer_title, welcome_offer_desc, offer_discount_type, offer_discount_value,
+             offer_min_bill, offer_valid_days, plan_tier, plan_status,
              plan_expires_at, stamp_card_enabled, stamp_target, stamp_reward,
-             wa_community_url, auto_fallback_email
+             wa_community_url, auto_fallback_email, owner_email
       FROM cafes WHERE id = ?
     `).get(cafeId) as Record<string, unknown>;
 
@@ -105,7 +106,11 @@ export function createOwnerRouter(db: AppDb): Router {
       `)
       .all(cafeId);
 
-    const todayStartMs = new Date(new Date().setUTCHours(0, 0, 0, 0) - 5.5 * 3600 * 1000).getTime();
+    // Exact IST midnight calculation
+    const istOffsetMs = 5.5 * 3600 * 1000;
+    const istNow = new Date(Date.now() + istOffsetMs);
+    istNow.setUTCHours(0, 0, 0, 0);
+    const todayStartMs = istNow.getTime() - istOffsetMs;
     const monthStart = new Date();
     monthStart.setUTCDate(1);
     monthStart.setUTCHours(0, 0, 0, 0);
@@ -125,6 +130,12 @@ export function createOwnerRouter(db: AppDb): Router {
     res.json({
       cafe: {
         ...cafe,
+        logoUrl: (cafe.logo_url as string | null) || null,
+        coverImageUrl: (cafe.cover_image_url as string | null) || null,
+        ownerEmail: (cafe.owner_email as string | null) || '',
+        waCommunityUrl: (cafe.wa_community_url as string | null) || '',
+        accentColor: (cafe.accent_color as string) || '#B58A42',
+        logoInitials: (cafe.logo_initials as string) || 'TB',
         stampCardEnabled: cafe.stamp_card_enabled === 1,
         autoFallbackEmail: cafe.auto_fallback_email === 1,
       },
@@ -397,10 +408,11 @@ export function createOwnerRouter(db: AppDb): Router {
       return;
     }
 
-    const cafe = db.prepare('SELECT id, name, accent_color FROM cafes WHERE id = ?').get(cafeId) as {
+    const cafe = db.prepare('SELECT id, name, accent_color, owner_email FROM cafes WHERE id = ?').get(cafeId) as {
       id: string;
       name: string;
       accent_color: string;
+      owner_email: string | null;
     };
     const channels = db.prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?').get(cafeId) as Record<string, string | null> | undefined;
 
@@ -465,52 +477,116 @@ export function createOwnerRouter(db: AppDb): Router {
     `).run(campaignId, cafeId, parsed.data.title, parsed.data.channel, parsed.data.body, parsed.data.imageUrl || null, recipients.length, blockedCount, now);
 
     let sentCount = 0;
+    let failedCount = 0;
+    const creditChannel =
+      parsed.data.channel === 'whatsapp'
+        ? 'wa_marketing'
+        : parsed.data.channel === 'email'
+          ? 'email'
+          : 'sms';
+
     for (const r of toSend) {
       const msgText = interpolateTemplate(parsed.data.body, {
         name: r.name.split(' ')[0],
         code: r.coupon_code,
         cafe: cafe.name,
       });
+      const msgId = newId('msg');
+      const debit = deductCreditAtomic(db, {
+        cafeId,
+        channel: creditChannel,
+        amount: unitsPerGuest,
+        reason: `Campaign: ${parsed.data.title}`,
+        refId: msgId,
+        recipient: parsed.data.channel === 'email' ? r.email || r.phone : r.phone,
+        body: msgText,
+      });
+
       if (parsed.data.channel === 'email' && r.email) {
         const resEmail = await sendEmailMessage({
           channels,
           cafeName: cafe.name,
           accentColor: cafe.accent_color,
+          ownerEmail: cafe.owner_email,
           to: r.email,
           subject: parsed.data.title,
           body: msgText,
           couponCode: r.coupon_code,
         });
         db.prepare(`
-          INSERT INTO message_logs (id, cafe_id, customer_id, campaign_id, channel, adapter, recipient, subject, body, html_body, status, created_at)
-          VALUES (?, ?, ?, ?, 'email', ?, ?, ?, ?, ?, ?, ?)
-        `).run(newId('msg'), cafeId, r.id, campaignId, resEmail.adapter, r.email, parsed.data.title, msgText, resEmail.htmlBody, resEmail.status, now);
+          INSERT INTO message_logs (id, cafe_id, customer_id, campaign_id, channel, adapter, recipient, subject, body, html_body, status, reason, provider_message_id, provider_http_status, provider_error_code, provider_error_detail, created_at)
+          VALUES (?, ?, ?, ?, 'email', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          msgId, cafeId, r.id, campaignId, resEmail.adapter, r.email, parsed.data.title, msgText,
+          resEmail.htmlBody, resEmail.status, resEmail.error || null, resEmail.providerMessageId || null,
+          resEmail.httpStatus || null, resEmail.errorCode || null, resEmail.rawError || resEmail.error || null, now
+        );
+        if (resEmail.ok) {
+          sentCount++;
+        } else {
+          failedCount++;
+          if (debit.allowed) {
+            refundCreditAtomic(db, { cafeId, channel: creditChannel, amount: unitsPerGuest, reason: `Refund: ${resEmail.status}`, refId: msgId });
+          }
+        }
       } else if (parsed.data.channel === 'whatsapp') {
-        const resWa = await sendWhatsAppMessage({ channels, to: r.phone, body: msgText });
+        const resWa = await sendWhatsAppMessage({
+          channels,
+          to: r.phone,
+          body: msgText,
+          category: 'MARKETING',
+          bodyParams: [r.name.split(' ')[0], cafe.name, r.coupon_code],
+        });
         db.prepare(`
-          INSERT INTO message_logs (id, cafe_id, customer_id, campaign_id, channel, adapter, recipient, body, status, created_at)
-          VALUES (?, ?, ?, ?, 'whatsapp', ?, ?, ?, ?, ?)
-        `).run(newId('msg'), cafeId, r.id, campaignId, resWa.adapter, r.phone, msgText, resWa.status, now);
+          INSERT INTO message_logs (id, cafe_id, customer_id, campaign_id, channel, adapter, recipient, body, status, reason, provider_message_id, provider_http_status, provider_error_code, provider_error_detail, created_at)
+          VALUES (?, ?, ?, ?, 'whatsapp', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          msgId, cafeId, r.id, campaignId, resWa.adapter, r.phone, msgText, resWa.status,
+          resWa.error || null, resWa.providerMessageId || null, resWa.httpStatus || null,
+          resWa.errorCode || null, resWa.rawError || resWa.error || null, now
+        );
+        if (resWa.ok) {
+          sentCount++;
+        } else {
+          failedCount++;
+          if (debit.allowed) {
+            refundCreditAtomic(db, { cafeId, channel: creditChannel, amount: unitsPerGuest, reason: `Refund: ${resWa.status}`, refId: msgId });
+          }
+        }
       } else {
-        const resSms = await sendSmsMessage({ channels, to: r.phone, body: msgText });
+        const resSms = await sendSmsMessage({ channels, to: r.phone, body: msgText, kind: 'promotional' });
         db.prepare(`
-          INSERT INTO message_logs (id, cafe_id, customer_id, campaign_id, channel, adapter, recipient, body, sms_credits, status, created_at)
-          VALUES (?, ?, ?, ?, 'sms', ?, ?, ?, ?, ?, ?)
-        `).run(newId('msg'), cafeId, r.id, campaignId, resSms.adapter, r.phone, msgText, resSms.credits, resSms.status, now);
+          INSERT INTO message_logs (id, cafe_id, customer_id, campaign_id, channel, adapter, recipient, body, sms_credits, status, reason, provider_message_id, provider_http_status, provider_error_code, provider_error_detail, created_at)
+          VALUES (?, ?, ?, ?, 'sms', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          msgId, cafeId, r.id, campaignId, resSms.adapter, r.phone, msgText, resSms.credits,
+          resSms.status, resSms.error || null, resSms.providerMessageId || null, resSms.httpStatus || null,
+          resSms.errorCode || null, resSms.rawError || resSms.error || null, now
+        );
+        if (resSms.ok) {
+          sentCount++;
+        } else {
+          failedCount++;
+          if (debit.allowed) {
+            refundCreditAtomic(db, { cafeId, channel: creditChannel, amount: unitsPerGuest, reason: `Refund: ${resSms.status}`, refId: msgId });
+          }
+        }
       }
-      sentCount++;
     }
 
+    const finalCampaignStatus = sentCount > 0 ? 'COMPLETED' : failedCount > 0 ? 'PROVIDER_UNCONFIGURED' : 'COMPLETED';
     db.prepare(`
-      UPDATE campaigns SET sent_count = ?, status = 'COMPLETED' WHERE id = ? AND cafe_id = ?
-    `).run(sentCount, campaignId, cafeId);
+      UPDATE campaigns SET sent_count = ?, blocked_count = ?, status = ? WHERE id = ? AND cafe_id = ?
+    `).run(sentCount, blockedCount + failedCount, finalCampaignStatus, campaignId, cafeId);
 
     res.status(201).json({
       ok: true,
       campaign: {
         id: campaignId,
         sentCount,
+        failedCount,
         blockedCount,
+        status: finalCampaignStatus,
         channel: parsed.data.channel,
       },
       quota: getQuotaSnapshot(db, cafeId),
@@ -614,7 +690,7 @@ export function createOwnerRouter(db: AppDb): Router {
     const tables = db
       .prepare('SELECT id, code, label, scan_count as scanCount, created_at as createdAt FROM cafe_tables WHERE cafe_id = ? ORDER BY code ASC')
       .all(cafeId);
-    const cafe = db.prepare('SELECT slug, name, accent_color as accentColor, logo_initials as logoInitials, welcome_offer_title as welcomeOfferTitle FROM cafes WHERE id = ?').get(cafeId);
+    const cafe = db.prepare('SELECT slug, name, tagline, city, accent_color as accentColor, logo_initials as logoInitials, logo_url as logoUrl, cover_image_url as coverImageUrl, welcome_offer_title as welcomeOfferTitle, welcome_offer_desc as welcomeOfferDesc FROM cafes WHERE id = ?').get(cafeId);
     res.json({ cafe, tables });
   });
 
@@ -810,7 +886,7 @@ export function createOwnerRouter(db: AppDb): Router {
     let amountInr = 0;
     let setupFeeWaived = 0;
     if (parsed.data.kind === 'plan') {
-      const calc = calculatePlanCheckout(parsed.data.planTier || 'growth', parsed.data.months || 1);
+      const calc = calculatePlanCheckout(parsed.data.planTier || 'growth', parsed.data.months || 1, db);
       amountInr = calc.totalInr;
       setupFeeWaived = calc.setupFeeWaived ? 1 : 0;
     } else if (parsed.data.topupPack) {
@@ -886,7 +962,7 @@ export function createOwnerRouter(db: AppDb): Router {
     let amountInr = 0;
     let setupFeeWaived = 0;
     if (parsed.data.kind === 'plan') {
-      const calc = calculatePlanCheckout(parsed.data.planTier || 'growth', parsed.data.months || 1);
+      const calc = calculatePlanCheckout(parsed.data.planTier || 'growth', parsed.data.months || 1, db);
       amountInr = calc.totalInr;
       setupFeeWaived = calc.setupFeeWaived ? 1 : 0;
     } else if (parsed.data.topupPack) {
@@ -1052,9 +1128,9 @@ export function createOwnerRouter(db: AppDb): Router {
     });
   });
 
-  router.post('/security/request-code', (req, res) => {
+  router.post('/security/request-code', async (req, res) => {
     const cafeId = req.session!.cafeId!;
-    const cafe = db.prepare('SELECT name, owner_email FROM cafes WHERE id = ?').get(cafeId) as { name: string; owner_email: string | null };
+    const cafe = db.prepare('SELECT name, owner_email, accent_color FROM cafes WHERE id = ?').get(cafeId) as { name: string; owner_email: string | null; accent_color: string };
     const code = String(Math.floor(100000 + Math.random() * 900000));
     const now = new Date();
     const expires = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
@@ -1066,20 +1142,36 @@ export function createOwnerRouter(db: AppDb): Router {
       expires,
       now.toISOString()
     );
+    let emailStatus = 'NOT_SENT';
+    let emailAdapter = 'brevo';
+    if (cafe.owner_email && cafe.owner_email.includes('@')) {
+      const mailRes = await sendEmailMessage({
+        cafeName: cafe.name,
+        accentColor: cafe.accent_color || '#B58A42',
+        to: cafe.owner_email,
+        subject: `Your ${cafe.name} security code`,
+        body: `Your 6-digit TableBack verification code is ${code}. It expires in 10 minutes.`,
+      });
+      emailStatus = mailRes.status;
+      emailAdapter = mailRes.adapter;
+    }
     db.prepare(`
       INSERT INTO message_logs (id, cafe_id, automation_type, channel, adapter, recipient, subject, body, status, created_at)
-      VALUES (?, ?, 'SECURITY_OTP', 'email', 'sandbox', ?, ?, ?, 'SANDBOX', ?)
+      VALUES (?, ?, 'SECURITY_OTP', 'email', ?, ?, ?, ?, ?, ?)
     `).run(
       newId('msg'),
       cafeId,
+      emailAdapter,
       cafe.owner_email || 'owner@business.local',
       `Your ${cafe.name} verification code`,
       `Your 6-digit verification code is ${code}. It expires in 10 minutes.`,
+      emailStatus,
       now.toISOString()
     );
     res.json({
       ok: true,
       expiresInMinutes: 10,
+      emailStatus,
       // Sandbox preview code returned only in non-production so verification can be tested without SMTP
       ...(process.env.NODE_ENV !== 'production' ? { sandboxCode: code } : {}),
     });
@@ -1152,7 +1244,12 @@ export function createOwnerRouter(db: AppDb): Router {
     // Issue fresh session token with updated slug so owner stays logged in
     const newSession = { role: 'owner' as const, cafeId: cafe.id, slug: finalSlug, name: cafe.name };
     const token = signSession(newSession);
-    res.cookie(SESSION_COOKIE_NAME, token, { httpOnly: true, sameSite: 'lax', maxAge: 7 * 86400 * 1000 });
+    res.cookie(SESSION_COOKIE_NAME, token, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 7 * 86400 * 1000,
+    });
     res.json({ ok: true, slug: finalSlug, token });
   });
 
@@ -1188,13 +1285,17 @@ export function createOwnerRouter(db: AppDb): Router {
     res.json({ ok: true, staffPinVersion: row.staffPinVersion, staffCounterPath: `/c/${row.slug}/cashier` });
   });
 
-  // --- SHOP PROFILE (Name, City, WhatsApp Channel URL) ---
+  // --- SHOP PROFILE & BRANDING IMAGES (Name, Tagline, City, Accent, Logo, Cover Photo, WhatsApp Channel URL) ---
   router.put('/profile', (req, res) => {
     const cafeId = req.session!.cafeId!;
     const parsed = z
       .object({
         name: z.string().trim().min(2).max(80).optional(),
+        tagline: z.string().trim().max(120).optional(),
         city: z.string().trim().min(2).max(60).optional(),
+        accentColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Accent color must be a valid hex code').optional(),
+        logoUrl: z.string().max(800_000).nullable().optional(),
+        coverImageUrl: z.string().max(1_800_000).nullable().optional(),
         waCommunityUrl: z.string().trim().max(300).optional().or(z.literal('')),
       })
       .safeParse(req.body);
@@ -1203,13 +1304,46 @@ export function createOwnerRouter(db: AppDb): Router {
       return;
     }
     const d = parsed.data;
-    const current = db.prepare('SELECT name, city, wa_community_url FROM cafes WHERE id = ?').get(cafeId) as {
+    const isValidImageUrl = (val: string | null | undefined) =>
+      val === undefined ||
+      val === null ||
+      val === '' ||
+      /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(val) ||
+      /^https?:\/\//i.test(val) ||
+      val.startsWith('/images/');
+
+    if (!isValidImageUrl(d.logoUrl) || !isValidImageUrl(d.coverImageUrl)) {
+      apiError(res, 422, 'INVALID_IMAGE', 'Logo and cover photo must be valid PNG, JPEG, or WebP images.');
+      return;
+    }
+
+    const current = db
+      .prepare('SELECT name, tagline, city, accent_color, logo_initials, logo_url, cover_image_url, wa_community_url FROM cafes WHERE id = ?')
+      .get(cafeId) as {
       name: string;
+      tagline: string;
       city: string;
+      accent_color: string;
+      logo_initials: string;
+      logo_url: string | null;
+      cover_image_url: string | null;
       wa_community_url: string | null;
     };
     const nextName = d.name ?? current.name;
+    const nextTagline = d.tagline !== undefined ? (d.tagline || current.tagline) : current.tagline;
     const nextCity = d.city ?? current.city;
+    const nextAccent = d.accentColor ?? current.accent_color;
+    const nextLogo = d.logoUrl !== undefined ? (d.logoUrl || null) : current.logo_url;
+    const nextCover = d.coverImageUrl !== undefined ? (d.coverImageUrl || null) : current.cover_image_url;
+    const nextInitials =
+      d.name
+        ? d.name
+            .split(/\s+/)
+            .map((w) => w[0])
+            .join('')
+            .slice(0, 2)
+            .toUpperCase() || current.logo_initials
+        : current.logo_initials;
     const nextWa =
       d.waCommunityUrl !== undefined
         ? d.waCommunityUrl.trim() || null
@@ -1221,13 +1355,22 @@ export function createOwnerRouter(db: AppDb): Router {
       apiError(res, 422, 'INVALID_WA_URL', 'WhatsApp link must start with https://whatsapp.com/channel/ or https://chat.whatsapp.com/');
       return;
     }
-    db.prepare('UPDATE cafes SET name = ?, city = ?, wa_community_url = ? WHERE id = ?').run(
-      nextName,
-      nextCity,
-      nextWa,
-      cafeId
-    );
-    res.json({ ok: true, name: nextName, city: nextCity, waCommunityUrl: nextWa });
+    db.prepare(`
+      UPDATE cafes
+      SET name = ?, tagline = ?, city = ?, accent_color = ?, logo_initials = ?, logo_url = ?, cover_image_url = ?, wa_community_url = ?
+      WHERE id = ?
+    `).run(nextName, nextTagline, nextCity, nextAccent, nextInitials, nextLogo, nextCover, nextWa, cafeId);
+    res.json({
+      ok: true,
+      name: nextName,
+      tagline: nextTagline,
+      city: nextCity,
+      accentColor: nextAccent,
+      logoInitials: nextInitials,
+      logoUrl: nextLogo,
+      coverImageUrl: nextCover,
+      waCommunityUrl: nextWa,
+    });
   });
 
   // Delete a single customer (e.g. test entry)

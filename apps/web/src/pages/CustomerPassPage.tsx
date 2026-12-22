@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { QRCodeSVG } from 'qrcode.react';
 import {
@@ -9,8 +9,10 @@ import {
   ShieldCheck,
   Award,
   ExternalLink,
+  Copy,
+  Check,
 } from 'lucide-react';
-import { apiFetch, ApiError, formatShortDate } from '../lib/api';
+import { apiFetch, ApiError, formatInr, formatShortDate } from '../lib/api';
 import { RandomCuteFriend3D } from '../components/RandomCuteFriend3D';
 
 interface CafePublic {
@@ -20,8 +22,12 @@ interface CafePublic {
   city: string;
   accentColor: string;
   logoInitials: string;
+  logoUrl?: string | null;
+  coverImageUrl?: string | null;
   welcomeOfferTitle: string;
   welcomeOfferDesc: string;
+  offerMinBill?: number;
+  offerValidDays?: number;
   stampCardEnabled: boolean;
   stampTarget: number;
   stampReward: string;
@@ -96,6 +102,7 @@ export const CustomerPassPage: React.FC = () => {
   const [pass, setPass] = useState<GuestPass | null>(null);
   const [delivery, setDelivery] = useState<DeliveryInfo | null>(null);
   const [duplicateNote, setDuplicateNote] = useState('');
+  const [copiedCode, setCopiedCode] = useState(false);
 
   const [name, setName] = useState('');
   const [phoneRaw, setPhoneRaw] = useState('');
@@ -105,6 +112,8 @@ export const CustomerPassPage: React.FC = () => {
   const [optIn, setOptIn] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+
+  const handleAnimDone = useCallback(() => setStage('pass'), []);
 
   useEffect(() => {
     if (!slug) {
@@ -193,9 +202,7 @@ export const CustomerPassPage: React.FC = () => {
       <div className="paper-grain flex min-h-screen items-center justify-center bg-[#FAF7F2] px-5">
         <div className="tb-card w-full max-w-[390px] p-7 text-center">
           <AlertCircle className="mx-auto h-7 w-7 text-[#B24334]" strokeWidth={1.75} />
-          <h1 className="font-display mt-3 text-2xl font-semibold text-[#1F1A17]">
-            Cafe not found
-          </h1>
+          <h1 className="font-display mt-3 text-2xl font-semibold text-[#1F1A17]">Cafe not found</h1>
           <p className="mt-2 text-sm text-[#6B6056]">
             {loadError || 'This QR link does not match an active cafe page.'}
           </p>
@@ -213,12 +220,23 @@ export const CustomerPassPage: React.FC = () => {
 
   return (
     <div className="paper-grain min-h-screen bg-[#FAF7F2] px-4 py-6 text-[#1F1A17] sm:py-10">
-      <div className="mx-auto w-full max-w-[410px]">
-        {/* Cafe Masthead */}
+      <div className="mx-auto w-full max-w-[420px]">
+        {/* Cafe Masthead with Uploaded Logo */}
         <header className="mb-5 flex items-center gap-3.5 px-1">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#E6DFD3] bg-[#1F1A17] font-display text-sm font-semibold text-[#FAF7F2]">
-            {cafe.logoInitials || cafe.name.slice(0, 2).toUpperCase()}
-          </div>
+          {cafe.logoUrl ? (
+            <img
+              src={cafe.logoUrl}
+              alt={cafe.name}
+              className="h-12 w-12 shrink-0 rounded-xl border border-[#E6DFD3] bg-white object-cover"
+            />
+          ) : (
+            <div
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl font-display text-sm font-semibold text-[#FAF7F2]"
+              style={{ backgroundColor: cafe.accentColor || '#1F1A17' }}
+            >
+              {cafe.logoInitials || cafe.name.slice(0, 2).toUpperCase()}
+            </div>
+          )}
           <div className="min-w-0">
             <h1 className="font-display truncate text-2xl font-semibold leading-tight text-[#1F1A17]">
               {cafe.name}
@@ -230,17 +248,29 @@ export const CustomerPassPage: React.FC = () => {
           </div>
         </header>
 
-        {/* STAGE 1: Minimal 1-Screen Claim Form */}
+        {/* STAGE 1: 1-Screen Mobile Claim Form */}
         {stage === 'form' && (
           <div className="ticket-pass overflow-hidden">
+            {cafe.coverImageUrl && (
+              <div className="relative h-36 w-full overflow-hidden">
+                <img src={cafe.coverImageUrl} alt={cafe.name} className="h-full w-full object-cover" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#1F1A17]/40 to-transparent" />
+              </div>
+            )}
+
             <div className="bg-[#F7F1E3] px-6 py-5">
-              <p className="text-xs font-medium text-[#966F2F]">Welcome reward</p>
+              <p className="text-xs font-semibold text-[#966F2F]">Welcome reward</p>
               <p className="font-display mt-1 text-[26px] font-semibold leading-tight text-[#1F1A17]">
                 {cafe.welcomeOfferTitle}
               </p>
               {cafe.welcomeOfferDesc && (
                 <p className="mt-1 text-xs text-[#6B6056]">{cafe.welcomeOfferDesc}</p>
               )}
+              {cafe.offerMinBill && cafe.offerMinBill > 0 ? (
+                <p className="mt-1 text-[11px] font-medium text-[#966F2F]">
+                  Valid on orders above {formatInr(cafe.offerMinBill)}
+                </p>
+              ) : null}
             </div>
 
             <div className="ticket-perforation px-6 pb-6 pt-5">
@@ -259,7 +289,7 @@ export const CustomerPassPage: React.FC = () => {
                   <input
                     id="guest-name"
                     className="tb-input"
-                    placeholder="Ananya Sharma"
+                    placeholder="Your full name"
                     autoComplete="name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -281,7 +311,7 @@ export const CustomerPassPage: React.FC = () => {
                       inputMode="numeric"
                       autoComplete="tel-national"
                       className="tabular-nums w-full bg-transparent px-3 py-2.5 text-[15px] text-[#1F1A17] placeholder:text-[#8E8276] focus:outline-none"
-                      placeholder="98765 43210"
+                      placeholder="10-digit mobile number"
                       value={phoneRaw}
                       onChange={(e) => setPhoneRaw(formatIndianMobile(e.target.value))}
                       required
@@ -362,35 +392,27 @@ export const CustomerPassPage: React.FC = () => {
           </div>
         )}
 
-        {/* STAGE 2: Random Front-Facing Cute 3D Character Celebration */}
+        {/* STAGE 2: Front-Facing 3D Celebration Friend */}
         {stage === 'animating' && pass && (
-          <div className="space-y-4">
-            <div className="tb-card p-6 text-center">
-              <p className="font-display text-2xl font-semibold text-[#1F1A17]">
-                Your pass is ready!
-              </p>
-              <p className="mt-1 text-xs text-[#6B6056]">
-                {stampText} at {cafe.name}
-              </p>
-              <div className="mt-2">
-                <RandomCuteFriend3D
-                  key={replayToken}
-                  loop={false}
-                  onComplete={() => setStage('pass')}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => setStage('pass')}
-                className="mx-auto mt-1 block text-xs font-medium text-[#6B6056] underline-offset-4 hover:text-[#1F1A17] hover:underline"
-              >
-                Skip to pass
-              </button>
+          <div className="tb-card p-6 text-center">
+            <p className="font-display text-2xl font-semibold text-[#1F1A17]">Your pass is ready!</p>
+            <p className="mt-1 text-xs text-[#6B6056]">
+              {stampText} at {cafe.name}
+            </p>
+            <div className="mt-2">
+              <RandomCuteFriend3D key={replayToken} loop={false} onComplete={handleAnimDone} />
             </div>
+            <button
+              type="button"
+              onClick={() => setStage('pass')}
+              className="mx-auto mt-1 block text-xs font-medium text-[#6B6056] underline-offset-4 hover:text-[#1F1A17] hover:underline"
+            >
+              Skip to pass
+            </button>
           </div>
         )}
 
-        {/* STAGE 3: Final Perforated QR Reward Pass */}
+        {/* STAGE 3: Perforated Reward Pass Ticket */}
         {stage === 'pass' && pass && (
           <div className="space-y-4">
             {duplicateNote && (
@@ -400,11 +422,16 @@ export const CustomerPassPage: React.FC = () => {
             )}
 
             <div className="ticket-pass overflow-hidden">
-              {/* Top ticket section */}
-              <div className="bg-[#F7F1E3] px-6 pb-5 pt-6">
+              {cafe.coverImageUrl && (
+                <div className="h-24 w-full overflow-hidden">
+                  <img src={cafe.coverImageUrl} alt="" className="h-full w-full object-cover" />
+                </div>
+              )}
+
+              <div className="bg-[#F7F1E3] px-6 pb-5 pt-5">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-xs font-medium text-[#966F2F]">{cafe.name}</p>
+                    <p className="text-xs font-semibold text-[#966F2F]">{cafe.name}</p>
                     <h2 className="font-display mt-1 text-2xl font-semibold leading-tight text-[#1F1A17]">
                       {cafe.welcomeOfferTitle}
                     </h2>
@@ -417,14 +444,13 @@ export const CustomerPassPage: React.FC = () => {
                       setStage('animating');
                     }}
                     className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E6DFD3] bg-white px-3 py-1.5 text-[11px] font-medium text-[#1F1A17] transition hover:border-[#B58A42]"
-                    title="Replay pull animation"
+                    title="Replay celebration"
                   >
                     <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
                     Replay
                   </button>
                 </div>
 
-                {/* Honest Delivery Status Badge */}
                 {delivery && (
                   <div
                     className={`mt-4 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
@@ -432,7 +458,7 @@ export const CustomerPassPage: React.FC = () => {
                         ? 'bg-[#EAF3EE] text-[#2D6A4F]'
                         : deliveryWarn
                           ? 'bg-[#FBF2E6] text-[#B26A27]'
-                          : 'bg-white text-[#6B6056] border border-[#E6DFD3]'
+                          : 'border border-[#E6DFD3] bg-white text-[#6B6056]'
                     }`}
                   >
                     {deliveryPositive ? (
@@ -445,7 +471,6 @@ export const CustomerPassPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Perforated Tear Line & QR Section */}
               <div className="ticket-perforation px-6 py-6 text-center">
                 <div className="mx-auto inline-flex rounded-2xl border border-[#E6DFD3] bg-white p-4">
                   <QRCodeSVG
@@ -459,21 +484,32 @@ export const CustomerPassPage: React.FC = () => {
 
                 <div className="mt-4">
                   <p className="text-xs text-[#6B6056]">Show this code at the billing counter</p>
-                  <p className="tabular-nums mt-1 font-display text-3xl font-semibold tracking-[0.06em] text-[#1F1A17]">
-                    {pass.couponCode}
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-[#6B6056]">
-                    <span>
-                      {pass.redeemed
-                        ? 'Already redeemed'
-                        : pass.expiresAt
-                          ? `Valid until ${formatShortDate(pass.expiresAt)}`
-                          : 'Valid for 30 days'}
-                    </span>
+                  <div className="mt-1.5 flex items-center justify-center gap-2">
+                    <p className="tabular-nums font-display text-3xl font-semibold tracking-[0.06em] text-[#1F1A17]">
+                      {pass.couponCode}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(pass.couponCode).catch(() => {});
+                        setCopiedCode(true);
+                        setTimeout(() => setCopiedCode(false), 1800);
+                      }}
+                      className="rounded-lg border border-[#E6DFD3] bg-[#FAF7F2] p-1.5 text-[#6B6056] hover:border-[#B58A42] hover:text-[#1F1A17]"
+                      aria-label="Copy pass code"
+                    >
+                      {copiedCode ? <Check className="h-3.5 w-3.5 text-[#2D6A4F]" /> : <Copy className="h-3.5 w-3.5" />}
+                    </button>
                   </div>
+                  <p className="mt-2 text-xs text-[#6B6056]">
+                    {pass.redeemed
+                      ? 'Already redeemed'
+                      : pass.expiresAt
+                        ? `Valid until ${formatShortDate(pass.expiresAt)}`
+                        : `Valid for ${cafe.offerValidDays || 30} days`}
+                  </p>
                 </div>
 
-                {/* Stamp Card Progress if enabled */}
                 {pass.stampCardEnabled && (
                   <div className="mt-5 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-4 py-3 text-left">
                     <div className="flex items-center justify-between text-xs">

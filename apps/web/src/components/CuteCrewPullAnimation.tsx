@@ -9,7 +9,7 @@ export interface CuteCrewPullAnimationProps {
   compact?: boolean;
   /** Auto-replays continuously (default true). Set false for one-shot reveal after QR claim. */
   autoLoop?: boolean;
-  /** Kept optional for API compatibility; Replay UI is intentionally omitted. */
+  /** Kept optional for API compatibility */
   showReplay?: boolean;
   replayToken?: number;
   onComplete?: () => void;
@@ -17,14 +17,35 @@ export interface CuteCrewPullAnimationProps {
   renderLottie?: (data: unknown, onDone: () => void) => React.ReactNode;
 }
 
+function createFeltBumpTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 1800; i++) {
+    const x = Math.random() * 128;
+    const y = Math.random() * 128;
+    const v = 105 + Math.floor(Math.random() * 50);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(x, y, 2, 1.5);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 4);
+  return tex;
+}
+
 function createTwineTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128;
   c.height = 32;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#B89262';
+  ctx.fillStyle = '#C29A67';
   ctx.fillRect(0, 0, 128, 32);
-  ctx.strokeStyle = '#E0C69E';
+  ctx.strokeStyle = '#E6CFA8';
   ctx.lineWidth = 6;
   for (let x = -32; x < 160; x += 16) {
     ctx.beginPath();
@@ -32,7 +53,7 @@ function createTwineTexture(): THREE.CanvasTexture {
     ctx.lineTo(x + 18, 32);
     ctx.stroke();
   }
-  ctx.strokeStyle = '#8F6A3F';
+  ctx.strokeStyle = '#8A6338';
   ctx.lineWidth = 2.5;
   for (let x = -24; x < 160; x += 16) {
     ctx.beginPath();
@@ -43,7 +64,7 @@ function createTwineTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(14, 1);
+  tex.repeat.set(16, 1);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -53,14 +74,14 @@ function createWoodTexture(): THREE.CanvasTexture {
   c.width = 128;
   c.height = 64;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#C99B67';
+  ctx.fillStyle = '#D1A572';
   ctx.fillRect(0, 0, 128, 64);
-  for (let y = 4; y < 64; y += 9) {
-    ctx.strokeStyle = y % 18 === 4 ? 'rgba(130,86,44,0.35)' : 'rgba(235,204,162,0.32)';
+  for (let y = 4; y < 64; y += 8) {
+    ctx.strokeStyle = y % 16 === 4 ? 'rgba(128,82,38,0.3)' : 'rgba(242,216,178,0.34)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(0, y);
-    ctx.bezierCurveTo(40, y + 2, 84, y - 2, 128, y);
+    ctx.bezierCurveTo(42, y + 2, 84, y - 2, 128, y);
     ctx.stroke();
   }
   const tex = new THREE.CanvasTexture(c);
@@ -70,77 +91,99 @@ function createWoodTexture(): THREE.CanvasTexture {
 
 function createCardTexture(cafeName: string, offerLabel: string, codePreview: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 640;
-  c.height = 392;
+  c.width = 960;
+  c.height = 588;
   const ctx = c.getContext('2d')!;
 
-  // Card background with rounded corner look
+  // Crisp paper background
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, c.width, c.height);
 
-  // Subtle gold top header band
+  // Warm gold header band
   ctx.fillStyle = '#F7F1E3';
-  ctx.fillRect(0, 0, c.width, 94);
+  ctx.fillRect(0, 0, c.width, 138);
   ctx.strokeStyle = '#E6DFD3';
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(0, 94);
-  ctx.lineTo(c.width, 94);
+  ctx.moveTo(0, 138);
+  ctx.lineTo(c.width, 138);
   ctx.stroke();
 
-  // Subtle outer hairline border
-  ctx.strokeStyle = '#2A211C';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(5, 5, c.width - 10, c.height - 10);
+  // Editorial espresso frame
+  ctx.strokeStyle = '#251D18';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(7, 7, c.width - 14, c.height - 14);
+
+  // Subtle gold inner hairline
+  ctx.strokeStyle = 'rgba(181,138,66,0.35)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(24, 24, c.width - 48, c.height - 48);
 
   // Cafe name
   ctx.fillStyle = '#6B6056';
-  ctx.font = '600 30px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.font = '700 40px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   const cleanCafe = cafeName.length > 22 ? `${cafeName.slice(0, 21)}…` : cafeName;
-  ctx.fillText(cleanCafe, 38, 48);
+  ctx.fillText(cleanCafe, 58, 74);
 
-  // Offer headline
+  // Top-right "REWARD PASS" pill
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(676, 44, 224, 56);
+  ctx.strokeStyle = '#D8CEBF';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(676, 44, 224, 56);
+  ctx.fillStyle = '#966F2F';
+  ctx.font = '700 24px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('REWARD PASS', 788, 73);
+  ctx.textAlign = 'left';
+
+  // Offer headline (placed cleanly on left so stamp in bottom-left/center-right never obscures it)
   ctx.fillStyle = '#1F1A17';
-  ctx.font = '600 76px "Fraunces", Georgia, serif';
-  ctx.fillText(offerLabel.slice(0, 12), 38, 178);
+  ctx.font = '700 104px "Fraunces", Georgia, serif';
+  ctx.fillText(offerLabel.slice(0, 12), 58, 258);
 
-  // Code
-  ctx.fillStyle = '#6B6056';
-  ctx.font = '600 30px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText(codePreview, 38, 252);
+  // Code pill
+  ctx.fillStyle = '#FAF7F2';
+  ctx.fillRect(58, 336, 300, 64);
+  ctx.strokeStyle = '#E6DFD3';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(58, 336, 300, 64);
+  ctx.fillStyle = '#1F1A17';
+  ctx.font = '700 36px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText(codePreview, 84, 370);
 
-  // Dashed perforation line
+  // Perforation tear line
   ctx.strokeStyle = '#D5CBB9';
-  ctx.lineWidth = 4;
-  ctx.setLineDash([12, 10]);
+  ctx.lineWidth = 5;
+  ctx.setLineDash([16, 14]);
   ctx.beginPath();
-  ctx.moveTo(28, 304);
-  ctx.lineTo(c.width - 28, 304);
+  ctx.moveTo(42, 456);
+  ctx.lineTo(c.width - 42, 456);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Notched side punch semicircles
+  // Side ticket notches
   ctx.fillStyle = '#FAF7F2';
   ctx.beginPath();
-  ctx.arc(0, 304, 22, 0, Math.PI * 2);
-  ctx.arc(c.width, 304, 22, 0, Math.PI * 2);
+  ctx.arc(0, 456, 30, 0, Math.PI * 2);
+  ctx.arc(c.width, 456, 30, 0, Math.PI * 2);
   ctx.fill();
 
-  // Footer
+  // Footer microcopy
   ctx.fillStyle = '#6B6056';
-  ctx.font = '500 24px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('SHOW AT BILLING COUNTER', 38, 348);
+  ctx.font = '600 28px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('SHOW AT BILLING COUNTER · TABLEBACK', 58, 520);
 
-  // Crisp minimalist QR block on right
-  const qx = 468;
-  const qy = 122;
-  const cell = 12;
+  // Crisp QR block on right
+  const qx = 696;
+  const qy = 180;
+  const cell = 18;
   ctx.fillStyle = '#FAF7F2';
-  ctx.fillRect(qx - 10, qy - 10, 148, 148);
+  ctx.fillRect(qx - 16, qy - 16, 224, 224);
   ctx.strokeStyle = '#E6DFD3';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(qx - 10, qy - 10, 148, 148);
+  ctx.lineWidth = 4;
+  ctx.strokeRect(qx - 16, qy - 16, 224, 224);
 
   const drawFinder = (fx: number, fy: number) => {
     ctx.fillStyle = '#1F1A17';
@@ -158,8 +201,9 @@ function createCardTexture(cafeName: string, offerLabel: string, codePreview: st
     [4, 1], [5, 0], [5, 2], [4, 4], [5, 5], [6, 4], [7, 5],
     [1, 5], [2, 4], [3, 6], [5, 7], [6, 7], [8, 5], [9, 6],
     [4, 8], [5, 9], [7, 8], [8, 8], [9, 9], [6, 10], [8, 10],
+    [9, 4], [4, 6], [7, 7], [10, 8],
   ];
-  dots.forEach(([dx, dy]) => ctx.fillRect(qx + dx * cell, qy + dy * cell, cell - 1, cell - 1));
+  dots.forEach(([dx, dy]) => ctx.fillRect(qx + dx * cell, qy + dy * cell, cell - 2, cell - 2));
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -167,17 +211,17 @@ function createCardTexture(cafeName: string, offerLabel: string, codePreview: st
   return tex;
 }
 
-function createStampTexture(offerLabel: string, stampStatus: string): THREE.CanvasTexture {
+function createStampTexture(stampStatus: string): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 400;
-  c.height = 172;
+  c.width = 420;
+  c.height = 152;
   const ctx = c.getContext('2d')!;
   ctx.clearRect(0, 0, c.width, c.height);
 
-  ctx.fillStyle = 'rgba(250, 247, 242, 0.94)';
+  ctx.fillStyle = 'rgba(250, 247, 242, 0.96)';
   ctx.fillRect(10, 10, c.width - 20, c.height - 20);
 
-  ctx.strokeStyle = '#B58A42';
+  ctx.strokeStyle = '#2D6A4F';
   ctx.lineWidth = 10;
   ctx.strokeRect(14, 14, c.width - 28, c.height - 28);
 
@@ -189,60 +233,80 @@ function createStampTexture(offerLabel: string, stampStatus: string): THREE.Canv
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#966F2F';
-  ctx.font = '700 44px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText(offerLabel.slice(0, 10).toUpperCase(), c.width / 2, 72);
-
   ctx.fillStyle = '#2D6A4F';
-  ctx.font = '700 30px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText(stampStatus.toUpperCase(), c.width / 2, 118);
+  ctx.font = '800 46px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText(stampStatus.slice(0, 10).toUpperCase(), c.width / 2, 66);
+
+  ctx.fillStyle = '#966F2F';
+  ctx.font = '700 22px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.fillText('VERIFIED PASS', c.width / 2, 108);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
-function addCuteEyesAndCheeks(
+function addProfileFace(
   headGroup: THREE.Group,
   eyeX: number,
   eyeY: number,
-  eyeZ: number,
   eyeSpread: number,
-  cheekColor = 0xe8a59c,
-  radius = 0.044
-) {
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x201814, roughness: 0.12, metalness: 0.1 });
+  radius = 0.04,
+  cheekColor = 0xe89c92
+): THREE.Mesh[] {
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1b1410, roughness: 0.1, metalness: 0.12 });
   const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const cheekMat = new THREE.MeshStandardMaterial({ color: cheekColor, roughness: 0.9, transparent: true, opacity: 0.55 });
+  const cheekMat = new THREE.MeshStandardMaterial({
+    color: cheekColor,
+    roughness: 0.92,
+    transparent: true,
+    opacity: 0.58,
+  });
 
+  const eyes: THREE.Mesh[] = [];
   [-1, 1].forEach((side) => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(radius, 12, 12), eyeMat);
-    eye.position.set(eyeX, eyeY, eyeZ + side * eyeSpread);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(radius, 14, 14), eyeMat);
+    eye.position.set(eyeX, eyeY, side * eyeSpread);
     headGroup.add(eye);
+    eyes.push(eye);
 
-    const glint = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.34, 8, 8), glintMat);
-    glint.position.set(eyeX + radius * 0.65, eyeY + radius * 0.32, eyeZ + side * (eyeSpread + radius * 0.18));
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(radius * 0.36, 8, 8), glintMat);
+    glint.position.set(eyeX + radius * 0.62, eyeY + radius * 0.32, side * (eyeSpread + radius * 0.22));
     headGroup.add(glint);
 
-    const cheek = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.15, 10, 8), cheekMat);
-    cheek.scale.set(0.5, 0.65, 1.0);
-    cheek.position.set(eyeX - 0.03, eyeY - 0.075, eyeZ + side * (eyeSpread + 0.05));
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(radius * 1.12, 10, 8), cheekMat);
+    cheek.scale.set(0.42, 0.58, 0.92);
+    cheek.position.set(eyeX - 0.02, eyeY - 0.068, side * (eyeSpread + 0.025));
     headGroup.add(cheek);
   });
+  return eyes;
+}
+
+function addCuteSmile(headGroup: THREE.Group, x: number, y: number, scale = 1) {
+  const smileMat = new THREE.MeshStandardMaterial({ color: 0x3b2820, roughness: 0.5 });
+  const arc = new THREE.Mesh(new THREE.TorusGeometry(0.052 * scale, 0.01 * scale, 8, 16, Math.PI * 0.8), smileMat);
+  arc.position.set(x, y, 0);
+  arc.rotation.y = Math.PI / 2;
+  arc.rotation.z = Math.PI + 0.32;
+  headGroup.add(arc);
 }
 
 function buildSpokedWheel(radius: number, width: number, woodMat: THREE.Material, darkMat: THREE.Material): THREE.Group {
   const wg = new THREE.Group();
-  const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 20), woodMat);
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, width, 24), woodMat);
   tire.rotation.x = Math.PI / 2;
   tire.castShadow = true;
   wg.add(tire);
 
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.28, radius * 0.28, width + 0.02, 12), darkMat);
+  const rimRing = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.92, width * 0.16, 8, 24), darkMat);
+  rimRing.position.z = width * 0.45;
+  wg.add(rimRing);
+
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.26, radius * 0.26, width + 0.02, 12), darkMat);
   hub.rotation.x = Math.PI / 2;
   wg.add(hub);
 
-  const spokeGeo = new THREE.BoxGeometry(radius * 1.7, radius * 0.13, width * 0.55);
+  const spokeGeo = new THREE.BoxGeometry(radius * 1.65, radius * 0.12, width * 0.52);
   const spoke1 = new THREE.Mesh(spokeGeo, darkMat);
   const spoke2 = new THREE.Mesh(spokeGeo, darkMat);
   spoke2.rotation.z = Math.PI / 2;
@@ -257,9 +321,12 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
   codePreview = 'RGT-204',
   compact = false,
   autoLoop = true,
+  replayToken = 0,
   onComplete,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
   const [webglError, setWebglError] = useState(false);
 
   useEffect(() => {
@@ -278,12 +345,12 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.06;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
     renderer.domElement.style.display = 'block';
@@ -291,20 +358,20 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
     renderer.domElement.style.height = '100%';
 
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(27, 2.8, 0.1, 40);
-    camera.position.set(0, 1.18, 9.6);
-    camera.lookAt(0.05, 0.62, 0);
+    const camera = new THREE.PerspectiveCamera(26, 2.6, 0.1, 45);
+    camera.position.set(0.25, 1.24, 9.8);
+    camera.lookAt(0.25, 0.62, 0);
 
-    // Warm tabletop studio lighting
-    const hemi = new THREE.HemisphereLight(0xfffaf0, 0xe8dbc5, 1.25);
+    // Warm tabletop editorial studio lighting
+    const hemi = new THREE.HemisphereLight(0xfffcf5, 0xe7d8c0, 1.3);
     scene.add(hemi);
 
-    const key = new THREE.DirectionalLight(0xfff4e0, 1.55);
-    key.position.set(3.5, 6.5, 5.2);
+    const key = new THREE.DirectionalLight(0xfff5e4, 1.6);
+    key.position.set(3.8, 7.2, 5.8);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
     key.shadow.camera.near = 1;
-    key.shadow.camera.far = 20;
+    key.shadow.camera.far = 22;
     key.shadow.camera.left = -6.5;
     key.shadow.camera.right = 6.5;
     key.shadow.camera.top = 3.5;
@@ -312,249 +379,226 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
     key.shadow.radius = 3.5;
     scene.add(key);
 
-    const rim = new THREE.DirectionalLight(0xf6e4c4, 0.5);
-    rim.position.set(-4, 2.8, -3.5);
+    const rim = new THREE.DirectionalLight(0xf6e2bc, 0.65);
+    rim.position.set(-4.5, 3.2, -3.5);
     scene.add(rim);
 
-    // Seamless invisible shadow floor (ZERO dividing line!)
+    // Seamless invisible shadow catcher floor
     const shadowFloor = new THREE.Mesh(
-      new THREE.PlaneGeometry(24, 10),
+      new THREE.PlaneGeometry(26, 10),
       new THREE.ShadowMaterial({ color: 0x3b2f26, opacity: 0.14 })
     );
     shadowFloor.rotation.x = -Math.PI / 2;
-    shadowFloor.position.y = 0;
     shadowFloor.receiveShadow = true;
     scene.add(shadowFloor);
 
-    // Shared procedural textures & matte tactile materials
+    // Shared procedural textures & tactile plush/wood materials
+    const feltBump = createFeltBumpTexture();
     const woodTex = createWoodTexture();
     const twineTex = createTwineTexture();
     const cardTex = createCardTexture(cafeName, offerLabel, codePreview);
-    const stampTex = createStampTexture(offerLabel, stampStatus);
+    const stampTex = createStampTexture(stampStatus);
 
-    const oakMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.72 });
-    const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x7b5431, roughness: 0.8 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xb58a42, roughness: 0.34, metalness: 0.65 });
-    const terracottaMat = new THREE.MeshStandardMaterial({ color: 0xc76d59, roughness: 0.78 });
-    const sageMat = new THREE.MeshStandardMaterial({ color: 0x5d8267, roughness: 0.82 });
-    const duckMat = new THREE.MeshStandardMaterial({ color: 0xf1d07b, roughness: 0.62 });
-    const teddyMat = new THREE.MeshStandardMaterial({ color: 0xa87c59, roughness: 0.94 });
-    const creamMat = new THREE.MeshStandardMaterial({ color: 0xf0dfc6, roughness: 0.9 });
-    const kittenMat = new THREE.MeshStandardMaterial({ color: 0xe39b5d, roughness: 0.9 });
-    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xa5622e, roughness: 0.9 });
-    const pupMat = new THREE.MeshStandardMaterial({ color: 0xdca060, roughness: 0.88 });
-    const pupEarMat = new THREE.MeshStandardMaterial({ color: 0xb97b3e, roughness: 0.9 });
-    const darkNoseMat = new THREE.MeshStandardMaterial({ color: 0x261d18, roughness: 0.25 });
+    const oakMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.68 });
+    const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x734d2c, roughness: 0.78 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xb58a42, roughness: 0.34, metalness: 0.62 });
+    const knitGoldMat = new THREE.MeshStandardMaterial({ color: 0xc89a4a, roughness: 0.92, bumpMap: feltBump, bumpScale: 0.012 });
+    const terracottaMat = new THREE.MeshStandardMaterial({ color: 0xc46752, roughness: 0.84, bumpMap: feltBump, bumpScale: 0.008 });
+    const sageMat = new THREE.MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.8 });
+    const duckMat = new THREE.MeshStandardMaterial({ color: 0xf4d47c, roughness: 0.5 });
+    const beakMat = new THREE.MeshStandardMaterial({ color: 0xe08a38, roughness: 0.55 });
+    const teddyMat = new THREE.MeshStandardMaterial({ color: 0xa67856, roughness: 0.95, bumpMap: feltBump, bumpScale: 0.015 });
+    const creamMat = new THREE.MeshStandardMaterial({ color: 0xf2e3cc, roughness: 0.92, bumpMap: feltBump, bumpScale: 0.008 });
+    const kittenMat = new THREE.MeshStandardMaterial({ color: 0xe69f61, roughness: 0.93, bumpMap: feltBump, bumpScale: 0.014 });
+    const innerPinkMat = new THREE.MeshStandardMaterial({ color: 0xebb1a8, roughness: 0.88 });
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xa9632f, roughness: 0.92 });
+    const pupMat = new THREE.MeshStandardMaterial({ color: 0xdfa463, roughness: 0.92, bumpMap: feltBump, bumpScale: 0.014 });
+    const pupEarMat = new THREE.MeshStandardMaterial({ color: 0xb8793d, roughness: 0.94, bumpMap: feltBump, bumpScale: 0.014 });
+    const darkNoseMat = new THREE.MeshStandardMaterial({ color: 0x241b16, roughness: 0.2 });
+    const whiskerMat = new THREE.MeshStandardMaterial({ color: 0x4c372a, roughness: 0.6 });
+    const tongueMat = new THREE.MeshStandardMaterial({ color: 0xe5878a, roughness: 0.6 });
 
-    // Master procession group (moves smoothly together so rope & limbs stay 100% synced)
     const parade = new THREE.Group();
     scene.add(parade);
 
     const wheels: THREE.Group[] = [];
+    const allEyes: THREE.Mesh[] = [];
 
-    // 1. WOODEN DUCK ON WHEELS (x = -3.85)
-    const duckGroup = new THREE.Group();
-    duckGroup.position.set(-3.85, 0, 0);
-    parade.add(duckGroup);
+    // ---------------------------------------------------------
+    // 1. 3D PERFORATED REWARD PASS CARD (TRAILING ON LEFT: x = -2.05)
+    // Physically pulled forward by the crew on the right!
+    // ---------------------------------------------------------
+    const cardGroup = new THREE.Group();
+    cardGroup.position.set(-2.05, 0.72, 0.04);
+    parade.add(cardGroup);
 
-    const duckBase = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.11, 0.42), oakMat);
-    duckBase.position.set(0, 0.2, 0);
-    duckBase.castShadow = true;
-    duckGroup.add(duckBase);
+    const sideMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd3, roughness: 0.75 });
+    const frontMat = new THREE.MeshStandardMaterial({ map: cardTex, roughness: 0.62 });
+    const cardMesh = new THREE.Mesh(new THREE.BoxGeometry(2.14, 1.31, 0.068), [
+      sideMat, sideMat, sideMat, sideMat, frontMat, sideMat,
+    ]);
+    cardMesh.castShadow = true;
+    cardGroup.add(cardMesh);
 
-    [
-      [-0.24, 0.14, 0.23],
-      [0.24, 0.14, 0.23],
-      [-0.24, 0.14, -0.23],
-      [0.24, 0.14, -0.23],
-    ].forEach(([wx, wy, wz]) => {
-      const w = buildSpokedWheel(0.14, 0.06, oakMat, darkWoodMat);
-      w.position.set(wx, wy, wz);
-      duckGroup.add(w);
-      wheels.push(w);
+    // Brass eyelet mounted cleanly on card's RIGHT edge (where taut rope attaches!)
+    const eyelet = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.024, 12, 20), goldMat);
+    eyelet.position.set(1.07, -0.04, 0.02);
+    cardGroup.add(eyelet);
+
+    // Brushed-gold & sage stamp badge (lands in lower-center clear zone — never covers offer headline!)
+    const stampMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.92, 0.34),
+      new THREE.MeshBasicMaterial({ map: stampTex, transparent: true, opacity: 0 })
+    );
+    stampMesh.position.set(0.06, -0.17, 0.052);
+    stampMesh.rotation.z = -0.09;
+    cardGroup.add(stampMesh);
+
+    // 22 3D Tumbling Confetti Chips
+    const confettiColors = [0xb58a42, 0x2d6a4f, 0xc76d59, 0x1f1a17, 0xf2e3cc];
+    const confettiChips = Array.from({ length: 22 }, (_, i) => {
+      const chip = new THREE.Mesh(
+        new THREE.BoxGeometry(0.095, 0.056, 0.015),
+        new THREE.MeshStandardMaterial({ color: confettiColors[i % confettiColors.length], roughness: 0.55 })
+      );
+      chip.visible = false;
+      cardGroup.add(chip);
+      return {
+        mesh: chip,
+        vx: (Math.random() - 0.5) * 3.1,
+        vy: 1.5 + Math.random() * 2.1,
+        vz: (Math.random() - 0.5) * 1.1,
+        rx: (Math.random() - 0.5) * 9,
+        ry: (Math.random() - 0.5) * 9,
+      };
     });
 
-    const duckBodyGroup = new THREE.Group();
-    duckBodyGroup.position.set(0, 0.25, 0);
-    duckGroup.add(duckBodyGroup);
-
-    const duckBody = new THREE.Mesh(new THREE.SphereGeometry(0.24, 20, 16), duckMat);
-    duckBody.scale.set(1.28, 0.86, 0.82);
-    duckBody.position.set(-0.04, 0.18, 0);
-    duckBody.castShadow = true;
-    duckBodyGroup.add(duckBody);
-
-    const duckTail = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.22, 12), duckMat);
-    duckTail.rotation.z = 1.0;
-    duckTail.position.set(-0.34, 0.26, 0);
-    duckBodyGroup.add(duckTail);
-
-    const duckHead = new THREE.Group();
-    duckHead.position.set(0.2, 0.46, 0);
-    duckBodyGroup.add(duckHead);
-
-    const dHeadMesh = new THREE.Mesh(new THREE.SphereGeometry(0.19, 18, 16), duckMat);
-    dHeadMesh.castShadow = true;
-    duckHead.add(dHeadMesh);
-
-    const beak = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.19, 12), goldMat);
-    beak.rotation.z = -Math.PI / 2;
-    beak.scale.set(0.65, 1, 1.15);
-    beak.position.set(0.23, -0.02, 0);
-    duckHead.add(beak);
-    addCuteEyesAndCheeks(duckHead, 0.15, 0.04, 0, 0.095, 0xe8a59c, 0.03);
-
-    // 2. WOODEN PULL-ALONG GIFT CART (x = -2.72)
-    const cartGroup = new THREE.Group();
-    cartGroup.position.set(-2.72, 0, 0);
-    parade.add(cartGroup);
-
-    const cartBox = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.36, 0.56), oakMat);
-    cartBox.position.set(0, 0.4, 0);
-    cartBox.castShadow = true;
-    cartGroup.add(cartBox);
-
-    const giftBox = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.32, 0.4), sageMat);
-    giftBox.position.set(0, 0.74, 0);
-    giftBox.castShadow = true;
-    cartGroup.add(giftBox);
-
-    const rib1 = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.34, 0.07), goldMat);
-    rib1.position.set(0, 0.74, 0);
-    const rib2 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.34, 0.42), goldMat);
-    rib2.position.set(0, 0.74, 0);
-    const bow1 = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.022, 8, 16), goldMat);
-    bow1.position.set(-0.07, 0.94, 0);
-    bow1.rotation.set(0.2, 0.2, 0.6);
-    const bow2 = bow1.clone();
-    bow2.position.x = 0.07;
-    bow2.rotation.z = -0.6;
-    cartGroup.add(rib1, rib2, bow1, bow2);
-
-    [
-      [-0.31, 0.18, 0.31],
-      [0.31, 0.18, 0.31],
-      [-0.31, 0.18, -0.31],
-      [0.31, 0.18, -0.31],
-    ].forEach(([wx, wy, wz]) => {
-      const w = buildSpokedWheel(0.18, 0.07, oakMat, darkWoodMat);
-      w.position.set(wx, wy, wz);
-      cartGroup.add(w);
-      wheels.push(w);
-    });
-
-    // 3. TEDDY BEAR CUB (x = -1.52) — fully parented joints!
+    // ---------------------------------------------------------
+    // 2. TEDDY BEAR CUB (x = -0.08) — holding taut rope in front paws!
+    // ---------------------------------------------------------
     const teddy = new THREE.Group();
-    teddy.position.set(-1.52, 0, 0);
+    teddy.position.set(-0.08, 0, 0);
     parade.add(teddy);
 
     const tTorso = new THREE.Group();
-    tTorso.position.set(0, 0.48, 0);
+    tTorso.position.set(0, 0.5, 0);
+    tTorso.rotation.z = -0.11; // subtle forward pulling lean!
     teddy.add(tTorso);
 
-    const tBody = new THREE.Mesh(new THREE.SphereGeometry(0.28, 20, 16), teddyMat);
-    tBody.scale.set(0.95, 1.15, 0.9);
+    const tBody = new THREE.Mesh(new THREE.SphereGeometry(0.28, 22, 18), teddyMat);
+    tBody.scale.set(0.96, 1.14, 0.92);
     tBody.castShadow = true;
     tTorso.add(tBody);
 
     const tBelly = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 14), creamMat);
-    tBelly.scale.set(0.55, 0.92, 0.85);
+    tBelly.scale.set(0.55, 0.9, 0.84);
     tBelly.position.set(0.15, -0.02, 0);
     tTorso.add(tBelly);
 
-    // Cozy knit brushed-gold scarf
-    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.052, 10, 22), goldMat);
+    // Cozy knit scarf
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.205, 0.055, 10, 24), knitGoldMat);
     scarf.rotation.x = Math.PI / 2;
-    scarf.position.set(0, 0.25, 0);
+    scarf.position.set(0, 0.24, 0);
     tTorso.add(scarf);
-    const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.045, 0.09), goldMat);
-    scarfTail.position.set(-0.24, 0.22, 0.14);
-    scarfTail.rotation.z = 0.28;
+    const scarfTail = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.16, 6, 10), knitGoldMat);
+    scarfTail.position.set(-0.22, 0.19, 0.14);
+    scarfTail.rotation.z = 0.65;
     tTorso.add(scarfTail);
 
-    // Teddy Legs (pivoted at hip joints!)
+    // Teddy legs
     const tLegs: THREE.Group[] = [];
     [-0.14, 0.14].forEach((zOff) => {
       const hip = new THREE.Group();
-      hip.position.set(0, 0.26, zOff);
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.12, 6, 12), teddyMat);
+      hip.position.set(0, 0.27, zOff);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.086, 0.12, 8, 14), teddyMat);
       leg.position.set(0, -0.14, 0);
       leg.castShadow = true;
-      hip.add(leg);
+      const paw = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), creamMat);
+      paw.scale.set(1.15, 0.55, 0.92);
+      paw.position.set(0.04, -0.23, 0);
+      hip.add(leg, paw);
       teddy.add(hip);
       tLegs.push(hip);
     });
 
-    // Teddy Arms reaching forward holding rope (pivoted at shoulders!)
-    const tArms: THREE.Group[] = [];
-    [-0.22, 0.22].forEach((zOff) => {
-      const sh = new THREE.Group();
-      sh.position.set(0.08, 0.14, zOff);
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.18, 6, 12), teddyMat);
-      arm.rotation.z = -1.25;
-      arm.position.set(0.13, -0.04, 0);
-      arm.castShadow = true;
-      sh.add(arm);
-      tTorso.add(sh);
-      tArms.push(sh);
-    });
+    // Teddy arms gripping the rope along z = +0.23
+    const tArmNear = new THREE.Group();
+    tArmNear.position.set(0.05, 0.12, 0.22);
+    const tArmNearMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.19, 6, 12), teddyMat);
+    tArmNearMesh.rotation.z = -1.15;
+    tArmNearMesh.position.set(0.12, -0.03, 0.02);
+    tArmNearMesh.castShadow = true;
+    tArmNear.add(tArmNearMesh);
+    tTorso.add(tArmNear);
 
-    // Teddy Head + parented ears (NEVER detach!)
+    const tArmFar = new THREE.Group();
+    tArmFar.position.set(0.05, 0.12, -0.2);
+    const tArmFarMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.17, 6, 12), teddyMat);
+    tArmFarMesh.rotation.z = -0.8;
+    tArmFarMesh.position.set(0.1, -0.06, 0);
+    tArmFar.add(tArmFarMesh);
+    tTorso.add(tArmFar);
+
     const tHead = new THREE.Group();
-    tHead.position.set(0.02, 0.49, 0);
+    tHead.position.set(0.03, 0.48, 0);
     tTorso.add(tHead);
 
-    const tHeadMesh = new THREE.Mesh(new THREE.SphereGeometry(0.27, 22, 18), teddyMat);
+    const tHeadMesh = new THREE.Mesh(new THREE.SphereGeometry(0.275, 24, 20), teddyMat);
     tHeadMesh.castShadow = true;
     tHead.add(tHeadMesh);
 
-    const tSnout = new THREE.Mesh(new THREE.SphereGeometry(0.115, 16, 12), creamMat);
+    const tSnout = new THREE.Mesh(new THREE.SphereGeometry(0.118, 16, 12), creamMat);
     tSnout.scale.set(0.95, 0.72, 1.05);
-    tSnout.position.set(0.21, -0.05, 0);
+    tSnout.position.set(0.21, -0.055, 0);
     tHead.add(tSnout);
 
     const tNose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 10), darkNoseMat);
-    tNose.position.set(0.31, -0.02, 0);
+    tNose.scale.set(0.85, 0.85, 1.2);
+    tNose.position.set(0.315, -0.025, 0);
     tHead.add(tNose);
+    addCuteSmile(tHead, 0.27, -0.095, 0.9);
 
     [-0.19, 0.19].forEach((zOff) => {
-      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 12), teddyMat);
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.096, 14, 12), teddyMat);
       ear.position.set(-0.02, 0.22, zOff);
       ear.castShadow = true;
-      const earIn = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), creamMat);
+      const earIn = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 10), creamMat);
       earIn.position.set(0.04, 0.22, zOff);
       tHead.add(ear, earIn);
     });
-    addCuteEyesAndCheeks(tHead, 0.23, 0.04, 0, 0.115, 0xe8a59c, 0.036);
+    allEyes.push(...addProfileFace(tHead, 0.23, 0.045, 0.115, 0.037));
 
-    // 4. TABBY KITTEN (x = -0.45) — parented ears & swishing tail!
+    // ---------------------------------------------------------
+    // 3. TABBY KITTEN (x = +0.96) — plush marmalade with whiskers!
+    // ---------------------------------------------------------
     const kitten = new THREE.Group();
-    kitten.position.set(-0.45, 0, 0);
+    kitten.position.set(0.96, 0, 0);
     parade.add(kitten);
 
     const kTorso = new THREE.Group();
-    kTorso.position.set(0, 0.42, 0);
+    kTorso.position.set(0, 0.44, 0);
+    kTorso.rotation.z = -0.1;
     kitten.add(kTorso);
 
-    const kBody = new THREE.Mesh(new THREE.SphereGeometry(0.23, 20, 16), kittenMat);
-    kBody.scale.set(1.05, 1.05, 0.92);
+    const kBody = new THREE.Mesh(new THREE.SphereGeometry(0.235, 22, 18), kittenMat);
+    kBody.scale.set(1.04, 1.06, 0.92);
     kBody.castShadow = true;
     kTorso.add(kBody);
 
-    const kBelly = new THREE.Mesh(new THREE.SphereGeometry(0.15, 14, 12), creamMat);
+    const kBelly = new THREE.Mesh(new THREE.SphereGeometry(0.155, 14, 12), creamMat);
     kBelly.scale.set(0.6, 0.85, 0.82);
     kBelly.position.set(0.13, -0.03, 0);
     kTorso.add(kBelly);
 
-    // Kitten curved tail pivoted right inside hip!
+    // Swishing curved kitten tail
     const kTailPivot = new THREE.Group();
-    kTailPivot.position.set(-0.2, 0.05, 0);
+    kTailPivot.position.set(-0.2, 0.06, 0);
     const kTailCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(-0.16, 0.14, 0),
-      new THREE.Vector3(-0.18, 0.34, 0),
+      new THREE.Vector3(-0.15, 0.15, 0),
+      new THREE.Vector3(-0.17, 0.36, 0),
     ]);
-    const kTailMesh = new THREE.Mesh(new THREE.TubeGeometry(kTailCurve, 12, 0.042, 8, false), kittenMat);
+    const kTailMesh = new THREE.Mesh(new THREE.TubeGeometry(kTailCurve, 14, 0.043, 10, false), kittenMat);
     kTailMesh.castShadow = true;
     kTailPivot.add(kTailMesh);
     kTorso.add(kTailPivot);
@@ -563,133 +607,164 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
     [-0.12, 0.12].forEach((zOff) => {
       const hip = new THREE.Group();
       hip.position.set(0, 0.24, zOff);
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.12, 6, 10), kittenMat);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.068, 0.12, 6, 12), kittenMat);
       leg.position.set(0, -0.12, 0);
       leg.castShadow = true;
-      hip.add(leg);
+      const paw = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), creamMat);
+      paw.scale.set(1.15, 0.52, 0.9);
+      paw.position.set(0.03, -0.2, 0);
+      hip.add(leg, paw);
       kitten.add(hip);
       kLegs.push(hip);
     });
 
-    const kArms: THREE.Group[] = [];
-    [-0.17, 0.17].forEach((zOff) => {
-      const sh = new THREE.Group();
-      sh.position.set(0.07, 0.11, zOff);
-      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.15, 6, 10), kittenMat);
-      arm.rotation.z = -1.3;
-      arm.position.set(0.11, -0.02, 0);
-      sh.add(arm);
-      kTorso.add(sh);
-      kArms.push(sh);
-    });
+    // Kitten arms gripping rope at z = +0.21
+    const kArmNear = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.16, 6, 10), kittenMat);
+    kArmNear.rotation.z = -1.2;
+    kArmNear.position.set(0.14, 0.09, 0.2);
+    kTorso.add(kArmNear);
+
+    const kArmFar = new THREE.Mesh(new THREE.CapsuleGeometry(0.056, 0.15, 6, 10), kittenMat);
+    kArmFar.rotation.z = -0.8;
+    kArmFar.position.set(0.11, 0.05, -0.18);
+    kTorso.add(kArmFar);
 
     const kHead = new THREE.Group();
-    kHead.position.set(0.04, 0.38, 0);
+    kHead.position.set(0.04, 0.39, 0);
     kTorso.add(kHead);
 
-    const kHeadMesh = new THREE.Mesh(new THREE.SphereGeometry(0.24, 22, 18), kittenMat);
-    kHeadMesh.scale.set(1.0, 0.92, 1.05);
+    const kHeadMesh = new THREE.Mesh(new THREE.SphereGeometry(0.245, 24, 20), kittenMat);
+    kHeadMesh.scale.set(1.0, 0.92, 1.06);
     kHeadMesh.castShadow = true;
     kHead.add(kHeadMesh);
 
-    // Forehead tabby stripes
-    [-0.06, 0, 0.06].forEach((zOff) => {
-      const s = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.025, 0.03), stripeMat);
-      s.position.set(0.11, 0.19, zOff);
+    // Smooth curved forehead tabby markings (capsule arcs flush with head)
+    [-0.065, 0, 0.065].forEach((zOff) => {
+      const s = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.06, 4, 8), stripeMat);
+      s.rotation.z = Math.PI / 2 - 0.55;
+      s.position.set(0.11, 0.185, zOff);
       kHead.add(s);
     });
 
+    // Soft rounded cat ears with pink inner ears
     [-0.15, 0.15].forEach((zOff) => {
-      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.082, 0.16, 10), kittenMat);
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.088, 0.17, 14), kittenMat);
       ear.position.set(-0.01, 0.24, zOff);
-      ear.rotation.x = zOff < 0 ? 0.25 : -0.25;
+      ear.rotation.x = zOff < 0 ? 0.24 : -0.24;
       ear.castShadow = true;
-      kHead.add(ear);
+      const earIn = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.105, 10), innerPinkMat);
+      earIn.position.set(0.028, 0.23, zOff);
+      earIn.rotation.x = zOff < 0 ? 0.24 : -0.24;
+      kHead.add(ear, earIn);
     });
 
-    const kNose = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), new THREE.MeshStandardMaterial({ color: 0xc76d59 }));
+    const kNose = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), terracottaMat);
+    kNose.scale.set(0.9, 0.78, 1.2);
     kNose.position.set(0.24, -0.02, 0);
     kHead.add(kNose);
-    addCuteEyesAndCheeks(kHead, 0.21, 0.03, 0, 0.105, 0xe8a59c, 0.034);
+    addCuteSmile(kHead, 0.22, -0.068, 0.78);
 
-    // 5. GOLDEN LABRADOR PUPPY (x = +0.72) — lead tugger!
+    // Delicate cat whiskers
+    [-1, 1].forEach((side) => {
+      [-0.022, 0.012].forEach((wy, idx) => {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.003, 0.14, 6), whiskerMat);
+        w.rotation.x = Math.PI / 2;
+        w.rotation.z = side * (idx === 0 ? 0.12 : -0.14);
+        w.position.set(0.2, -0.04 + wy, side * 0.165);
+        kHead.add(w);
+      });
+    });
+    allEyes.push(...addProfileFace(kHead, 0.215, 0.032, 0.108, 0.035));
+
+    // ---------------------------------------------------------
+    // 4. GOLDEN LABRADOR PUPPY (x = +2.10) — lead tugger!
+    // ---------------------------------------------------------
     const pup = new THREE.Group();
-    pup.position.set(0.72, 0, 0);
+    pup.position.set(2.1, 0, 0);
     parade.add(pup);
 
     const pTorso = new THREE.Group();
-    pTorso.position.set(0, 0.43, 0);
+    pTorso.position.set(0, 0.44, 0);
     pup.add(pTorso);
 
-    const pBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.3, 10, 18), pupMat);
+    const pBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.225, 0.31, 12, 20), pupMat);
     pBody.rotation.z = Math.PI / 2;
     pBody.castShadow = true;
     pTorso.add(pBody);
 
     // Terracotta collar + shiny gold bell
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.042, 10, 22), terracottaMat);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.215, 0.044, 10, 24), terracottaMat);
     collar.rotation.y = Math.PI / 2;
     collar.position.set(0.2, 0.08, 0);
     pTorso.add(collar);
-    const bell = new THREE.Mesh(new THREE.SphereGeometry(0.055, 14, 12), goldMat);
-    bell.position.set(0.26, -0.09, 0);
+    const bell = new THREE.Mesh(new THREE.SphereGeometry(0.056, 14, 12), goldMat);
+    bell.position.set(0.26, -0.095, 0);
     pTorso.add(bell);
 
-    // Wagging curved tail pivoted inside rear hip!
+    // Wagging tail
     const pTailPivot = new THREE.Group();
     pTailPivot.position.set(-0.34, 0.09, 0);
     const pTailCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(-0.14, 0.14, 0),
-      new THREE.Vector3(-0.16, 0.32, 0),
+      new THREE.Vector3(-0.14, 0.15, 0),
+      new THREE.Vector3(-0.16, 0.34, 0),
     ]);
-    const pTail = new THREE.Mesh(new THREE.TubeGeometry(pTailCurve, 12, 0.052, 8, false), pupMat);
+    const pTail = new THREE.Mesh(new THREE.TubeGeometry(pTailCurve, 12, 0.052, 10, false), pupMat);
     pTail.castShadow = true;
     pTailPivot.add(pTail);
     pTorso.add(pTailPivot);
 
-    // 4 Walking puppy legs pivoted at shoulders/hips!
+    // 4 trotting legs with cream paws
     const pLegs: THREE.Group[] = [];
     [
-      [-0.2, 0.13],
-      [-0.2, -0.13],
-      [0.18, 0.13],
-      [0.18, -0.13],
+      [-0.2, 0.135],
+      [-0.2, -0.135],
+      [0.18, 0.135],
+      [0.18, -0.135],
     ].forEach(([lx, lz]) => {
       const hip = new THREE.Group();
-      hip.position.set(lx, 0.31, lz);
-      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.16, 6, 10), pupMat);
+      hip.position.set(lx, 0.32, lz);
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.16, 6, 12), pupMat);
       leg.position.set(0, -0.16, 0);
       leg.castShadow = true;
-      hip.add(leg);
+      const paw = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 8), creamMat);
+      paw.scale.set(1.15, 0.55, 0.92);
+      paw.position.set(0.03, -0.26, 0);
+      hip.add(leg, paw);
       pup.add(hip);
       pLegs.push(hip);
     });
 
-    // Puppy Head + floppy ears pivoted right at temples!
     const pHead = new THREE.Group();
-    pHead.position.set(0.32, 0.33, 0);
+    pHead.position.set(0.32, 0.34, 0);
     pTorso.add(pHead);
 
-    const pHeadMesh = new THREE.Mesh(new THREE.SphereGeometry(0.27, 22, 18), pupMat);
+    const pHeadMesh = new THREE.Mesh(new THREE.SphereGeometry(0.275, 24, 20), pupMat);
     pHeadMesh.castShadow = true;
     pHead.add(pHeadMesh);
 
-    const pMuzzle = new THREE.Mesh(new THREE.SphereGeometry(0.135, 16, 12), creamMat);
-    pMuzzle.scale.set(1.05, 0.78, 0.96);
+    const pMuzzle = new THREE.Mesh(new THREE.SphereGeometry(0.138, 16, 12), creamMat);
+    pMuzzle.scale.set(1.06, 0.78, 0.96);
     pMuzzle.position.set(0.22, -0.06, 0);
     pHead.add(pMuzzle);
 
     const pNose = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 10), darkNoseMat);
-    pNose.position.set(0.35, -0.02, 0);
+    pNose.scale.set(0.9, 0.85, 1.2);
+    pNose.position.set(0.355, -0.02, 0);
     pHead.add(pNose);
 
+    addCuteSmile(pHead, 0.29, -0.105, 0.95);
+    const pTongue = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 8), tongueMat);
+    pTongue.scale.set(0.85, 1.2, 0.8);
+    pTongue.position.set(0.31, -0.13, 0);
+    pHead.add(pTongue);
+
     const pEars: THREE.Group[] = [];
-    [-0.24, 0.24].forEach((zOff) => {
+    [-0.245, 0.245].forEach((zOff) => {
       const earPivot = new THREE.Group();
       earPivot.position.set(0.02, 0.13, zOff);
-      const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.19, 6, 10), pupEarMat);
-      ear.scale.set(0.9, 1.0, 0.45);
+      const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.078, 0.19, 8, 12), pupEarMat);
+      ear.scale.set(0.92, 1.0, 0.45);
       ear.position.set(-0.02, -0.14, zOff > 0 ? 0.02 : -0.02);
       ear.rotation.z = -0.18;
       ear.castShadow = true;
@@ -697,97 +772,122 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
       pHead.add(earPivot);
       pEars.push(earPivot);
     });
-    addCuteEyesAndCheeks(pHead, 0.23, 0.05, 0, 0.125, 0xe8a59c, 0.039);
+    allEyes.push(...addProfileFace(pHead, 0.235, 0.055, 0.125, 0.04));
 
-    // 6. CONTINUOUS 3D BRAIDED TWINE ROPE (Duck -> Cart -> Teddy -> Cat -> Pup -> Card Eyelet)
+    // ---------------------------------------------------------
+    // 5. WOODEN PULL-ALONG DUCK ON WHEELS (x = +3.35) — cheerful scout!
+    // ---------------------------------------------------------
+    const duckGroup = new THREE.Group();
+    duckGroup.position.set(3.35, 0, 0);
+    parade.add(duckGroup);
+
+    const duckBase = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.1, 0.44), oakMat);
+    duckBase.position.set(0, 0.19, 0);
+    duckBase.castShadow = true;
+    duckGroup.add(duckBase);
+
+    [
+      [-0.23, 0.14, 0.24],
+      [0.23, 0.14, 0.24],
+      [-0.23, 0.14, -0.24],
+      [0.23, 0.14, -0.24],
+    ].forEach(([wx, wy, wz]) => {
+      const w = buildSpokedWheel(0.14, 0.06, oakMat, darkWoodMat);
+      w.position.set(wx, wy, wz);
+      duckGroup.add(w);
+      wheels.push(w);
+    });
+
+    const duckBodyGroup = new THREE.Group();
+    duckBodyGroup.position.set(0, 0.24, 0);
+    duckGroup.add(duckBodyGroup);
+
+    const duckBody = new THREE.Mesh(new THREE.SphereGeometry(0.245, 22, 18), duckMat);
+    duckBody.scale.set(1.26, 0.88, 0.84);
+    duckBody.position.set(-0.04, 0.18, 0);
+    duckBody.castShadow = true;
+    duckBodyGroup.add(duckBody);
+
+    // Cute wing accent
+    [-0.19, 0.19].forEach((zOff) => {
+      const wing = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 10), duckMat);
+      wing.scale.set(1.2, 0.65, 0.35);
+      wing.position.set(-0.06, 0.19, zOff);
+      duckBodyGroup.add(wing);
+    });
+
+    const duckTail = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.21, 12), duckMat);
+    duckTail.rotation.z = 1.05;
+    duckTail.position.set(-0.33, 0.26, 0);
+    duckBodyGroup.add(duckTail);
+
+    // Sage ribbon bow on duck's neck
+    const duckBow = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.028, 8, 18), sageMat);
+    duckBow.rotation.x = Math.PI / 2;
+    duckBow.position.set(0.12, 0.34, 0);
+    duckBodyGroup.add(duckBow);
+
+    const duckHead = new THREE.Group();
+    duckHead.position.set(0.19, 0.48, 0);
+    duckBodyGroup.add(duckHead);
+
+    const dHeadMesh = new THREE.Mesh(new THREE.SphereGeometry(0.195, 20, 16), duckMat);
+    dHeadMesh.castShadow = true;
+    duckHead.add(dHeadMesh);
+
+    const dTuft = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.12, 10), duckMat);
+    dTuft.position.set(-0.02, 0.21, 0);
+    dTuft.rotation.z = 0.25;
+    duckHead.add(dTuft);
+
+    // Warm matte orange duck beak (NOT metallic!)
+    const beak = new THREE.Mesh(new THREE.SphereGeometry(0.1, 14, 10), beakMat);
+    beak.scale.set(1.35, 0.48, 0.88);
+    beak.position.set(0.22, -0.02, 0);
+    duckHead.add(beak);
+    allEyes.push(...addProfileFace(duckHead, 0.145, 0.045, 0.095, 0.031));
+
+    // ---------------------------------------------------------
+    // 6. TAUT 3D BRAIDED TWINE ROPE — physically held in paws along z = +0.23!
+    // Card right eyelet (-0.98) -> Teddy paw (-0.08) -> Kitten paw (+0.96) -> Puppy harness (+2.25) -> Duck lead (+2.98)
+    // ---------------------------------------------------------
     const ropeCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-3.68, 0.36, 0),
-      new THREE.Vector3(-3.2, 0.34, 0),
-      new THREE.Vector3(-2.22, 0.42, 0),
-      new THREE.Vector3(-1.26, 0.56, 0),
-      new THREE.Vector3(-0.2, 0.49, 0),
-      new THREE.Vector3(0.94, 0.5, 0),
-      new THREE.Vector3(1.48, 0.56, 0),
-      new THREE.Vector3(1.88, 0.66, 0),
+      new THREE.Vector3(-0.98, 0.68, 0.08),
+      new THREE.Vector3(-0.56, 0.6, 0.19),
+      new THREE.Vector3(0.06, 0.59, 0.24),
+      new THREE.Vector3(0.55, 0.54, 0.24),
+      new THREE.Vector3(1.12, 0.54, 0.22),
+      new THREE.Vector3(1.65, 0.52, 0.18),
+      new THREE.Vector3(2.26, 0.52, 0.15),
+      new THREE.Vector3(2.74, 0.38, 0.1),
+      new THREE.Vector3(3.0, 0.24, 0.02),
     ]);
     const ropeMesh = new THREE.Mesh(
-      new THREE.TubeGeometry(ropeCurve, 64, 0.034, 8, false),
-      new THREE.MeshStandardMaterial({ map: twineTex, roughness: 0.9 })
+      new THREE.TubeGeometry(ropeCurve, 72, 0.032, 8, false),
+      new THREE.MeshStandardMaterial({ map: twineTex, roughness: 0.88 })
     );
     ropeMesh.castShadow = true;
     parade.add(ropeMesh);
 
-    // 7. 3D PERFORATED REWARD PASS CARD (x = +2.85)
-    const cardGroup = new THREE.Group();
-    cardGroup.position.set(2.86, 0.68, 0);
-    parade.add(cardGroup);
-
-    const sideMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd3, roughness: 0.8 });
-    const frontMat = new THREE.MeshStandardMaterial({ map: cardTex, roughness: 0.65 });
-    const cardMesh = new THREE.Mesh(new THREE.BoxGeometry(1.96, 1.2, 0.065), [
-      sideMat, sideMat, sideMat, sideMat, frontMat, sideMat,
-    ]);
-    cardMesh.castShadow = true;
-    cardGroup.add(cardMesh);
-
-    // Brass eyelet physically mounted on card's left edge
-    const eyelet = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.022, 10, 18), goldMat);
-    eyelet.position.set(-0.98, -0.02, 0);
-    cardGroup.add(eyelet);
-
-    // 3D Brushed-Gold Stamp Imprint (appears on slam!)
-    const stampMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.26, 0.54),
-      new THREE.MeshBasicMaterial({ map: stampTex, transparent: true, opacity: 0 })
-    );
-    stampMesh.position.set(0.02, 0.02, 0.048);
-    stampMesh.rotation.z = -0.1;
-    cardGroup.add(stampMesh);
-
-    // 18 3D Tumbling Confetti Chips
-    const confettiColors = [0xb58a42, 0x2d6a4f, 0xc76d59, 0x1f1a17, 0xe6dfd3];
-    const confettiChips: Array<{
-      mesh: THREE.Mesh;
-      vx: number;
-      vy: number;
-      vz: number;
-      rx: number;
-      ry: number;
-    }> = [];
-    for (let i = 0; i < 18; i++) {
-      const chip = new THREE.Mesh(
-        new THREE.BoxGeometry(0.09, 0.055, 0.014),
-        new THREE.MeshStandardMaterial({ color: confettiColors[i % confettiColors.length], roughness: 0.6 })
-      );
-      chip.visible = false;
-      cardGroup.add(chip);
-      confettiChips.push({
-        mesh: chip,
-        vx: (Math.random() - 0.5) * 2.8,
-        vy: 1.5 + Math.random() * 1.9,
-        vz: (Math.random() - 0.5) * 1.2,
-        rx: (Math.random() - 0.5) * 8,
-        ry: (Math.random() - 0.5) * 8,
-      });
-    }
-
-    // ResizeObserver for crisp responsive rendering
+    // Responsive aspect-aware framing
     const resize = () => {
       const w = container.clientWidth || 560;
       const h = container.clientHeight || 220;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
-      // Pull camera slightly back on narrow mobile widths so whole crew fits comfortably
-      camera.position.z = w < 460 ? 14.5 : w < 640 ? 11.4 : 9.4;
+      const targetWidthUnits = 7.4;
+      const vFovRad = (camera.fov * Math.PI) / 180;
+      const neededZForWidth = targetWidthUnits / (2 * Math.tan(vFovRad / 2) * Math.max(0.8, camera.aspect));
+      camera.position.z = Math.max(8.8, Math.min(16.5, neededZForWidth));
       camera.updateProjectionMatrix();
     };
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(container);
 
-    // Animation loop state
     let rafId = 0;
     let startTime = performance.now();
+    let lastNow = startTime;
     let firedComplete = false;
     let confettiLaunched = false;
 
@@ -800,7 +900,10 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
     };
 
     const renderFrame = (now: number) => {
-      const cycleLen = autoLoop ? 5.6 : 3.4;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
+      lastNow = now;
+
+      const cycleLen = autoLoop ? 5.8 : 3.5;
       let t = (now - startTime) / 1000;
 
       if (reducedMotion) {
@@ -810,7 +913,7 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
         renderer.render(scene, camera);
         if (!firedComplete) {
           firedComplete = true;
-          onComplete?.();
+          onCompleteRef.current?.();
         }
         return;
       }
@@ -823,88 +926,105 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
         t = cycleLen;
         if (!firedComplete) {
           firedComplete = true;
-          onComplete?.();
+          onCompleteRef.current?.();
         }
       }
 
-      // Phase timings: 0..2.1s trot in -> 2.1..2.5s stamp slam -> 2.5..4.6s hold -> 4.6..5.6s glide out
+      // Phase timings: 0..2.1s pull in (Left -> Right) -> 2.15s stamp slam -> hold -> 4.8..5.8s exit right
       let paradeX = 0;
       let isWalking = false;
+      let walkSpeed = 0;
       if (t < 2.1) {
         const p = t / 2.1;
-        // EaseOutBack overshoot spring stop!
-        const c1 = 1.15;
+        const c1 = 1.1;
         const c3 = c1 + 1;
         const eased = 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2);
-        paradeX = -7.8 + 7.8 * eased;
+        paradeX = -7.6 + 7.6 * eased;
         isWalking = true;
-      } else if (autoLoop && t > 4.65) {
-        const p = (t - 4.65) / 0.95;
+        walkSpeed = Math.max(0.2, 1 - p * 0.65);
+      } else if (autoLoop && t > 4.75) {
+        const p = (t - 4.75) / 1.05;
         paradeX = 8.4 * (p * p);
         isWalking = true;
+        walkSpeed = 0.6 + p * 1.1;
       }
 
       parade.position.x = paradeX;
 
-      // Natural walk cycle — every part rotates cleanly around its parent joint!
-      const walkFreq = 12.5;
-      const walkAmp = isWalking ? 1 : 0.12;
+      const walkFreq = 12.2;
+      const walkAmp = isWalking ? 1 : 0.1;
       const phase = t * walkFreq;
 
-      wheels.forEach((w) => {
-        if (isWalking) w.rotation.z -= 0.14;
-      });
+      // Delta-time wheel spin (identical speed on 60Hz & 144Hz monitors!)
+      if (isWalking) {
+        wheels.forEach((w) => {
+          w.rotation.z -= 7.8 * dt * walkSpeed;
+        });
+      }
 
-      duckBodyGroup.position.y = 0.25 + Math.abs(Math.sin(phase * 0.9)) * 0.03 * walkAmp;
-      tTorso.position.y = 0.48 + Math.abs(Math.sin(phase)) * 0.055 * walkAmp;
-      kTorso.position.y = 0.42 + Math.abs(Math.sin(phase + 0.8)) * 0.05 * walkAmp;
-      pTorso.position.y = 0.43 + Math.abs(Math.sin(phase + 1.5)) * 0.055 * walkAmp;
+      duckBodyGroup.position.y = 0.24 + Math.abs(Math.sin(phase * 0.9)) * 0.028 * walkAmp;
+      tTorso.position.y = 0.5 + Math.abs(Math.sin(phase)) * 0.05 * walkAmp;
+      kTorso.position.y = 0.44 + Math.abs(Math.sin(phase + 0.8)) * 0.048 * walkAmp;
+      pTorso.position.y = 0.44 + Math.abs(Math.sin(phase + 1.5)) * 0.052 * walkAmp;
+
+      // Forward tug lean while pulling, upright proud stance on arrival
+      const lean = isWalking ? -0.14 : -0.02;
+      tTorso.rotation.z = lean;
+      kTorso.rotation.z = lean * 0.9;
 
       // Head nods & floppy ears
+      duckHead.rotation.z = Math.sin(phase * 0.9) * 0.05 * walkAmp;
       tHead.rotation.z = Math.sin(phase) * 0.06 * walkAmp;
       kHead.rotation.z = Math.sin(phase + 0.7) * 0.07 * walkAmp;
       pHead.rotation.z = Math.sin(phase + 1.2) * 0.08 * walkAmp;
-      pEars[0].rotation.z = Math.sin(phase * 1.1) * 0.22 * walkAmp;
-      pEars[1].rotation.z = Math.sin(phase * 1.1 + 0.4) * 0.22 * walkAmp;
+      pEars[0].rotation.z = Math.sin(phase * 1.1) * 0.2 * walkAmp;
+      pEars[1].rotation.z = Math.sin(phase * 1.1 + 0.4) * 0.2 * walkAmp;
 
-      // Happy tail wags
-      kTailPivot.rotation.z = Math.sin(t * 9) * 0.22;
-      pTailPivot.rotation.z = Math.sin(t * 14) * 0.3;
+      // Joyful blinks every ~2.8s
+      const blinkPhase = t % 2.8;
+      const eyeScaleY = blinkPhase > 2.68 ? 0.14 : 1;
+      allEyes.forEach((eye) => {
+        eye.scale.y = eyeScaleY;
+      });
 
-      // Leg strides
-      tLegs[0].rotation.z = Math.sin(phase) * 0.48 * walkAmp;
-      tLegs[1].rotation.z = -Math.sin(phase) * 0.48 * walkAmp;
-      kLegs[0].rotation.z = Math.sin(phase + 0.9) * 0.46 * walkAmp;
-      kLegs[1].rotation.z = -Math.sin(phase + 0.9) * 0.46 * walkAmp;
-      pLegs[0].rotation.z = Math.sin(phase + 1.4) * 0.45 * walkAmp;
-      pLegs[1].rotation.z = -Math.sin(phase + 1.4) * 0.45 * walkAmp;
-      pLegs[2].rotation.z = -Math.sin(phase + 1.4) * 0.45 * walkAmp;
-      pLegs[3].rotation.z = Math.sin(phase + 1.4) * 0.45 * walkAmp;
+      // Happy tails
+      kTailPivot.rotation.z = Math.sin(t * 8.5) * 0.22;
+      pTailPivot.rotation.z = Math.sin(t * 14) * 0.32;
 
-      // Card gently sways while being pulled, settles crisp on stop
-      cardGroup.rotation.z = isWalking && t < 2.1 ? Math.sin(phase * 0.5) * 0.045 : 0;
-      cardGroup.rotation.y = isWalking && t < 2.1 ? -0.14 * (1 - t / 2.1) : Math.sin(t * 1.6) * 0.035;
+      // Coordinated leg strides
+      tLegs[0].rotation.z = Math.sin(phase) * 0.46 * walkAmp;
+      tLegs[1].rotation.z = -Math.sin(phase) * 0.46 * walkAmp;
+      kLegs[0].rotation.z = Math.sin(phase + 0.9) * 0.44 * walkAmp;
+      kLegs[1].rotation.z = -Math.sin(phase + 0.9) * 0.44 * walkAmp;
+      pLegs[0].rotation.z = Math.sin(phase + 1.4) * 0.44 * walkAmp;
+      pLegs[1].rotation.z = -Math.sin(phase + 1.4) * 0.44 * walkAmp;
+      pLegs[2].rotation.z = -Math.sin(phase + 1.4) * 0.44 * walkAmp;
+      pLegs[3].rotation.z = Math.sin(phase + 1.4) * 0.44 * walkAmp;
 
-      // Stamp slam at t = 2.12s
+      // Card tilts subtly while dragged, settles crisp & legible at rest
+      cardGroup.rotation.z = isWalking && t < 2.1 ? Math.sin(phase * 0.5) * 0.04 : 0;
+      cardGroup.rotation.y = isWalking && t < 2.1 ? 0.12 * (1 - t / 2.1) : Math.sin(t * 1.5) * 0.03;
+
+      // Stamp slam at t = 2.14s
       const stampMat = stampMesh.material as THREE.MeshBasicMaterial;
-      if (t >= 2.12) {
-        const sp = Math.min(1, (t - 2.12) / 0.28);
-        const sScale = 1 + (1 - sp) * 1.4;
+      if (t >= 2.14) {
+        const sp = Math.min(1, (t - 2.14) / 0.26);
+        const sScale = 1 + (1 - sp) * 1.35;
         stampMesh.scale.set(sScale, sScale, 1);
-        stampMat.opacity = Math.min(1, sp * 1.6);
+        stampMat.opacity = Math.min(1, sp * 1.7);
 
         if (!confettiLaunched) {
           confettiLaunched = true;
           confettiChips.forEach((c) => {
             c.mesh.visible = true;
-            c.mesh.position.set(0, 0, 0.08);
+            c.mesh.position.set(0.06, -0.1, 0.1);
           });
         }
-        const ct = t - 2.12;
+        const ct = t - 2.14;
         confettiChips.forEach((c) => {
-          c.mesh.position.x = c.vx * ct;
-          c.mesh.position.y = c.vy * ct - 3.6 * ct * ct;
-          c.mesh.position.z = 0.08 + c.vz * ct;
+          c.mesh.position.x = 0.06 + c.vx * ct;
+          c.mesh.position.y = -0.1 + c.vy * ct - 3.7 * ct * ct;
+          c.mesh.position.z = 0.1 + c.vz * ct;
           c.mesh.rotation.x = c.rx * ct;
           c.mesh.rotation.y = c.ry * ct;
           c.mesh.visible = c.mesh.position.y > -0.95;
@@ -925,6 +1045,7 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
     return () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      feltBump.dispose();
       woodTex.dispose();
       twineTex.dispose();
       cardTex.dispose();
@@ -939,7 +1060,7 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
       });
       renderer.dispose();
     };
-  }, [cafeName, offerLabel, stampStatus, codePreview, autoLoop, onComplete]);
+  }, [cafeName, offerLabel, stampStatus, codePreview, autoLoop, replayToken]);
 
   if (webglError) {
     return (
@@ -952,8 +1073,8 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
   return (
     <div
       ref={hostRef}
-      className={`w-full overflow-hidden ${compact ? 'h-[190px] sm:h-[225px]' : 'h-[240px] sm:h-[310px]'}`}
-      aria-label={`3D animated puppy, kitten, teddy cub, wooden cart, and wheeled duck pulling your ${offerLabel} pass from ${cafeName}`}
+      className={`w-full overflow-hidden ${compact ? 'h-[200px] sm:h-[235px]' : 'h-[245px] sm:h-[315px]'}`}
+      aria-label={`3D animated puppy, kitten, teddy cub, and wooden duck pulling your ${offerLabel} pass from ${cafeName}`}
     />
   );
 };

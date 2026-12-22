@@ -233,11 +233,22 @@ export const RandomCuteFriend3D: React.FC<RandomCuteFriend3DProps> = ({
       tailPivot.add(tail);
       root.add(tailPivot);
 
+      // Left arm (resting / gentle sway)
+      const armL = new THREE.Group();
+      armL.position.set(-0.32, 0.55, 0.08);
+      const al = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.2, 6, 10), pupMat);
+      al.rotation.z = 0.55;
+      al.position.set(-0.1, -0.04, 0);
+      al.castShadow = true;
+      armL.add(al);
+      root.add(armL);
+
       waveArm = new THREE.Group();
       waveArm.position.set(0.32, 0.55, 0.08);
       const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.2, 6, 10), pupMat);
       arm.rotation.z = -0.6;
       arm.position.set(0.1, 0.08, 0);
+      arm.castShadow = true;
       waveArm.add(arm);
       root.add(waveArm);
 
@@ -303,11 +314,22 @@ export const RandomCuteFriend3D: React.FC<RandomCuteFriend3DProps> = ({
       scarf.position.set(0, 0.69, 0);
       root.add(scarf);
 
+      // Left arm (resting / gentle sway)
+      const armL = new THREE.Group();
+      armL.position.set(-0.35, 0.54, 0.05);
+      const al = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.2, 6, 10), teddyMat);
+      al.rotation.z = 0.55;
+      al.position.set(-0.11, -0.04, 0);
+      al.castShadow = true;
+      armL.add(al);
+      root.add(armL);
+
       waveArm = new THREE.Group();
       waveArm.position.set(0.35, 0.54, 0.05);
       const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.2, 6, 10), teddyMat);
       arm.rotation.z = -0.6;
       arm.position.set(0.11, 0.08, 0);
+      arm.castShadow = true;
       waveArm.add(arm);
       root.add(waveArm);
 
@@ -379,11 +401,22 @@ export const RandomCuteFriend3D: React.FC<RandomCuteFriend3DProps> = ({
       tailPivot.add(tail);
       root.add(tailPivot);
 
+      // Left arm (resting / gentle sway)
+      const armL = new THREE.Group();
+      armL.position.set(-0.3, 0.52, 0.08);
+      const al = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.19, 6, 10), catMat);
+      al.rotation.z = 0.52;
+      al.position.set(-0.1, -0.04, 0);
+      al.castShadow = true;
+      armL.add(al);
+      root.add(armL);
+
       waveArm = new THREE.Group();
       waveArm.position.set(0.3, 0.52, 0.08);
       const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.19, 6, 10), catMat);
       arm.rotation.z = -0.58;
       arm.position.set(0.1, 0.08, 0);
+      arm.castShadow = true;
       waveArm.add(arm);
       root.add(waveArm);
 

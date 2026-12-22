@@ -217,8 +217,17 @@ body {
   100% { opacity: 0; transform: translate(var(--dx, 18px), var(--dy, -30px)) rotate(var(--rot, 140deg)) scale(0.9); }
 }
 
+@keyframes crewGentleTrot {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-3px) rotate(-0.35deg); }
+}
+
 .anim-crew-track {
-  animation: crewPullTrack 2.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: crewPullTrack 1.95s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+.anim-crew-trot {
+  transform-origin: bottom center;
+  animation: crewGentleTrot 0.36s ease-in-out infinite;
 }
 .anim-crew-bob {
   animation: crewTrotting 0.36s ease-in-out infinite;

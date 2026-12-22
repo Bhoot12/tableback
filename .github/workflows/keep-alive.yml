@@ -1,0 +1,16 @@
+name: Keep TableBack API Awake
+
+on:
+  schedule:
+    # Ping every 10 minutes so Render free tier never sleeps after 15 min idle
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Render API health check
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 https://tableback-api.onrender.com/api/health)
+          echo "Health check HTTP status: $STATUS"

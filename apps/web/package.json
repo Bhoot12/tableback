@@ -11,13 +11,15 @@
   "dependencies": {
     "@capacitor/android": "^6.2.4",
     "@capacitor/core": "^6.2.4",
+    "@types/three": "^0.188.0",
     "jsqr": "^1.4.0",
     "lucide-react": "^0.475.0",
     "qrcode.react": "^4.2.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^7.1.5",
-    "recharts": "^2.15.1"
+    "recharts": "^2.15.1",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^6.2.4",

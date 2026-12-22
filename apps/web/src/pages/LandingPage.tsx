@@ -5,7 +5,6 @@ import {
   Check,
   QrCode,
   CalendarHeart,
-  RotateCcw,
   ShieldCheck,
   X,
   AlertCircle,
@@ -35,7 +34,7 @@ export const LandingPage: React.FC = () => {
   const [plans, setPlans] = useState<PlanRow[]>([]);
   const [plansError, setPlansError] = useState(false);
   const [plansLoading, setPlansLoading] = useState(true);
-  const [previewToken, setPreviewToken] = useState(0);
+  const [previewToken] = useState(0);
 
   // Auth drawer/modal state
   const [authModal, setAuthModal] = useState<'none' | 'signup' | 'login'>('none');
@@ -235,22 +234,12 @@ export const LandingPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Interactive Mini-Preview of Post-Scan Animation */}
+            {/* Seamless Auto-Replaying 3D Three.js Reward Pass Scene (Zero Replay Button) */}
             <div className="lg:col-span-6">
-              <div className="tb-card p-5 sm:p-6">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-semibold text-[#1F1A17]">What your guest sees after scanning</p>
-                    <p className="text-xs text-[#6B6056]">Tap replay to watch the reward pass arrive.</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewToken((n) => n + 1)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#E6DFD3] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#1F1A17] transition hover:border-[#B58A42]"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    Replay
-                  </button>
+              <div className="tb-card overflow-hidden p-5 sm:p-6">
+                <div className="mb-1">
+                  <p className="text-sm font-semibold text-[#1F1A17]">What your guest sees after scanning</p>
+                  <p className="text-xs text-[#6B6056]">Live 3D reward pass delivery on every table scan.</p>
                 </div>
                 <CuteCrewPullAnimation
                   cafeName="Roast & Grain"
@@ -258,7 +247,7 @@ export const LandingPage: React.FC = () => {
                   stampStatus="READY"
                   codePreview="RGT-204"
                   compact
-                  showReplay={false}
+                  autoLoop
                   replayToken={previewToken}
                 />
               </div>

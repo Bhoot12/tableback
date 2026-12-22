@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, RotateCcw } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { CuteCrewPullAnimation } from '../components/CuteCrewPullAnimation';
 
 export const PreviewAnimationPage: React.FC = () => {
-  const [replayToken, setReplayToken] = useState(0);
   const [cafeName, setCafeName] = useState('Roast & Grain');
   const [offerLabel, setOfferLabel] = useState('20% OFF');
   const [codePreview, setCodePreview] = useState('RGT-482');
@@ -13,7 +12,7 @@ export const PreviewAnimationPage: React.FC = () => {
   return (
     <div className="paper-grain min-h-screen bg-[#FAF7F2] text-[#1F1A17]">
       <header className="mx-auto flex max-w-4xl items-center justify-between px-6 py-6">
-        <BrandLogo size="sm" subtext="Animation Preview" />
+        <BrandLogo size="sm" subtext="3D Animation Preview" />
         <Link
           to="/"
           className="inline-flex items-center gap-1.5 rounded-full border border-[#E6DFD3] bg-white px-4 py-2 text-xs font-medium text-[#1F1A17] transition hover:border-[#B58A42]"
@@ -26,21 +25,20 @@ export const PreviewAnimationPage: React.FC = () => {
       <main className="mx-auto max-w-4xl px-6 pb-20 pt-4">
         <div className="mb-8 max-w-xl">
           <h1 className="font-display text-3xl font-semibold tracking-tight text-[#1F1A17] sm:text-4xl">
-            Post-scan reward pull
+            Live 3D reward pass pull
           </h1>
           <p className="mt-2 text-[15px] leading-relaxed text-[#6B6056]">
-            The Labrador pup, tabby cat, teddy cub, wooden toy cart, and wheeled duck pull the braided twine rope to bring each guest’s perforated reward pass into view. Respects reduced-motion preferences automatically.
+            Built in real-time Three.js — the wooden duck on wheels, gift cart, teddy cub, tabby kitten, and golden puppy walk in sync with parented joints pulling each guest’s 3D reward pass card into view on a continuous loop.
           </p>
         </div>
 
-        <div className="tb-card p-6 sm:p-8">
+        <div className="tb-card overflow-hidden p-6 sm:p-8">
           <CuteCrewPullAnimation
             cafeName={cafeName}
             offerLabel={offerLabel}
             stampStatus="READY"
             codePreview={codePreview}
-            replayToken={replayToken}
-            showReplay
+            autoLoop
           />
 
           <div className="mt-6 grid grid-cols-1 gap-4 border-t border-[#E6DFD3] pt-6 sm:grid-cols-3">
@@ -71,20 +69,6 @@ export const PreviewAnimationPage: React.FC = () => {
                 maxLength={10}
               />
             </label>
-          </div>
-
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-[#6B6056]">
-              Coordinates locked on shared 720 × 220 grid with fill-box transform origins.
-            </p>
-            <button
-              type="button"
-              onClick={() => setReplayToken((n) => n + 1)}
-              className="tb-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-sm"
-            >
-              <RotateCcw className="h-4 w-4" strokeWidth={1.75} />
-              Replay animation
-            </button>
           </div>
         </div>
       </main>

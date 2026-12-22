@@ -378,7 +378,7 @@ export const CustomerPassPage: React.FC = () => {
                   offerLabel={stampText}
                   stampStatus="READY"
                   codePreview={pass.couponCode}
-                  showReplay={false}
+                  autoLoop={false}
                   replayToken={replayToken}
                   onComplete={() => setStage('pass')}
                 />

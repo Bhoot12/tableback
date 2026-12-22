@@ -131,6 +131,27 @@ export const AdminPage: React.FC = () => {
   const [testResult, setTestResult] = useState<string>('');
   const [testBusy, setTestBusy] = useState(false);
 
+  // Option B: Per-cafe Sender & Limits modal state
+  const [senderCafe, setSenderCafe] = useState<{ id: string; name: string; slug: string } | null>(null);
+  const [senderForm, setSenderForm] = useState({
+    waMode: 'central' as 'central' | 'dedicated',
+    waWabaId: '',
+    waPhoneNumberId: '',
+    waDisplayPhone: '',
+    waAccessToken: '',
+    waTokenHint: '',
+    emailMode: 'central_brevo' as 'central_brevo' | 'dedicated_brevo',
+    emailSender: '',
+    emailSenderName: '',
+    brevoApiKey: '',
+    emailSecretHint: '',
+    waMarketingRemaining: 200,
+    waUtilityRemaining: 300,
+    emailRemaining: 500,
+    smsRemaining: 0,
+  });
+  const [senderBusy, setSenderBusy] = useState(false);
+
   // Cron dry-run output
   const [cronOutput, setCronOutput] = useState<string>('');
 
@@ -297,6 +318,76 @@ export const AdminPage: React.FC = () => {
       setTestResult(JSON.stringify({ error: err instanceof Error ? err.message : 'Network error' }, null, 2));
     } finally {
       setTestBusy(false);
+    }
+  };
+
+  const openSenderModal = async (c: AdminCafe) => {
+    setSenderCafe({ id: c.id, name: c.name, slug: c.slug });
+    try {
+      const res = await apiFetch<{
+        channels: {
+          waMode: 'central' | 'dedicated';
+          waWabaId: string;
+          waPhoneNumberId: string;
+          waDisplayPhone: string;
+          waTokenHint: string;
+          emailMode: 'central_brevo' | 'dedicated_brevo';
+          emailSender: string;
+          emailSenderName: string;
+          emailSecretHint: string;
+        };
+        quota: {
+          waMarketingRemaining: number;
+          waUtilityRemaining: number;
+          emailRemaining: number;
+          smsRemaining: number;
+        } | null;
+      }>(`/api/admin/cafes/${c.id}/channels`, { scope: 'admin' });
+      setSenderForm({
+        ...res.channels,
+        waAccessToken: '',
+        brevoApiKey: '',
+        waMarketingRemaining: res.quota?.waMarketingRemaining ?? 0,
+        waUtilityRemaining: res.quota?.waUtilityRemaining ?? 0,
+        emailRemaining: res.quota?.emailRemaining ?? 0,
+        smsRemaining: res.quota?.smsRemaining ?? 0,
+      });
+    } catch (err) {
+      flash(err instanceof ApiError ? err.message : 'Could not load sender settings.', 'err');
+    }
+  };
+
+  const saveSenderSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!senderCafe) return;
+    setSenderBusy(true);
+    try {
+      await apiFetch(`/api/admin/cafes/${senderCafe.id}/channels`, {
+        method: 'PUT',
+        scope: 'admin',
+        body: JSON.stringify({
+          waMode: senderForm.waMode,
+          waWabaId: senderForm.waWabaId,
+          waPhoneNumberId: senderForm.waPhoneNumberId,
+          waDisplayPhone: senderForm.waDisplayPhone,
+          ...(senderForm.waAccessToken.trim() ? { waAccessToken: senderForm.waAccessToken.trim() } : {}),
+          emailMode: senderForm.emailMode,
+          emailSender: senderForm.emailSender,
+          emailSenderName: senderForm.emailSenderName,
+          ...(senderForm.brevoApiKey.trim() ? { brevoApiKey: senderForm.brevoApiKey.trim() } : {}),
+          waMarketingRemaining: Number(senderForm.waMarketingRemaining),
+          waUtilityRemaining: Number(senderForm.waUtilityRemaining),
+          emailRemaining: Number(senderForm.emailRemaining),
+          smsRemaining: Number(senderForm.smsRemaining),
+        }),
+      });
+      flash(`Saved dedicated sender & limits for ${senderCafe.name}.`);
+      setSenderCafe(null);
+      loadAll();
+    } catch (err) {
+      flash(err instanceof ApiError ? err.message : 'Save failed.', 'err');
+    } finally {
+      setSenderBusy(false);
     }
   };
 
@@ -518,6 +609,13 @@ export const AdminPage: React.FC = () => {
                         <td className="tabular-nums px-5 py-3.5 text-[#1F1A17]">{c.guests}</td>
                         <td className="tabular-nums px-5 py-3.5 text-[#6B6056]">{formatShortDate(c.planExpiresAt)}</td>
                         <td className="space-x-2 px-5 py-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openSenderModal(c)}
+                            className="rounded-lg border border-[#B58A42]/40 bg-[#F7F1E3] px-2.5 py-1 font-medium text-[#966F2F] hover:border-[#B58A42]"
+                          >
+                            Sender
+                          </button>
                           <button
                             type="button"
                             onClick={() => cafeAction(c.id, 'extend_30d')}
@@ -837,6 +935,118 @@ export const AdminPage: React.FC = () => {
           </div>
         )}
       </main>
+
+      {/* Option B: Dedicated Per-Cafe Sender & Limits Modal */}
+      {senderCafe && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1A17]/40 p-4" role="dialog" aria-modal="true">
+          <form
+            onSubmit={saveSenderSettings}
+            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#E6DFD3] bg-white p-6 space-y-5"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#E6DFD3] pb-3">
+              <div>
+                <h2 className="font-display text-xl font-semibold text-[#1F1A17]">
+                  Sender &amp; limits — {senderCafe.name}
+                </h2>
+                <p className="text-xs text-[#6B6056]">
+                  Encrypted at rest. Leave tokens blank to keep existing values; switch to central to use your master account.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSenderCafe(null)}
+                className="rounded-lg border border-[#E6DFD3] px-2.5 py-1 text-xs font-medium text-[#6B6056] hover:text-[#1F1A17]"
+              >
+                Close
+              </button>
+            </div>
+
+            {/* Dedicated WhatsApp */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-[#1F1A17]">WhatsApp sender</span>
+                <select
+                  className="rounded-lg border border-[#E6DFD3] bg-[#FAF7F2] px-2.5 py-1 text-xs"
+                  value={senderForm.waMode}
+                  onChange={(e) => setSenderForm({ ...senderForm, waMode: e.target.value as 'central' | 'dedicated' })}
+                >
+                  <option value="central">Shared central account</option>
+                  <option value="dedicated">Dedicated cafe number</option>
+                </select>
+              </div>
+              {senderForm.waMode === 'dedicated' && (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <input className="tb-input text-xs" placeholder="Phone Number ID" value={senderForm.waPhoneNumberId} onChange={(e) => setSenderForm({ ...senderForm, waPhoneNumberId: e.target.value })} />
+                  <input className="tb-input text-xs" placeholder="Display Phone (+91...)" value={senderForm.waDisplayPhone} onChange={(e) => setSenderForm({ ...senderForm, waDisplayPhone: e.target.value })} />
+                  <input className="tb-input text-xs" placeholder="WABA ID (optional)" value={senderForm.waWabaId} onChange={(e) => setSenderForm({ ...senderForm, waWabaId: e.target.value })} />
+                  <input
+                    className="tb-input text-xs"
+                    type="password"
+                    placeholder={senderForm.waTokenHint ? `Saved (${senderForm.waTokenHint})` : 'Meta Access Token'}
+                    value={senderForm.waAccessToken}
+                    onChange={(e) => setSenderForm({ ...senderForm, waAccessToken: e.target.value })}
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Dedicated Email */}
+            <div className="space-y-2.5 border-t border-[#E6DFD3] pt-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-[#1F1A17]">Email sender (Brevo)</span>
+                <select
+                  className="rounded-lg border border-[#E6DFD3] bg-[#FAF7F2] px-2.5 py-1 text-xs"
+                  value={senderForm.emailMode}
+                  onChange={(e) => setSenderForm({ ...senderForm, emailMode: e.target.value as 'central_brevo' | 'dedicated_brevo' })}
+                >
+                  <option value="central_brevo">Shared central email</option>
+                  <option value="dedicated_brevo">Dedicated cafe email</option>
+                </select>
+              </div>
+              {senderForm.emailMode === 'dedicated_brevo' && (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <input className="tb-input text-xs" placeholder="Cafe sender name" value={senderForm.emailSenderName} onChange={(e) => setSenderForm({ ...senderForm, emailSenderName: e.target.value })} />
+                  <input className="tb-input text-xs" type="email" placeholder="hello@theircafe.com" value={senderForm.emailSender} onChange={(e) => setSenderForm({ ...senderForm, emailSender: e.target.value })} />
+                  <input
+                    className="tb-input text-xs sm:col-span-2"
+                    type="password"
+                    placeholder={senderForm.emailSecretHint ? `Saved (${senderForm.emailSecretHint})` : 'Brevo API Key for this cafe'}
+                    value={senderForm.brevoApiKey}
+                    onChange={(e) => setSenderForm({ ...senderForm, brevoApiKey: e.target.value })}
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Custom Remaining Caps */}
+            <div className="space-y-2.5 border-t border-[#E6DFD3] pt-4">
+              <span className="text-sm font-semibold text-[#1F1A17]">Remaining message limits</span>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <label className="block">
+                  <span className="mb-1 block text-[11px] text-[#6B6056]">WA Mkt</span>
+                  <input type="number" className="tb-input tabular-nums text-xs" value={senderForm.waMarketingRemaining} onChange={(e) => setSenderForm({ ...senderForm, waMarketingRemaining: Number(e.target.value) })} />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11px] text-[#6B6056]">WA Util</span>
+                  <input type="number" className="tb-input tabular-nums text-xs" value={senderForm.waUtilityRemaining} onChange={(e) => setSenderForm({ ...senderForm, waUtilityRemaining: Number(e.target.value) })} />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11px] text-[#6B6056]">Email</span>
+                  <input type="number" className="tb-input tabular-nums text-xs" value={senderForm.emailRemaining} onChange={(e) => setSenderForm({ ...senderForm, emailRemaining: Number(e.target.value) })} />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11px] text-[#6B6056]">SMS</span>
+                  <input type="number" className="tb-input tabular-nums text-xs" value={senderForm.smsRemaining} onChange={(e) => setSenderForm({ ...senderForm, smsRemaining: Number(e.target.value) })} />
+                </label>
+              </div>
+            </div>
+
+            <button type="submit" disabled={senderBusy} className="tb-btn-primary w-full py-3 text-sm">
+              {senderBusy ? 'Saving…' : 'Save sender & limits'}
+            </button>
+          </form>
+        </div>
+      )}
     </div>
   );
 };

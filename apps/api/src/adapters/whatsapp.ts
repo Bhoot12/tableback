@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { normalizeIndianMobile10 } from '../services/sms/types.js';
+import { decryptSecret } from '../lib/crypto.js';
 
 export type WaTemplateCategory = 'UTILITY' | 'MARKETING';
 
@@ -80,11 +81,19 @@ export async function sendWhatsAppMessage(input: {
     };
   }
 
+  // Option B: prefer dedicated per-cafe Meta WhatsApp sender (encrypted by founder in /admin)
+  const dedicatedToken = decryptSecret(input.channels?.wa_token_enc);
+  const dedicatedPhoneId = input.channels?.wa_phone_number_id?.trim() || null;
+  const useDedicated = Boolean(dedicatedToken && dedicatedPhoneId);
+
   const env = getMetaWaEnv();
-  if (env.missing.length > 0) {
+  const activeToken = useDedicated ? dedicatedToken : env.token;
+  const activePhoneId = useDedicated ? dedicatedPhoneId : env.phoneNumberId;
+
+  if (!activeToken || !activePhoneId) {
     return {
       ok: false,
-      adapter: 'meta_cloud',
+      adapter: useDedicated ? 'meta_cloud_dedicated' : 'meta_cloud',
       category,
       status: 'MISSING_CREDENTIAL',
       errorCode: 'MISSING_CREDENTIAL',
@@ -131,10 +140,10 @@ export async function sendWhatsAppMessage(input: {
   };
 
   try {
-    const res = await fetch(`https://graph.facebook.com/${env.graphVersion}/${env.phoneNumberId}/messages`, {
+    const res = await fetch(`https://graph.facebook.com/${env.graphVersion}/${activePhoneId}/messages`, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${env.token}`,
+        Authorization: `Bearer ${activeToken}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(payload),

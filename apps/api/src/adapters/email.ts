@@ -1,3 +1,5 @@
+import { decryptSecret } from '../lib/crypto.js';
+
 export function buildBrandedEmailHtml(input: {
   cafeName: string;
   accentColor: string;
@@ -78,11 +80,20 @@ export async function sendEmailMessage(input: {
     couponCode: input.couponCode,
   });
 
+  // Option B: prefer dedicated per-cafe Brevo sender (encrypted by founder in /admin)
+  const dedicatedKey = decryptSecret(input.channels?.email_secret_enc);
+  const dedicatedSender = input.channels?.email_sender?.trim() || null;
+  const dedicatedName = input.channels?.email_sender_name?.trim() || input.cafeName;
+  const useDedicated = Boolean(dedicatedKey && dedicatedSender);
+
   const env = getBrevoEnv();
-  if (env.missing.length > 0) {
+  const activeKey = useDedicated ? dedicatedKey : env.apiKey;
+  const activeSender = useDedicated ? dedicatedSender : env.senderEmail;
+
+  if (!activeKey || !activeSender) {
     return {
       ok: false,
-      adapter: 'brevo',
+      adapter: useDedicated ? 'brevo_dedicated' : 'brevo',
       status: 'MISSING_CREDENTIAL',
       errorCode: 'MISSING_CREDENTIAL',
       htmlBody,
@@ -90,9 +101,9 @@ export async function sendEmailMessage(input: {
     };
   }
 
-  const displayName = `${input.cafeName} via TableBack`;
+  const displayName = useDedicated ? dedicatedName : `${input.cafeName} via TableBack`;
   const payload: Record<string, unknown> = {
-    sender: { name: displayName, email: env.senderEmail },
+    sender: { name: displayName, email: activeSender },
     to: [{ email: input.to }],
     subject: input.subject,
     htmlContent: htmlBody,
@@ -105,7 +116,7 @@ export async function sendEmailMessage(input: {
     const res = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
       headers: {
-        'api-key': env.apiKey!,
+        'api-key': activeKey,
         'Content-Type': 'application/json',
         accept: 'application/json',
       },

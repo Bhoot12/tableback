@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { AppDb } from '../db/client.js';
 import { apiError, requireRole, SESSION_COOKIE_NAME, signSession } from '../lib/auth.js';
-import { hashPin, newId } from '../lib/crypto.js';
+import { encryptSecret, hashPin, maskSecret, newId } from '../lib/crypto.js';
 import { listPlanConfigs, PLANS, TOPUP_PACKS, updatePlanConfig, type PlanTier, type TopUpPackId } from '../services/plans.js';
 import { getCurrentMonthKey, getQuotaSnapshot } from '../services/quota.js';
 import { finalizeApprovedPayment } from '../adapters/payments.js';
@@ -459,6 +459,139 @@ export function createAdminRouter(db: AppDb): Router {
       "INSERT INTO audit_logs (id, actor_role, action, details_json, created_at) VALUES (?, 'super_admin', 'UPDATE_PLAN_CONFIG', ?, ?)"
     ).run(newId('aud'), JSON.stringify({ tier, ...parsed.data }), new Date().toISOString());
     res.json({ ok: true, plan: updated });
+  });
+
+  // --- OPTION B: DEDICATED PER-CAFE SENDER SETUP (FOUNDER-ONLY, ENCRYPTED) ---
+  router.get('/cafes/:id/channels', (req, res) => {
+    const cafeId = req.params.id;
+    const cafe = db.prepare('SELECT id, name, slug FROM cafes WHERE id = ?').get(cafeId) as
+      | { id: string; name: string; slug: string }
+      | undefined;
+    if (!cafe) {
+      apiError(res, 404, 'CAFE_NOT_FOUND', 'Cafe not found');
+      return;
+    }
+    const ch = db.prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?').get(cafeId) as
+      | Record<string, string | null>
+      | undefined;
+    const quota = db.prepare('SELECT * FROM tenant_quotas WHERE cafe_id = ?').get(cafeId) as
+      | Record<string, number | string>
+      | undefined;
+    res.json({
+      cafe,
+      channels: {
+        waMode: ch?.wa_mode || 'central',
+        waWabaId: ch?.wa_waba_id || '',
+        waPhoneNumberId: ch?.wa_phone_number_id || '',
+        waDisplayPhone: ch?.wa_display_phone || '',
+        waTokenHint: ch?.wa_token_hint || '',
+        emailMode: ch?.email_mode || 'central_brevo',
+        emailSender: ch?.email_sender || '',
+        emailSenderName: ch?.email_sender_name || cafe.name,
+        emailSecretHint: ch?.email_secret_hint || '',
+      },
+      quota: quota
+        ? {
+            waMarketingRemaining: Number(quota.wa_marketing_remaining ?? 0),
+            waUtilityRemaining: Number(quota.wa_utility_remaining ?? 0),
+            emailRemaining: Number(quota.email_remaining ?? 0),
+            smsRemaining: Number(quota.sms_remaining ?? 0),
+          }
+        : null,
+    });
+  });
+
+  router.put('/cafes/:id/channels', (req, res) => {
+    const cafeId = req.params.id;
+    const cafe = db.prepare('SELECT id, name FROM cafes WHERE id = ?').get(cafeId) as
+      | { id: string; name: string }
+      | undefined;
+    if (!cafe) {
+      apiError(res, 404, 'CAFE_NOT_FOUND', 'Cafe not found');
+      return;
+    }
+    const parsed = z
+      .object({
+        waMode: z.enum(['central', 'dedicated']).optional(),
+        waWabaId: z.string().trim().max(100).optional(),
+        waPhoneNumberId: z.string().trim().max(100).optional(),
+        waDisplayPhone: z.string().trim().max(30).optional(),
+        waAccessToken: z.string().trim().max(600).optional(),
+        emailMode: z.enum(['central_brevo', 'dedicated_brevo']).optional(),
+        emailSender: z.string().trim().email().optional().or(z.literal('')),
+        emailSenderName: z.string().trim().max(80).optional(),
+        brevoApiKey: z.string().trim().max(300).optional(),
+        waMarketingRemaining: z.number().int().min(0).max(1000000).optional(),
+        waUtilityRemaining: z.number().int().min(0).max(1000000).optional(),
+        emailRemaining: z.number().int().min(0).max(1000000).optional(),
+        smsRemaining: z.number().int().min(0).max(1000000).optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      apiError(res, 422, 'VALIDATION_ERROR', parsed.error.issues[0]?.message || 'Invalid channel settings');
+      return;
+    }
+
+    const d = parsed.data;
+    const now = new Date().toISOString();
+    db.prepare('INSERT OR IGNORE INTO cafe_channels (cafe_id, updated_at) VALUES (?, ?)').run(cafeId, now);
+
+    const updates: Array<[string, string | null]> = [['updated_at', now]];
+    if (d.waMode !== undefined) updates.push(['wa_mode', d.waMode]);
+    if (d.waWabaId !== undefined) updates.push(['wa_waba_id', d.waWabaId || null]);
+    if (d.waPhoneNumberId !== undefined) updates.push(['wa_phone_number_id', d.waPhoneNumberId || null]);
+    if (d.waDisplayPhone !== undefined) updates.push(['wa_display_phone', d.waDisplayPhone || null]);
+    if (d.waAccessToken) {
+      updates.push(['wa_token_enc', encryptSecret(d.waAccessToken)]);
+      updates.push(['wa_token_hint', maskSecret(d.waAccessToken)]);
+    }
+    if (d.emailMode !== undefined) updates.push(['email_mode', d.emailMode]);
+    if (d.emailSender !== undefined) updates.push(['email_sender', d.emailSender || null]);
+    if (d.emailSenderName !== undefined) updates.push(['email_sender_name', d.emailSenderName || null]);
+    if (d.brevoApiKey) {
+      updates.push(['email_secret_enc', encryptSecret(d.brevoApiKey)]);
+      updates.push(['email_secret_hint', maskSecret(d.brevoApiKey)]);
+    }
+
+    const setSql = updates.map(([k]) => `${k} = ?`).join(', ');
+    db.prepare(`UPDATE cafe_channels SET ${setSql} WHERE cafe_id = ?`).run(
+      ...updates.map(([, v]) => v),
+      cafeId
+    );
+
+    if (
+      d.waMarketingRemaining !== undefined ||
+      d.waUtilityRemaining !== undefined ||
+      d.emailRemaining !== undefined ||
+      d.smsRemaining !== undefined
+    ) {
+      const qUpdates: Array<[string, number | string]> = [['updated_at', now]];
+      if (d.waMarketingRemaining !== undefined) qUpdates.push(['wa_marketing_remaining', d.waMarketingRemaining]);
+      if (d.waUtilityRemaining !== undefined) qUpdates.push(['wa_utility_remaining', d.waUtilityRemaining]);
+      if (d.emailRemaining !== undefined) qUpdates.push(['email_remaining', d.emailRemaining]);
+      if (d.smsRemaining !== undefined) qUpdates.push(['sms_remaining', d.smsRemaining]);
+      const qSql = qUpdates.map(([k]) => `${k} = ?`).join(', ');
+      db.prepare(`UPDATE tenant_quotas SET ${qSql} WHERE cafe_id = ?`).run(
+        ...qUpdates.map(([, v]) => v),
+        cafeId
+      );
+    }
+
+    db.prepare(
+      "INSERT INTO audit_logs (id, cafe_id, actor_role, action, details_json, created_at) VALUES (?, ?, 'super_admin', 'UPDATE_CAFE_CHANNELS', ?, ?)"
+    ).run(
+      newId('aud'),
+      cafeId,
+      JSON.stringify({
+        waMode: d.waMode,
+        emailMode: d.emailMode,
+        updatedWaToken: Boolean(d.waAccessToken),
+        updatedBrevoKey: Boolean(d.brevoApiKey),
+      }),
+      now
+    );
+
+    res.json({ ok: true });
   });
 
   // --- CREDIT LEDGER AUDIT ---

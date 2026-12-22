@@ -304,6 +304,7 @@ CREATE TABLE IF NOT EXISTS security_codes (
 -- Default Plan Configs (Super-Admin editable)
 INSERT INTO plan_configs (tier, name, price_monthly_inr, wa_marketing_cap, wa_utility_cap, email_cap, sms_cap)
 VALUES
+  ('test', 'Test Pass', 5, 10, 10, 20, 0),
   ('starter', 'Starter', 500, 200, 300, 500, 0),
   ('growth', 'Growth', 1000, 450, 600, 1500, 0),
   ('pro', 'Pro', 2000, 1000, 1500, 3000, 0)

@@ -121,7 +121,7 @@ export const AdminPage: React.FC = () => {
   const [newName, setNewName] = useState('');
   const [newSlug, setNewSlug] = useState('');
   const [newCity, setNewCity] = useState('');
-  const [newPlan, setNewPlan] = useState<'starter' | 'growth' | 'pro'>('starter');
+  const [newPlan, setNewPlan] = useState<'test' | 'starter' | 'growth' | 'pro'>('starter');
   const [newOwnerPin, setNewOwnerPin] = useState('');
   const [newCashierPin, setNewCashierPin] = useState('');
 
@@ -566,6 +566,7 @@ export const AdminPage: React.FC = () => {
                 <input className="tb-input" placeholder="slug-handle" value={newSlug} onChange={(e) => setNewSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))} required />
                 <input className="tb-input" placeholder="City" value={newCity} onChange={(e) => setNewCity(e.target.value)} required />
                 <select className="tb-input" value={newPlan} onChange={(e) => setNewPlan(e.target.value as typeof newPlan)}>
+                  <option value="test">Test Pass (₹5)</option>
                   <option value="starter">Starter (₹500)</option>
                   <option value="growth">Growth (₹1,000)</option>
                   <option value="pro">Pro (₹2,000)</option>

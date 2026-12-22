@@ -15,7 +15,7 @@ import { CuteCrewPullAnimation } from '../components/CuteCrewPullAnimation';
 import { apiFetch, ApiError, formatInr, setToken } from '../lib/api';
 
 interface PlanRow {
-  tier: 'starter' | 'growth' | 'pro';
+  tier: 'test' | 'starter' | 'growth' | 'pro';
   name: string;
   priceMonthlyInr: number;
   waMarketingCap: number;

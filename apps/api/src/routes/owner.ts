@@ -797,7 +797,7 @@ export function createOwnerRouter(db: AppDb): Router {
     const parsed = z
       .object({
         kind: z.enum(['plan', 'topup']),
-        planTier: z.enum(['starter', 'growth', 'pro']).optional(),
+        planTier: z.enum(['test', 'starter', 'growth', 'pro']).optional(),
         months: z.union([z.literal(1), z.literal(3)]).optional(),
         topupPack: z.enum(['wa_250', 'sms_500', 'email_2000']).optional(),
       })
@@ -871,7 +871,7 @@ export function createOwnerRouter(db: AppDb): Router {
     const parsed = z
       .object({
         kind: z.enum(['plan', 'topup']),
-        planTier: z.enum(['starter', 'growth', 'pro']).optional(),
+        planTier: z.enum(['test', 'starter', 'growth', 'pro']).optional(),
         months: z.union([z.literal(1), z.literal(3)]).optional(),
         topupPack: z.enum(['wa_250', 'sms_500', 'email_2000']).optional(),
         utrNumber: z.string().trim().regex(/^\d{12}$/, 'Enter a valid 12-digit UTR number'),

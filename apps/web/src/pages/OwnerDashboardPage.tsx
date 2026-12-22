@@ -113,7 +113,7 @@ interface CouponLookup {
 }
 
 interface PlanConfig {
-  tier: 'starter' | 'growth' | 'pro';
+  tier: 'test' | 'starter' | 'growth' | 'pro';
   name: string;
   priceMonthlyInr: number;
   waMarketingCap: number;
@@ -1426,7 +1426,7 @@ const BillingQuotasTab: React.FC<{
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [outbox, setOutbox] = useState<OutboxRow[]>([]);
   const [upiId, setUpiId] = useState('tableback@upi');
-  const [selectedTier, setSelectedTier] = useState<'starter' | 'growth' | 'pro'>('growth');
+  const [selectedTier, setSelectedTier] = useState<'test' | 'starter' | 'growth' | 'pro'>('growth');
   const [months, setMonths] = useState<1 | 3>(1);
   const [utr, setUtr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -1496,7 +1496,7 @@ const BillingQuotasTab: React.FC<{
 
   const activePlan = plans.find((p) => p.tier === selectedTier);
   const baseAmt = (activePlan?.priceMonthlyInr || 1000) * months;
-  const setupFee = months >= 3 ? 0 : 750;
+  const setupFee = months >= 3 || selectedTier === 'test' ? 0 : 750;
 
   return (
     <div className="space-y-6">

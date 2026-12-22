@@ -111,7 +111,7 @@ export function createAdminRouter(db: AppDb): Router {
         name: z.string().trim().min(2).max(80),
         slug: z.string().trim().min(2).max(40).regex(/^[a-z0-9-]+$/),
         city: z.string().trim().min(2).max(60).default('Bengaluru'),
-        planTier: z.enum(['starter', 'growth', 'pro']).default('starter'),
+        planTier: z.enum(['test', 'starter', 'growth', 'pro']).default('starter'),
         ownerPin: z.string().min(4).max(8).default('1234'),
         cashierPin: z.string().min(4).max(8).default('0000'),
         welcomeOfferTitle: z.string().min(2).max(80).default('20% OFF your next visit'),
@@ -287,7 +287,7 @@ export function createAdminRouter(db: AppDb): Router {
       .object({
         name: z.string().trim().min(2).max(80).optional(),
         city: z.string().trim().min(2).max(60).optional(),
-        planTier: z.enum(['starter', 'growth', 'pro']).optional(),
+        planTier: z.enum(['test', 'starter', 'growth', 'pro']).optional(),
         ownerPin: z.string().min(4).max(8).optional(),
         cashierPin: z.string().min(4).max(8).optional(),
       })
@@ -436,7 +436,7 @@ export function createAdminRouter(db: AppDb): Router {
 
   router.put('/plans/:tier', (req, res) => {
     const tier = req.params.tier as PlanTier;
-    if (!['starter', 'growth', 'pro'].includes(tier)) {
+    if (!['test', 'starter', 'growth', 'pro'].includes(tier)) {
       apiError(res, 404, 'PLAN_NOT_FOUND', 'Unknown plan tier');
       return;
     }

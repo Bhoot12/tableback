@@ -1,6 +1,6 @@
 import type { AppDb } from '../db/client.js';
 
-export type PlanTier = 'starter' | 'growth' | 'pro';
+export type PlanTier = 'test' | 'starter' | 'growth' | 'pro';
 export type TopUpPackId = 'wa_250' | 'sms_500' | 'email_2000';
 export type Channel = 'email' | 'whatsapp' | 'sms';
 export type CreditChannel = 'wa_marketing' | 'wa_utility' | 'email' | 'sms';
@@ -34,6 +34,21 @@ export const SETUP_FEE_INR = 750;
  * Authoritative runtime caps live in the DB table `plan_configs` (editable by Super-Admin).
  */
 export const PLANS: Record<PlanTier, PlanDefinition> = {
+  test: {
+    id: 'test',
+    name: 'Test Pass',
+    priceMonthlyInr: 5,
+    setupFeeInr: 0,
+    limits: { email: 20, whatsapp: 10, sms: 0 },
+    creditCaps: { wa_marketing: 10, wa_utility: 10, email: 20, sms: 0 },
+    perks: [
+      '₹5 live checkout & flow test',
+      '10 WhatsApp Marketing msgs/mo',
+      '10 WhatsApp Utility receipts/mo',
+      '20 Brevo Emails/mo',
+      'Zero setup fee',
+    ],
+  },
   starter: {
     id: 'starter',
     name: 'Starter',
@@ -183,7 +198,7 @@ export const TOPUP_PACKS: Record<TopUpPackId, TopUpDefinition> = {
 export function calculatePlanCheckout(tier: PlanTier, months: 1 | 3, db?: AppDb) {
   const planPrice = db ? getPlanConfig(db, tier).priceMonthlyInr : PLANS[tier].priceMonthlyInr;
   const baseTotal = planPrice * months;
-  const setupFeeWaived = months >= 3;
+  const setupFeeWaived = months >= 3 || tier === 'test';
   const setupFee = setupFeeWaived ? 0 : SETUP_FEE_INR;
   return {
     tier,

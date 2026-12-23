@@ -5,7 +5,7 @@ import { apiError, requireRole, SESSION_COOKIE_NAME, signSession } from '../lib/
 import { encryptSecret, hashPin, maskSecret, newId } from '../lib/crypto.js';
 import { listPlanConfigs, PLANS, TOPUP_PACKS, updatePlanConfig, type PlanTier, type TopUpPackId } from '../services/plans.js';
 import { getCurrentMonthKey, getQuotaSnapshot } from '../services/quota.js';
-import { addTopUpCredits, ensureTenantQuota } from '../services/creditGate.js';
+import { addTopUpCredits, ensureTenantQuota, refillTenantQuotaForPlan } from '../services/creditGate.js';
 import { finalizeApprovedPayment } from '../adapters/payments.js';
 import { runAutomationsForCafe } from '../services/automations.js';
 import { runScheduledJobs } from '../services/scheduler.js';
@@ -28,11 +28,13 @@ export function createAdminRouter(db: AppDb): Router {
       plan_expires_at: string;
     }>;
 
+    const planConfigs = listPlanConfigs(db);
+    const priceByTier = new Map(planConfigs.map((p) => [p.tier, p.priceMonthlyInr]));
     let mrrInr = 0;
     const nearCapCafes: Array<{ id: string; name: string; slug: string; channel: string; used: number; limit: number }> = [];
     for (const c of cafes) {
       if (c.plan_status === 'active') {
-        mrrInr += PLANS[c.plan_tier]?.priceMonthlyInr || 0;
+        mrrInr += priceByTier.get(c.plan_tier) ?? PLANS[c.plan_tier]?.priceMonthlyInr ?? 0;
       }
       const q = getQuotaSnapshot(db, c.id);
       if (q) {
@@ -303,20 +305,50 @@ export function createAdminRouter(db: AppDb): Router {
         name: z.string().trim().min(2).max(80).optional(),
         city: z.string().trim().min(2).max(60).optional(),
         planTier: z.enum(['test', 'starter', 'growth', 'pro']).optional(),
-        ownerPin: z.string().min(4).max(8).optional(),
-        cashierPin: z.string().min(4).max(8).optional(),
+        planStatus: z.enum(['active', 'suspended']).optional(),
+        refillQuota: z.boolean().optional(),
+        ownerPin: z.string().trim().regex(/^\d{4,8}$/, 'Owner PIN must be 4 to 8 digits').optional(),
+        cashierPin: z.string().trim().regex(/^\d{4,8}$/, 'Staff PIN must be 4 to 8 digits').optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) {
-      apiError(res, 422, 'VALIDATION_ERROR', 'Invalid cafe update fields');
+      apiError(res, 422, 'VALIDATION_ERROR', parsed.error.issues[0]?.message || 'Invalid cafe update fields');
       return;
     }
     const d = parsed.data;
+    if (d.ownerPin && d.cashierPin && d.ownerPin === d.cashierPin) {
+      apiError(res, 422, 'SAME_PIN', 'Owner PIN and Staff PIN must be different.');
+      return;
+    }
+    const existing = db.prepare('SELECT id, plan_tier FROM cafes WHERE id = ?').get(cafeId) as
+      | { id: string; plan_tier: PlanTier }
+      | undefined;
+    if (!existing) {
+      apiError(res, 404, 'CAFE_NOT_FOUND', 'Cafe not found');
+      return;
+    }
+
     if (d.name) db.prepare('UPDATE cafes SET name = ? WHERE id = ?').run(d.name, cafeId);
     if (d.city) db.prepare('UPDATE cafes SET city = ? WHERE id = ?').run(d.city, cafeId);
-    if (d.planTier) db.prepare('UPDATE cafes SET plan_tier = ? WHERE id = ?').run(d.planTier, cafeId);
-    if (d.ownerPin) db.prepare('UPDATE cafes SET owner_pin_hash = ? WHERE id = ?').run(hashPin(d.ownerPin), cafeId);
-    if (d.cashierPin) db.prepare('UPDATE cafes SET cashier_pin_hash = ? WHERE id = ?').run(hashPin(d.cashierPin), cafeId);
+    if (d.planStatus) db.prepare('UPDATE cafes SET plan_status = ? WHERE id = ?').run(d.planStatus, cafeId);
+    if (d.planTier) {
+      db.prepare('UPDATE cafes SET plan_tier = ? WHERE id = ?').run(d.planTier, cafeId);
+      if (d.refillQuota) {
+        refillTenantQuotaForPlan(db, cafeId, d.planTier, 'Admin plan switch');
+      }
+    }
+    if (d.ownerPin) {
+      const ownerHash = hashPin(d.ownerPin);
+      db.prepare('UPDATE cafes SET owner_pin_hash = ? WHERE id = ?').run(ownerHash, cafeId);
+      db.prepare("UPDATE users SET pin_hash = ? WHERE cafe_id = ? AND role = 'cafe_owner'").run(ownerHash, cafeId);
+    }
+    if (d.cashierPin) {
+      const cashierHash = hashPin(d.cashierPin);
+      db.prepare(
+        'UPDATE cafes SET cashier_pin_hash = ?, staff_pin_version = COALESCE(staff_pin_version, 1) + 1 WHERE id = ?'
+      ).run(cashierHash, cafeId);
+      db.prepare("UPDATE users SET pin_hash = ? WHERE cafe_id = ? AND role = 'cashier'").run(cashierHash, cafeId);
+    }
 
     db.prepare("INSERT INTO audit_logs (id, cafe_id, actor_role, action, details_json, created_at) VALUES (?, ?, 'admin', 'ADMIN_UPDATE_CAFE', ?, ?)").run(
       newId('aud'), cafeId, JSON.stringify({ fields: Object.keys(d) }), new Date().toISOString()

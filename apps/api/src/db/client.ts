@@ -360,7 +360,6 @@ export function initSchema(db: AppDb): void {
     CREATE INDEX IF NOT EXISTS idx_qr_passes_cafe ON qr_passes(cafe_id, status);
     CREATE INDEX IF NOT EXISTS idx_redemptions_cafe ON redemptions(cafe_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_message_logs_cafe ON message_logs(cafe_id, created_at);
-    CREATE INDEX IF NOT EXISTS idx_message_logs_provider_id ON message_logs(provider_message_id);
     CREATE INDEX IF NOT EXISTS idx_credit_ledger_cafe ON credit_ledger(cafe_id, created_at);
     CREATE INDEX IF NOT EXISTS idx_subscriptions_cafe ON subscriptions(cafe_id, status);
     CREATE INDEX IF NOT EXISTS idx_payments_status ON payments(status, created_at);
@@ -398,6 +397,7 @@ export function initSchema(db: AppDb): void {
   safeAddColumn('message_logs', 'idempotency_key', 'TEXT');
 
   db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_message_logs_provider_id ON message_logs(provider_message_id);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_message_logs_idempotency
     ON message_logs(idempotency_key)
     WHERE idempotency_key IS NOT NULL;

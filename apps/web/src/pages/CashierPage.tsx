@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import jsQR from 'jsqr';
 import {
@@ -14,12 +14,15 @@ import {
   LogOut,
   AlertCircle,
   Sparkles,
+  Clock,
+  Gift,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { StaffGuideModal } from '../components/QuickGuideModal';
-import { apiFetch, ApiError, formatInr, getSessionSlug, getToken, setToken } from '../lib/api';
+import { apiFetch, ApiError, formatInr, formatShortDate, getSessionSlug, getToken, setToken } from '../lib/api';
 
 interface CouponLookup {
+  customerId?: string;
   code: string;
   customerName: string;
   phoneMasked: string;
@@ -33,9 +36,36 @@ interface CouponLookup {
   alreadyRedeemed: boolean;
   redeemedAt: string | null;
   stampsCount: number;
+  totalVisits?: number;
+  totalSpend?: number;
   stampTarget: number;
   stampReward: string;
   stampCardEnabled: boolean;
+  stampRewardReady?: boolean;
+}
+
+interface SearchGuest {
+  id: string;
+  name: string;
+  phoneMasked: string;
+  couponCode: string;
+  alreadyRedeemed: boolean;
+  stampsCount: number;
+  totalVisits: number;
+}
+
+interface RecentActivity {
+  todayCount: number;
+  todayCollectedInr: number;
+  items: Array<{
+    id: string;
+    couponCode: string;
+    customerName: string;
+    billAmount: number;
+    stampAdded: number;
+    redeemedBy: string;
+    createdAt: string;
+  }>;
 }
 
 interface CafeMeta {
@@ -46,7 +76,9 @@ interface CafeMeta {
   accentColor: string;
 }
 
-function extractCouponCode(raw: string): string {
+const BILL_PRESETS = [200, 350, 500, 800, 1200];
+
+function extractLookupQuery(raw: string): string {
   const cleaned = raw.trim().toUpperCase();
   if (cleaned.includes('CODE=')) {
     return cleaned.split('CODE=')[1].split('&')[0].trim();
@@ -70,11 +102,13 @@ export const CashierPage: React.FC = () => {
 
   const [mode, setMode] = useState<'scan' | 'type'>('type');
   const [codeInput, setCodeInput] = useState('');
+  const [searchResults, setSearchResults] = useState<SearchGuest[]>([]);
   const [lookup, setLookup] = useState<CouponLookup | null>(null);
-  const [billAmount, setBillAmount] = useState('500');
+  const [billAmount, setBillAmount] = useState('');
   const [addStamp, setAddStamp] = useState(true);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recent, setRecent] = useState<RecentActivity | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -88,26 +122,14 @@ export const CashierPage: React.FC = () => {
     setAuthed(ok);
   }, [normalizedSlug]);
 
-  useEffect(() => {
-    if (!authed) return;
+  const loadRecent = useCallback(async () => {
     try {
-      if (!localStorage.getItem('tb_staff_tour_seen')) {
-        const timer = window.setTimeout(() => setGuideOpen(true), 450);
-        return () => window.clearTimeout(timer);
-      }
+      const res = await apiFetch<RecentActivity>('/api/cashier/recent', { scope: 'cashier' });
+      setRecent(res);
     } catch {
-      // ignore
+      // ignore silently
     }
-  }, [authed]);
-
-  const closeStaffTour = () => {
-    setGuideOpen(false);
-    try {
-      localStorage.setItem('tb_staff_tour_seen', '1');
-    } catch {
-      // ignore
-    }
-  };
+  }, []);
 
   useEffect(() => {
     if (!authed) return;
@@ -120,7 +142,24 @@ export const CashierPage: React.FC = () => {
           setAuthError(err.message);
         }
       });
-  }, [authed]);
+    loadRecent();
+  }, [authed, loadRecent]);
+
+  // Debounced smart search dropdown (name, phone, or code)
+  useEffect(() => {
+    if (!authed || mode !== 'type') return;
+    const q = codeInput.trim();
+    if (q.length < 2) {
+      setSearchResults([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      apiFetch<{ guests: SearchGuest[] }>(`/api/cashier/search?q=${encodeURIComponent(q)}`, { scope: 'cashier' })
+        .then((res) => setSearchResults(res.guests || []))
+        .catch(() => setSearchResults([]));
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [authed, mode, codeInput]);
 
   const stopCamera = () => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -135,9 +174,10 @@ export const CashierPage: React.FC = () => {
   useEffect(() => () => stopCamera(), []);
 
   const performLookup = async (rawCode: string) => {
-    const cleanCode = extractCouponCode(rawCode);
+    const cleanCode = extractLookupQuery(rawCode);
     if (!cleanCode) return;
     setCodeInput(cleanCode);
+    setSearchResults([]);
     setBusy(true);
     setStatusMsg(null);
     setLookup(null);
@@ -147,6 +187,7 @@ export const CashierPage: React.FC = () => {
         { scope: 'cashier' }
       );
       setLookup(res.coupon);
+      setCodeInput(res.coupon.code);
       setMode('type');
       stopCamera();
     } catch (err) {
@@ -158,7 +199,7 @@ export const CashierPage: React.FC = () => {
       }
       setStatusMsg({
         type: 'err',
-        text: err instanceof ApiError ? err.message : 'Coupon code not found for this cafe.',
+        text: err instanceof ApiError ? err.message : 'No pass found for that code or phone number.',
       });
     } finally {
       setBusy(false);
@@ -169,7 +210,7 @@ export const CashierPage: React.FC = () => {
     setCameraError('');
     setStatusMsg(null);
     if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError('Camera is unavailable here. Use "Upload QR Photo" or type the code.');
+      setCameraError('Camera is unavailable here. Use "Upload QR Photo" or search by code/phone.');
       return;
     }
     try {
@@ -206,7 +247,7 @@ export const CashierPage: React.FC = () => {
         rafRef.current = requestAnimationFrame(tick);
       }, 150);
     } catch {
-      setCameraError('Camera permission denied. Upload a QR screenshot or type the code manually.');
+      setCameraError('Camera permission denied. Upload a QR screenshot or search manually.');
       setCameraActive(false);
     }
   };
@@ -230,7 +271,7 @@ export const CashierPage: React.FC = () => {
         if (decoded?.data) {
           performLookup(decoded.data);
         } else {
-          setCameraError('Could not read a QR code from that photo. Try a clearer image or type the code.');
+          setCameraError('Could not read a QR code from that photo. Try a clearer image or search manually.');
         }
       };
       if (typeof reader.result === 'string') img.src = reader.result;
@@ -258,13 +299,15 @@ export const CashierPage: React.FC = () => {
     }
   };
 
+  const billIsEntered = billAmount.trim() !== '' && !Number.isNaN(Number(billAmount)) && Number(billAmount) >= 0;
+
   const handleRedeem = async () => {
     if (!lookup) return;
-    const numericBill = Number(billAmount);
-    if (Number.isNaN(numericBill) || numericBill < 0) {
-      setStatusMsg({ type: 'err', text: 'Enter a valid bill amount (0 or more).' });
+    if (!billIsEntered) {
+      setStatusMsg({ type: 'err', text: 'Enter the bill amount (or tap a quick preset) before redeeming.' });
       return;
     }
+    const numericBill = Number(billAmount);
     setBusy(true);
     setStatusMsg(null);
     try {
@@ -275,12 +318,19 @@ export const CashierPage: React.FC = () => {
         scope: 'cashier',
         body: JSON.stringify({ code: lookup.code, billAmount: numericBill, addStamp }),
       });
-      setLookup({ ...lookup, alreadyRedeemed: true, stampsCount: res.redemption.newStampCount });
+      setLookup({
+        ...lookup,
+        alreadyRedeemed: true,
+        stampsCount: res.redemption.newStampCount,
+        stampRewardReady: lookup.stampCardEnabled && res.redemption.newStampCount >= lookup.stampTarget,
+      });
       const discText =
         res.redemption.discountAmount && res.redemption.discountAmount > 0
           ? ` (Discount ${formatInr(res.redemption.discountAmount)} · Collect ${formatInr(res.redemption.billAmount)})`
           : ` (Bill ${formatInr(res.redemption.billAmount)})`;
       setStatusMsg({ type: 'ok', text: `Pass verified & redeemed!${discText}` });
+      setBillAmount('');
+      loadRecent();
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setToken('cashier', null);
@@ -299,17 +349,23 @@ export const CashierPage: React.FC = () => {
     setBusy(true);
     setStatusMsg(null);
     try {
-      const numericBill = Math.max(0, Number(billAmount) || 0);
+      const numericBill = billIsEntered ? Number(billAmount) : 0;
       const res = await apiFetch<{ newStampCount: number; customerName: string }>('/api/cashier/stamp', {
         method: 'POST',
         scope: 'cashier',
         body: JSON.stringify({ code: lookup.code, billAmount: numericBill }),
       });
-      setLookup({ ...lookup, stampsCount: res.newStampCount });
+      setLookup({
+        ...lookup,
+        stampsCount: res.newStampCount,
+        stampRewardReady: lookup.stampCardEnabled && res.newStampCount >= lookup.stampTarget,
+      });
       setStatusMsg({
         type: 'ok',
         text: `Added +1 visit stamp for ${res.customerName} (${res.newStampCount}/${lookup.stampTarget}).`,
       });
+      setBillAmount('');
+      loadRecent();
     } catch (err) {
       setStatusMsg({ type: 'err', text: err instanceof Error ? err.message : 'Could not add stamp.' });
     } finally {
@@ -317,10 +373,40 @@ export const CashierPage: React.FC = () => {
     }
   };
 
-  const numericBill = Math.max(0, Number(billAmount) || 0);
-  const meetsMinBill = lookup ? numericBill >= (lookup.minBill || 0) : true;
+  const handleClaimStampReward = async () => {
+    if (!lookup) return;
+    setBusy(true);
+    setStatusMsg(null);
+    try {
+      const res = await apiFetch<{ customerName: string; rewardTitle: string; remainingStamps: number }>(
+        '/api/cashier/claim-stamp-reward',
+        {
+          method: 'POST',
+          scope: 'cashier',
+          body: JSON.stringify({ code: lookup.code }),
+        }
+      );
+      setLookup({
+        ...lookup,
+        stampsCount: res.remainingStamps,
+        stampRewardReady: res.remainingStamps >= lookup.stampTarget,
+      });
+      setStatusMsg({
+        type: 'ok',
+        text: `Claimed "${res.rewardTitle}" for ${res.customerName}! Remaining stamps: ${res.remainingStamps}.`,
+      });
+      loadRecent();
+    } catch (err) {
+      setStatusMsg({ type: 'err', text: err instanceof Error ? err.message : 'Could not claim stamp reward.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const numericBill = billIsEntered ? Number(billAmount) : 0;
+  const meetsMinBill = lookup ? (!billIsEntered || numericBill >= (lookup.minBill || 0)) : true;
   const estDiscount =
-    lookup && meetsMinBill
+    lookup && billIsEntered && numericBill >= (lookup.minBill || 0)
       ? lookup.discountType === 'percent'
         ? Math.round((numericBill * Math.min(100, lookup.discountValue)) / 100)
         : lookup.discountType === 'flat'
@@ -398,6 +484,7 @@ export const CashierPage: React.FC = () => {
   }
 
   const isInvalid = lookup && (lookup.alreadyRedeemed || lookup.isExpired);
+  const rewardReady = Boolean(lookup && lookup.stampCardEnabled && lookup.stampsCount >= lookup.stampTarget);
 
   return (
     <div className="paper-grain min-h-screen bg-[#FAF7F2] px-4 py-6 pb-16 text-[#1F1A17]">
@@ -447,7 +534,7 @@ export const CashierPage: React.FC = () => {
           </div>
         </header>
 
-        {/* Scanner / Manual Mode Switcher */}
+        {/* Scanner / Smart Search Switcher */}
         <div data-tour="cashier-scanner-area" className="tb-card p-5">
           <div data-tour="cashier-mode-switch" className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-[#F3EEE5] p-1 text-xs font-semibold">
             <button
@@ -472,7 +559,7 @@ export const CashierPage: React.FC = () => {
                 mode === 'type' ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'
               }`}
             >
-              <Search className="h-4 w-4" /> Type Code
+              <Search className="h-4 w-4" /> Code / Phone
             </button>
           </div>
 
@@ -510,21 +597,43 @@ export const CashierPage: React.FC = () => {
                 e.preventDefault();
                 performLookup(codeInput);
               }}
-              className="space-y-3"
+              className="space-y-2.5"
             >
               <div className="flex gap-2">
                 <input
                   value={codeInput}
-                  onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
-                  placeholder="e.g. TBK-102A"
-                  className="tb-input tabular-nums text-center text-lg font-semibold uppercase tracking-[0.12em]"
+                  onChange={(e) => setCodeInput(e.target.value)}
+                  placeholder="Pass code, 10-digit phone, or guest name"
+                  className="tb-input text-sm font-medium"
                 />
                 <button type="submit" disabled={busy} className="tb-btn-primary shrink-0 px-5 text-sm">
                   Check
                 </button>
               </div>
+              {searchResults.length > 0 && (
+                <div className="divide-y divide-[#E6DFD3] overflow-hidden rounded-xl border border-[#E6DFD3] bg-[#FAF7F2]">
+                  {searchResults.map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => performLookup(g.couponCode)}
+                      className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs transition hover:bg-white"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-[#1F1A17]">{g.name}</p>
+                        <p className="tabular-nums text-[#6B6056]">
+                          {g.phoneMasked} · {g.couponCode}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-[#F7F1E3] px-2 py-0.5 font-semibold text-[#966F2F]">
+                        {g.stampsCount} stamp{g.stampsCount === 1 ? '' : 's'}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <p className="text-[11px] text-[#6B6056]">
-                Ask the guest to show their QR pass or read the short code aloud.
+                Type a guest’s name, 10-digit phone number, or pass code.
               </p>
             </form>
           )}
@@ -577,37 +686,75 @@ export const CashierPage: React.FC = () => {
               </div>
             )}
 
+            {rewardReady && (
+              <div className="mt-3 rounded-xl border border-[#B58A42] bg-[#F7F1E3] p-3.5">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-[#966F2F]">
+                  <Gift className="h-4 w-4" />
+                  Stamp reward unlocked!
+                </p>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleClaimStampReward}
+                  className="tb-btn-primary mt-2 w-full py-2.5 text-xs"
+                >
+                  Claim Free Reward: {lookup.stampReward} (-{lookup.stampTarget} stamps)
+                </button>
+              </div>
+            )}
+
             <div className="mt-4 space-y-3 rounded-xl border border-[#E6DFD3] bg-white p-4">
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#6B6056]">Total Bill Amount (₹)</label>
+                <label className="mb-1 block text-xs font-medium text-[#6B6056]">
+                  {isInvalid ? 'Optional Bill Amount for Visit Stamp (₹)' : 'Total Bill Amount (₹)'}
+                </label>
                 <input
                   type="number"
                   min={0}
+                  placeholder="Enter bill ₹"
                   value={billAmount}
                   onChange={(e) => setBillAmount(e.target.value)}
                   className="tb-input tabular-nums text-lg font-semibold"
                 />
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {BILL_PRESETS.map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => setBillAmount(String(amt))}
+                      className={`tabular-nums rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                        billAmount === String(amt)
+                          ? 'border-[#B58A42] bg-[#F7F1E3] text-[#1F1A17]'
+                          : 'border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056] hover:border-[#B58A42]'
+                      }`}
+                    >
+                      ₹{amt.toLocaleString('en-IN')}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {!isInvalid && (
                 <>
-                  {lookup.minBill > 0 && !meetsMinBill ? (
-                    <div className="rounded-xl bg-[#FBF2E6] px-3 py-2 text-xs font-medium text-[#B26A27]">
-                      Minimum bill of {formatInr(lookup.minBill)} needed for this discount.
-                    </div>
-                  ) : (
-                    <div className="rounded-xl bg-[#FAF7F2] px-3.5 py-2.5 text-xs">
-                      <div className="flex justify-between text-[#6B6056]">
-                        <span>Discount applied</span>
-                        <span className="tabular-nums font-semibold text-[#2D6A4F]">
-                          {lookup.discountType === 'free_item' ? 'Free Item' : `-${formatInr(estDiscount)}`}
-                        </span>
+                  {billIsEntered && (
+                    lookup.minBill > 0 && !meetsMinBill ? (
+                      <div className="rounded-xl bg-[#FBF2E6] px-3 py-2 text-xs font-medium text-[#B26A27]">
+                        Minimum bill of {formatInr(lookup.minBill)} needed for this discount.
                       </div>
-                      <div className="mt-1.5 flex justify-between border-t border-[#E6DFD3] pt-1.5 text-sm font-semibold text-[#1F1A17]">
-                        <span>Collect from guest</span>
-                        <span className="tabular-nums">{formatInr(netPayable)}</span>
+                    ) : (
+                      <div className="rounded-xl bg-[#FAF7F2] px-3.5 py-2.5 text-xs">
+                        <div className="flex justify-between text-[#6B6056]">
+                          <span>Discount applied</span>
+                          <span className="tabular-nums font-semibold text-[#2D6A4F]">
+                            {lookup.discountType === 'free_item' ? 'Free Item' : `-${formatInr(estDiscount)}`}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 flex justify-between border-t border-[#E6DFD3] pt-1.5 text-sm font-semibold text-[#1F1A17]">
+                          <span>Collect from guest</span>
+                          <span className="tabular-nums">{formatInr(netPayable)}</span>
+                        </div>
                       </div>
-                    </div>
+                    )
                   )}
 
                   {lookup.stampCardEnabled && (
@@ -625,7 +772,7 @@ export const CashierPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleRedeem}
-                    disabled={busy || (lookup.minBill > 0 && !meetsMinBill)}
+                    disabled={busy || !billIsEntered || (lookup.minBill > 0 && !meetsMinBill)}
                     className="w-full rounded-xl bg-[#2D6A4F] py-3 text-sm font-semibold text-white transition hover:bg-[#24553F] disabled:opacity-50"
                   >
                     {busy ? 'Saving…' : 'Mark Used & Save Bill'}
@@ -647,11 +794,47 @@ export const CashierPage: React.FC = () => {
           </div>
         )}
 
+        {/* Today's Counter Activity */}
+        {recent && (
+          <section className="tb-card p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display flex items-center gap-2 text-base font-semibold text-[#1F1A17]">
+                <Clock className="h-4 w-4 text-[#B58A42]" strokeWidth={1.75} />
+                Today’s Counter Activity
+              </h2>
+              <span className="tabular-nums rounded-full bg-[#EAF3EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#2D6A4F]">
+                {recent.todayCount} action{recent.todayCount === 1 ? '' : 's'} · {formatInr(recent.todayCollectedInr)}
+              </span>
+            </div>
+            <div className="mt-3 divide-y divide-[#E6DFD3]">
+              {recent.items.length === 0 ? (
+                <p className="py-5 text-center text-xs text-[#6B6056]">
+                  No redemptions logged yet.
+                </p>
+              ) : (
+                recent.items.slice(0, 8).map((item) => (
+                  <div key={item.id} className="flex items-center justify-between py-2.5 text-xs">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[#1F1A17]">{item.customerName}</p>
+                      <p className="tabular-nums text-[#6B6056]">
+                        {item.couponCode} · {formatShortDate(item.createdAt)}
+                      </p>
+                    </div>
+                    <span className="tabular-nums shrink-0 font-semibold text-[#2D6A4F]">
+                      {item.couponCode.endsWith('-REWARD') ? 'Free reward' : formatInr(item.billAmount)}
+                    </span>
+                  </div>
+                ))
+              )}
+            </div>
+          </section>
+        )}
+
         <p className="text-center text-[11px] text-[#6B6056]">
           Staff can only verify codes and add visit stamps. Owner controls stay private.
         </p>
       </div>
-      <StaffGuideModal open={guideOpen} onClose={closeStaffTour} />
+      <StaffGuideModal open={guideOpen} onClose={() => setGuideOpen(false)} />
     </div>
   );
 };

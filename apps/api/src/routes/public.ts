@@ -452,8 +452,18 @@ export function createPublicRouter(db: AppDb): Router {
 
   router.get('/:slug/pass/:phone', (req, res) => {
     const slug = req.params.slug.toLowerCase();
-    const cafe = db.prepare('SELECT id, stamp_card_enabled, stamp_target, stamp_reward FROM cafes WHERE slug = ?').get(slug) as
-      | { id: string; stamp_card_enabled: number; stamp_target: number; stamp_reward: string }
+    const cafe = db
+      .prepare('SELECT id, welcome_offer_title, offer_min_bill, offer_valid_days, stamp_card_enabled, stamp_target, stamp_reward FROM cafes WHERE slug = ?')
+      .get(slug) as
+      | {
+          id: string;
+          welcome_offer_title: string;
+          offer_min_bill: number;
+          offer_valid_days: number;
+          stamp_card_enabled: number;
+          stamp_target: number;
+          stamp_reward: string;
+        }
       | undefined;
     if (!cafe) {
       apiError(res, 404, 'CAFE_NOT_FOUND', 'Cafe not found');
@@ -467,19 +477,34 @@ export function createPublicRouter(db: AppDb): Router {
           coupon_code: string;
           coupon_redeemed_at: string | null;
           stamps_count: number;
+          total_visits: number;
           unsubscribe_token: string;
+          created_at: string;
         }
       | undefined;
     if (!customer) {
       apiError(res, 404, 'PASS_NOT_FOUND', 'No pass found for this mobile number');
       return;
     }
+    const qrPass = db
+      .prepare('SELECT expires_at FROM qr_passes WHERE cafe_id = ? AND coupon_code = ?')
+      .get(cafe.id, customer.coupon_code) as { expires_at: string | null } | undefined;
+    const validDays = Number(cafe.offer_valid_days || 30);
+    const expiresAt =
+      qrPass?.expires_at ||
+      new Date(new Date(customer.created_at).getTime() + validDays * 86400 * 1000).toISOString();
+
     res.json({
       pass: {
         name: customer.name,
         phone: customer.phone,
         couponCode: customer.coupon_code,
         redeemed: !!customer.coupon_redeemed_at,
+        redeemedAt: customer.coupon_redeemed_at,
+        expiresAt,
+        totalVisits: Number(customer.total_visits || 1),
+        offerTitle: cafe.welcome_offer_title,
+        offerMinBill: Number(cafe.offer_min_bill ?? 0),
         stampsCount: customer.stamps_count,
         stampTarget: cafe.stamp_target,
         stampReward: cafe.stamp_reward,

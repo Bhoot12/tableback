@@ -114,7 +114,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
   // --- Broadcast Campaigns state ---
   const [cmpTitle, setCmpTitle] = useState(CAMPAIGN_TEMPLATES[0].title);
   const [cmpChannel, setCmpChannel] = useState<'whatsapp' | 'email' | 'sms'>('whatsapp');
-  const [cmpAudience, setCmpAudience] = useState<'all' | 'unused' | 'dormant'>('all');
+  const [cmpAudience, setCmpAudience] = useState<'all' | 'unused' | 'redeemed' | 'dormant' | 'bday_month'>('all');
   const [cmpBody, setCmpBody] = useState(CAMPAIGN_TEMPLATES[0].body);
   const [cmpImage, setCmpImage] = useState<string>(CAMPAIGN_TEMPLATES[0].image);
   const [cmpEstimate, setCmpEstimate] = useState<{
@@ -662,7 +662,9 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                   >
                     <option value="all">All opted-in guests</option>
                     <option value="unused">Guests with unused pass</option>
+                    <option value="redeemed">Redeemed regulars</option>
                     <option value="dormant">Dormant guests (30d+ inactive)</option>
+                    <option value="bday_month">Birthday month</option>
                   </select>
                 </label>
               </div>
@@ -1001,7 +1003,10 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
             {dryRunPreview && (
               <div className="rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-4 text-xs">
                 <p className="font-semibold text-[#1F1A17]">
-                  Dry-Run ({dryRunPreview.sendDateIST} IST): {dryRunPreview.eligibleCount} eligible message(s)
+                  Daily Automation Dry-Run ({dryRunPreview.sendDateIST} IST): {dryRunPreview.eligibleCount} eligible message(s)
+                </p>
+                <p className="mt-0.5 text-[11px] text-[#6B6056]">
+                  Includes Birthday, Win-back, and Festival messages scheduled to run automatically.
                 </p>
                 {dryRunPreview.items.length > 0 && (
                   <ul className="mt-2 space-y-1 text-[#6B6056]">

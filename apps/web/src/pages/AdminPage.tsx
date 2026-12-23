@@ -14,6 +14,8 @@ import {
   RefreshCw,
   ExternalLink,
   Trash2,
+  Pencil,
+  Search,
   type LucideIcon,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
@@ -166,6 +168,24 @@ export const AdminPage: React.FC = () => {
 
   // Cron dry-run output
   const [cronOutput, setCronOutput] = useState<string>('');
+  const [confirmLiveCron, setConfirmLiveCron] = useState(false);
+
+  // Cafes search & filter
+  const [cafeQuery, setCafeQuery] = useState('');
+  const [cafeStatusFilter, setCafeStatusFilter] = useState<'all' | 'active' | 'suspended' | 'expired'>('all');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // Edit Cafe / PINs modal
+  const [editCafe, setEditCafe] = useState<AdminCafe | null>(null);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    city: '',
+    planTier: 'starter' as 'test' | 'starter' | 'growth' | 'pro',
+    refillQuota: false,
+    ownerPin: '',
+    cashierPin: '',
+  });
+  const [editBusy, setEditBusy] = useState(false);
 
   const flash = (text: string, type: 'ok' | 'err' = 'ok') => {
     setToast({ text, type });
@@ -217,6 +237,19 @@ export const AdminPage: React.FC = () => {
       runHealth();
     }
   }, [authed]);
+
+  // Escape closes modals
+  useEffect(() => {
+    if (!senderCafe && !editCafe) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSenderCafe(null);
+        setEditCafe(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [senderCafe, editCafe]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -422,10 +455,67 @@ export const AdminPage: React.FC = () => {
     }
   };
 
+  const openEditModal = (c: AdminCafe) => {
+    setEditCafe(c);
+    setEditForm({
+      name: c.name,
+      city: c.city,
+      planTier: (c.planTier as 'test' | 'starter' | 'growth' | 'pro') || 'starter',
+      refillQuota: false,
+      ownerPin: '',
+      cashierPin: '',
+    });
+  };
+
+  const saveEditCafe = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editCafe) return;
+    setEditBusy(true);
+    try {
+      await apiFetch(`/api/admin/cafes/${editCafe.id}`, {
+        method: 'PATCH',
+        scope: 'admin',
+        body: JSON.stringify({
+          name: editForm.name.trim(),
+          city: editForm.city.trim(),
+          planTier: editForm.planTier,
+          refillQuota: editForm.refillQuota,
+          ...(editForm.ownerPin.trim() ? { ownerPin: editForm.ownerPin.trim() } : {}),
+          ...(editForm.cashierPin.trim() ? { cashierPin: editForm.cashierPin.trim() } : {}),
+        }),
+      });
+      flash(`Updated ${editForm.name.trim()}${editForm.cashierPin.trim() ? ' (Staff PIN reset & old sessions revoked)' : ''}.`);
+      setEditCafe(null);
+      loadAll();
+    } catch (err) {
+      flash(err instanceof ApiError ? err.message : 'Update failed.', 'err');
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
+  const grantTopupPack = async (packId: 'wa_250' | 'email_2000' | 'sms_500') => {
+    if (!editCafe) return;
+    setEditBusy(true);
+    try {
+      await apiFetch(`/api/admin/cafes/${editCafe.id}/action`, {
+        method: 'POST',
+        scope: 'admin',
+        body: JSON.stringify({ action: 'grant_topup', packId }),
+      });
+      flash(`Granted ${packId} top-up pack to ${editCafe.name}.`);
+      loadAll();
+    } catch (err) {
+      flash(err instanceof ApiError ? err.message : 'Top-up grant failed.', 'err');
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
   const deleteCafe = async (c: AdminCafe) => {
-    if (!window.confirm(`Permanently delete ${c.name} (/q/${c.slug}) and all its data?`)) return;
     try {
       await apiFetch(`/api/admin/cafes/${c.id}`, { method: 'DELETE', scope: 'admin' });
+      setConfirmDeleteId(null);
       flash(`Deleted ${c.name}.`);
       loadAll();
     } catch (err) {
@@ -517,7 +607,7 @@ export const AdminPage: React.FC = () => {
   return (
     <div className="paper-grain min-h-screen bg-[#FAF7F2] text-[#1F1A17]">
       <header className="border-b border-[#E6DFD3] bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
           <BrandLogo size="sm" subtext="Founder Admin" />
           <div className="flex items-center gap-3">
             <button
@@ -544,7 +634,7 @@ export const AdminPage: React.FC = () => {
             </button>
           </div>
         </div>
-        <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-5 pb-2 sm:px-8">
+        <div className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-5 pb-2 sm:px-8">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -570,7 +660,7 @@ export const AdminPage: React.FC = () => {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8">
+      <main className="mx-auto max-w-7xl px-5 py-8 sm:px-8">
         {toast && (
           <div
             className={`mb-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium ${
@@ -620,7 +710,7 @@ export const AdminPage: React.FC = () => {
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <h1 className="font-display text-2xl font-semibold">Cafes ({cafes.length})</h1>
               <button
                 type="button"
@@ -630,6 +720,42 @@ export const AdminPage: React.FC = () => {
                 <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
                 Add cafe
               </button>
+            </div>
+
+            {/* Search & Status Filter Pills */}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="relative flex-1">
+                <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8E8276]" strokeWidth={1.75} />
+                <input
+                  className="tb-input pl-10 text-sm"
+                  placeholder="Search name, handle, or city..."
+                  value={cafeQuery}
+                  onChange={(e) => setCafeQuery(e.target.value)}
+                />
+              </div>
+              <div className="flex gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+                {(
+                  [
+                    { id: 'all', label: 'All' },
+                    { id: 'active', label: 'Active' },
+                    { id: 'suspended', label: 'Suspended' },
+                    { id: 'expired', label: 'Expired' },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setCafeStatusFilter(f.id)}
+                    className={`shrink-0 rounded-xl border px-3.5 py-2 text-xs font-medium transition ${
+                      cafeStatusFilter === f.id
+                        ? 'border-[#B58A42] bg-[#F7F1E3] text-[#1F1A17]'
+                        : 'border-[#E6DFD3] bg-white text-[#6B6056] hover:text-[#1F1A17]'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {showCreate && (
@@ -665,7 +791,17 @@ export const AdminPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E6DFD3]">
-                    {cafes.map((c) => (
+                    {cafes
+                      .filter((c) => {
+                        const q = cafeQuery.trim().toLowerCase();
+                        if (q && !`${c.name} ${c.slug} ${c.city}`.toLowerCase().includes(q)) return false;
+                        const isExp = new Date(c.planExpiresAt).getTime() < Date.now();
+                        if (cafeStatusFilter === 'active') return c.planStatus === 'active' && !isExp;
+                        if (cafeStatusFilter === 'suspended') return c.planStatus === 'suspended';
+                        if (cafeStatusFilter === 'expired') return isExp;
+                        return true;
+                      })
+                      .map((c) => (
                       <tr key={c.id}>
                         <td className="px-5 py-3.5">
                           <p className="font-semibold text-[#1F1A17]">{c.name}</p>
@@ -681,7 +817,8 @@ export const AdminPage: React.FC = () => {
                         </td>
                         <td className="tabular-nums px-5 py-3.5 text-[#1F1A17]">{c.guests}</td>
                         <td className="tabular-nums px-5 py-3.5 text-[#6B6056]">{formatShortDate(c.planExpiresAt)}</td>
-                        <td className="space-x-1.5 whitespace-nowrap px-5 py-3.5 text-right">
+                        <td className="px-5 py-3.5 text-right">
+                          <div className="flex flex-wrap items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => impersonateCafe(c)}
@@ -690,6 +827,14 @@ export const AdminPage: React.FC = () => {
                           >
                             <ExternalLink className="h-3 w-3" />
                             Open
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(c)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#E6DFD3] bg-white px-2.5 py-1 font-medium text-[#1F1A17] hover:border-[#B58A42]"
+                          >
+                            <Pencil className="h-3 w-3" />
+                            Edit / PINs
                           </button>
                           <button
                             type="button"
@@ -712,14 +857,34 @@ export const AdminPage: React.FC = () => {
                           >
                             {c.planStatus === 'active' ? 'Suspend' : 'Activate'}
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => deleteCafe(c)}
-                            className="inline-flex items-center rounded-lg border border-[#E6DFD3] p-1 text-[#6B6056] hover:border-[#B24334] hover:text-[#B24334]"
-                            title="Delete cafe"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                          {confirmDeleteId === c.id ? (
+                            <span className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => deleteCafe(c)}
+                                className="rounded-lg bg-[#B24334] px-2 py-1 text-[11px] font-semibold text-white"
+                              >
+                                Confirm
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="rounded-lg border border-[#E6DFD3] px-2 py-1 text-[11px] text-[#6B6056]"
+                              >
+                                Cancel
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(c.id)}
+                              className="inline-flex items-center rounded-lg border border-[#E6DFD3] p-1 text-[#6B6056] hover:border-[#B24334] hover:text-[#B24334]"
+                              title="Delete cafe"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -953,16 +1118,36 @@ export const AdminPage: React.FC = () => {
                   <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
                   Cron Dry-Run
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (window.confirm('Run live scheduled birthday & festival sends now?')) runCronDryRun(false);
-                  }}
-                  className="tb-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs"
-                >
-                  <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  Run Live Cron
-                </button>
+                {confirmLiveCron ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmLiveCron(false);
+                        runCronDryRun(false);
+                      }}
+                      className="rounded-xl bg-[#B24334] px-3.5 py-2 text-xs font-semibold text-white"
+                    >
+                      Confirm Live Send
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmLiveCron(false)}
+                      className="rounded-xl border border-[#E6DFD3] bg-white px-3 py-2 text-xs font-medium text-[#6B6056]"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmLiveCron(true)}
+                    className="tb-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs"
+                  >
+                    <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    Run Live Cron
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1077,6 +1262,120 @@ export const AdminPage: React.FC = () => {
           </div>
         )}
       </main>
+
+      {/* Edit Cafe, PIN Reset & Top-Up Grant Modal */}
+      {editCafe && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1A17]/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setEditCafe(null)}
+        >
+          <form
+            onSubmit={saveEditCafe}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[90vh] w-full max-w-lg space-y-5 overflow-y-auto rounded-2xl border border-[#E6DFD3] bg-white p-6"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[#E6DFD3] pb-3">
+              <div>
+                <h2 className="font-display text-xl font-semibold text-[#1F1A17]">
+                  Edit &amp; PINs — {editCafe.name}
+                </h2>
+                <p className="text-xs text-[#6B6056]">/q/{editCafe.slug}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditCafe(null)}
+                className="rounded-lg border border-[#E6DFD3] px-2.5 py-1 text-xs font-medium text-[#6B6056] hover:text-[#1F1A17]"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-[#6B6056]">Cafe Name</span>
+                <input className="tb-input text-sm" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} required />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-[#6B6056]">City</span>
+                <input className="tb-input text-sm" value={editForm.city} onChange={(e) => setEditForm({ ...editForm, city: e.target.value })} required />
+              </label>
+            </div>
+
+            <div className="space-y-2 border-t border-[#E6DFD3] pt-4">
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-[#6B6056]">Plan Tier</span>
+                <select
+                  className="tb-input text-sm"
+                  value={editForm.planTier}
+                  onChange={(e) => setEditForm({ ...editForm, planTier: e.target.value as typeof editForm.planTier })}
+                >
+                  <option value="test">Test Pass</option>
+                  <option value="starter">Starter</option>
+                  <option value="growth">Growth</option>
+                  <option value="pro">Pro</option>
+                </select>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-[#6B6056]">
+                <input
+                  type="checkbox"
+                  checked={editForm.refillQuota}
+                  onChange={(e) => setEditForm({ ...editForm, refillQuota: e.target.checked })}
+                  className="h-4 w-4 accent-[#B58A42]"
+                />
+                Also reset monthly credits to new plan caps
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 border-t border-[#E6DFD3] pt-4 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-[#6B6056]">Reset Owner PIN (optional)</span>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  className="tb-input tabular-nums text-sm"
+                  placeholder="4–8 digits"
+                  value={editForm.ownerPin}
+                  onChange={(e) => setEditForm({ ...editForm, ownerPin: e.target.value.replace(/\D/g, '').slice(0, 8) })}
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-[#6B6056]">Reset Staff PIN (optional)</span>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  className="tb-input tabular-nums text-sm"
+                  placeholder="4–8 digits"
+                  value={editForm.cashierPin}
+                  onChange={(e) => setEditForm({ ...editForm, cashierPin: e.target.value.replace(/\D/g, '').slice(0, 8) })}
+                />
+              </label>
+            </div>
+
+            <button type="submit" disabled={editBusy} className="tb-btn-primary w-full py-3 text-sm">
+              {editBusy ? 'Saving…' : 'Save Cafe Changes'}
+            </button>
+
+            <div className="space-y-2 border-t border-[#E6DFD3] pt-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#966F2F]">Grant Top-Up Pack</p>
+              <div className="flex flex-wrap gap-2">
+                {(['wa_250', 'email_2000', 'sms_500'] as const).map((pack) => (
+                  <button
+                    key={pack}
+                    type="button"
+                    disabled={editBusy}
+                    onClick={() => grantTopupPack(pack)}
+                    className="rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-3 py-2 text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]"
+                  >
+                    + {pack.replace('_', ' ').toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Option B: Dedicated Per-Cafe Sender & Limits Modal */}
       {senderCafe && (

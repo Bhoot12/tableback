@@ -97,6 +97,10 @@ function collectEligibleForCafe(
         bday0_enabled: number;
         bday0_channel: 'whatsapp' | 'email' | 'sms';
         bday0_template: string;
+        winback_enabled: number;
+        winback_days: number;
+        winback_channel: 'whatsapp' | 'email' | 'sms';
+        winback_template: string;
       }
     | undefined;
 
@@ -110,7 +114,8 @@ function collectEligibleForCafe(
 
   const customers = db
     .prepare(
-      `SELECT id, name, phone, email, birthday, coupon_code, wa_suppressed_at, email_suppressed_at
+      `SELECT id, name, phone, email, birthday, coupon_code, wa_suppressed_at, email_suppressed_at,
+              last_visit_at, created_at, last_winback_at
        FROM customers
        WHERE cafe_id = ? AND opt_in = 1 AND unsubscribed_at IS NULL`
     )
@@ -123,6 +128,9 @@ function collectEligibleForCafe(
     coupon_code: string;
     wa_suppressed_at: string | null;
     email_suppressed_at: string | null;
+    last_visit_at: string | null;
+    created_at: string;
+    last_winback_at: string | null;
   }>;
 
   const tasks: ScheduledTaskPreview[] = [];
@@ -167,6 +175,42 @@ function collectEligibleForCafe(
           idempotencyKey: `${cafe.id}:${c.id}:${key}:${sendDateIST}`,
           message: interpolateTemplate(auto.bday0_template, { name: c.name.split(' ')[0], code: c.coupon_code, cafe: cafe.name }),
         });
+      }
+    }
+
+    // Win-back for dormant guests
+    if (auto?.winback_enabled) {
+      const lastVisitMs = new Date(c.last_visit_at || c.created_at).getTime();
+      const daysIdle = Math.floor((refDate.getTime() - lastVisitMs) / 86400000);
+      const lastWbMs = c.last_winback_at ? new Date(c.last_winback_at).getTime() : 0;
+      const daysSinceWb = lastWbMs ? Math.floor((refDate.getTime() - lastWbMs) / 86400000) : 9999;
+      const minDays = Math.max(7, Number(auto.winback_days || 30));
+      if (daysIdle >= minDays && daysSinceWb >= 30) {
+        const ch = auto.winback_channel || 'email';
+        const suppressed =
+          (ch === 'whatsapp' && c.wa_suppressed_at) ||
+          (ch === 'email' && (!c.email || c.email_suppressed_at));
+        if (!suppressed) {
+          const key = 'WINBACK';
+          const tpl =
+            auto.winback_template ||
+            'Hi {{name}}, we miss seeing you at {{cafe}}! Enjoy a treat on your next visit with code {{code}}.';
+          tasks.push({
+            cafeId: cafe.id,
+            cafeName: cafe.name,
+            customerId: c.id,
+            customerName: c.name,
+            channel: ch,
+            creditChannel: ch === 'whatsapp' ? 'wa_marketing' : ch,
+            campaignKey: key,
+            idempotencyKey: `${cafe.id}:${c.id}:${key}:${sendDateIST}`,
+            message: interpolateTemplate(tpl, {
+              name: c.name.split(' ')[0],
+              code: c.coupon_code,
+              cafe: cafe.name,
+            }),
+          });
+        }
       }
     }
 
@@ -400,6 +444,13 @@ export async function runScheduledJobs(
 
       if (ok) {
         sentCount++;
+        if (task.campaignKey === 'WINBACK') {
+          db.prepare('UPDATE customers SET last_winback_at = ? WHERE id = ? AND cafe_id = ?').run(
+            refDate.toISOString(),
+            task.customerId,
+            cafe.id
+          );
+        }
         items.push({ ...task, status });
       } else {
         failedCount++;

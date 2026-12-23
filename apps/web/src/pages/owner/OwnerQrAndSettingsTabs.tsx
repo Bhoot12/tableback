@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   Plus,
@@ -15,6 +15,9 @@ import {
   Receipt,
   Sparkles,
   Zap,
+  Download,
+  Pencil,
+  Mail,
 } from 'lucide-react';
 import { apiFetch, ApiError, formatInr, formatShortDate, setToken } from '../../lib/api';
 import { compressImageFile } from '../../lib/images';
@@ -32,6 +35,14 @@ export const OwnerQrStudioTab: React.FC<{
   const [newLabel, setNewLabel] = useState('');
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [showBulk, setShowBulk] = useState(false);
+  const [bulkPrefix, setBulkPrefix] = useState('T');
+  const [bulkStart, setBulkStart] = useState(1);
+  const [bulkCount, setBulkCount] = useState(10);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editLabel, setEditLabel] = useState('');
+  const [downloadingPng, setDownloadingPng] = useState(false);
+  const qrWrapRef = useRef<HTMLDivElement | null>(null);
 
   const loadTables = async () => {
     try {
@@ -81,6 +92,152 @@ export const OwnerQrStudioTab: React.FC<{
     }
   };
 
+  const bulkCreateTables = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await apiFetch<{ created: Array<{ code: string }>; skipped: number }>('/api/owner/tables/bulk', {
+        method: 'POST',
+        scope: 'owner',
+        body: JSON.stringify({
+          prefix: bulkPrefix.trim() || 'T',
+          start: Number(bulkStart) || 1,
+          count: Math.min(30, Math.max(1, Number(bulkCount) || 10)),
+        }),
+      });
+      onFlash(`Created ${res.created.length} table(s)${res.skipped > 0 ? ` (${res.skipped} already existed)` : ''}.`);
+      setShowBulk(false);
+      loadTables();
+    } catch (err) {
+      onFlash(err instanceof ApiError ? err.message : 'Bulk create failed.', 'err');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveRename = async (id: string) => {
+    if (!editLabel.trim()) return;
+    try {
+      await apiFetch(`/api/owner/tables/${id}`, {
+        method: 'PATCH',
+        scope: 'owner',
+        body: JSON.stringify({ label: editLabel.trim() }),
+      });
+      setEditingId(null);
+      onFlash('Table renamed.');
+      loadTables();
+    } catch (err) {
+      onFlash(err instanceof ApiError ? err.message : 'Rename failed.', 'err');
+    }
+  };
+
+  const downloadStandeePng = async () => {
+    const svgEl = qrWrapRef.current?.querySelector('svg');
+    if (!svgEl) {
+      onFlash('QR preview not ready yet.', 'err');
+      return;
+    }
+    setDownloadingPng(true);
+    try {
+      const w = 1000;
+      const h = 1350;
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas unavailable');
+
+      // Background
+      ctx.fillStyle = '#FAF7F2';
+      ctx.fillRect(0, 0, w, h);
+
+      // Card body
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#E6DFD3';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.roundRect(60, 60, w - 120, h - 120, 44);
+      ctx.fill();
+      ctx.stroke();
+
+      // Top accent bar
+      ctx.fillStyle = overview?.cafe.accentColor || '#B58A42';
+      ctx.beginPath();
+      ctx.roundRect(60, 60, w - 120, 36, [44, 44, 0, 0]);
+      ctx.fill();
+
+      // Cafe Name & City
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#1F1A17';
+      ctx.font = '700 54px Georgia, serif';
+      ctx.fillText(overview?.cafe.name || 'Your Cafe', w / 2, 200, w - 200);
+      ctx.fillStyle = '#6B6056';
+      ctx.font = '500 26px system-ui, sans-serif';
+      ctx.fillText(overview?.cafe.city || '', w / 2, 248, w - 200);
+
+      // Offer Highlight Pill
+      ctx.fillStyle = '#F7F1E3';
+      ctx.beginPath();
+      ctx.roundRect(140, 295, w - 280, 175, 28);
+      ctx.fill();
+      ctx.fillStyle = '#966F2F';
+      ctx.font = '700 22px system-ui, sans-serif';
+      ctx.fillText('SCAN TO UNLOCK', w / 2, 355);
+      ctx.fillStyle = '#1F1A17';
+      ctx.font = '700 44px Georgia, serif';
+      ctx.fillText(overview?.cafe.welcome_offer_title || '20% OFF your next visit', w / 2, 420, w - 340);
+
+      // QR frame
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#1F1A17';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.roundRect(w / 2 - 260, 535, 520, 520, 32);
+      ctx.fill();
+      ctx.stroke();
+
+      // Draw serialized SVG QR onto canvas
+      const svgXml = new XMLSerializer().serializeToString(svgEl);
+      const svgBlob = new Blob([svgXml], { type: 'image/svg+xml;charset=utf-8' });
+      const svgUrl = URL.createObjectURL(svgBlob);
+      const qrImg = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = svgUrl;
+      });
+      ctx.drawImage(qrImg, w / 2 - 220, 575, 440, 440);
+      URL.revokeObjectURL(svgUrl);
+
+      // Table label badge
+      if (activeTable) {
+        ctx.fillStyle = '#FAF7F2';
+        ctx.beginPath();
+        ctx.roundRect(w / 2 - 190, 1085, 380, 56, 28);
+        ctx.fill();
+        ctx.fillStyle = '#1F1A17';
+        ctx.font = '600 24px system-ui, sans-serif';
+        ctx.fillText(`${activeTable.label} · ${activeTable.code}`, w / 2, 1122, 340);
+      }
+
+      // Footer copy
+      ctx.fillStyle = '#6B6056';
+      ctx.font = '500 24px system-ui, sans-serif';
+      ctx.fillText('Point your phone camera · Instant reward pass · No app download', w / 2, 1210, w - 200);
+
+      const pngUrl = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = pngUrl;
+      a.download = `tableback-standee-${activeTable?.code || 'QR'}.png`;
+      a.click();
+      onFlash(`Downloaded standee PNG for ${activeTable?.code || 'QR'}.`);
+    } catch {
+      onFlash('Could not generate standee PNG.', 'err');
+    } finally {
+      setDownloadingPng(false);
+    }
+  };
+
   const slug = overview?.cafe.slug || '';
   const activeTable = tables.find((t) => t.code === selectedCode) || tables[0];
   const qrUrl = slug
@@ -96,15 +253,26 @@ export const OwnerQrStudioTab: React.FC<{
             Create table-specific QR codes to track which seats convert best, and print a ready-to-frame cafe standee.
           </p>
         </div>
-        <button
-          type="button"
-          data-tour="qr-print-btn"
-          onClick={() => window.print()}
-          className="tb-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-sm"
-        >
-          <Printer className="h-4 w-4" strokeWidth={1.75} />
-          Print Standee Card
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={downloadingPng}
+            onClick={downloadStandeePng}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#E6DFD3] bg-white px-4 py-2.5 text-sm font-semibold text-[#1F1A17] transition hover:border-[#B58A42]"
+          >
+            <Download className="h-4 w-4 text-[#966F2F]" strokeWidth={1.75} />
+            {downloadingPng ? 'Rendering…' : 'Download PNG'}
+          </button>
+          <button
+            type="button"
+            data-tour="qr-print-btn"
+            onClick={() => window.print()}
+            className="tb-btn-primary inline-flex items-center gap-2 px-5 py-2.5 text-sm"
+          >
+            <Printer className="h-4 w-4" strokeWidth={1.75} />
+            Print Standee Card
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -115,7 +283,7 @@ export const OwnerQrStudioTab: React.FC<{
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <input
                 className="tb-input uppercase"
-                placeholder="Code (e.g. T08)"
+                placeholder="e.g. T08"
                 value={newCode}
                 onChange={(e) => setNewCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12))}
                 required
@@ -128,10 +296,42 @@ export const OwnerQrStudioTab: React.FC<{
                 required
               />
             </div>
-            <button type="submit" disabled={busy} className="tb-btn-espresso inline-flex items-center gap-1.5 px-4 py-2.5 text-xs">
-              <Plus className="h-3.5 w-3.5" /> Add QR Spot
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="submit" disabled={busy} className="tb-btn-espresso inline-flex items-center gap-1.5 px-4 py-2.5 text-xs">
+                <Plus className="h-3.5 w-3.5" /> Add QR Spot
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowBulk((v) => !v)}
+                className="rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-3.5 py-2.5 text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]"
+              >
+                {showBulk ? 'Hide Bulk Creator' : 'Bulk Create Tables'}
+              </button>
+            </div>
           </form>
+
+          {showBulk && (
+            <form onSubmit={bulkCreateTables} className="tb-card space-y-3 border-[#B58A42]/35 bg-[#F7F1E3]/50 p-5">
+              <h3 className="font-display text-base font-semibold text-[#1F1A17]">Bulk create numbered tables</h3>
+              <div className="grid grid-cols-3 gap-3">
+                <label className="block text-[11px] font-medium text-[#6B6056]">
+                  Prefix
+                  <input className="tb-input mt-1 uppercase" value={bulkPrefix} onChange={(e) => setBulkPrefix(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 6))} />
+                </label>
+                <label className="block text-[11px] font-medium text-[#6B6056]">
+                  Start #
+                  <input type="number" min={1} max={200} className="tb-input tabular-nums mt-1" value={bulkStart} onChange={(e) => setBulkStart(Number(e.target.value))} />
+                </label>
+                <label className="block text-[11px] font-medium text-[#6B6056]">
+                  Count (max 30)
+                  <input type="number" min={1} max={30} className="tb-input tabular-nums mt-1" value={bulkCount} onChange={(e) => setBulkCount(Number(e.target.value))} />
+                </label>
+              </div>
+              <button type="submit" disabled={busy} className="tb-btn-primary w-full py-2.5 text-xs">
+                {busy ? 'Creating…' : `Create ${bulkPrefix || 'T'}${String(bulkStart).padStart(2, '0')} – ${bulkPrefix || 'T'}${String(bulkStart + Math.max(1, bulkCount) - 1).padStart(2, '0')}`}
+              </button>
+            </form>
+          )}
 
           <div className="tb-card overflow-hidden">
             <div className="border-b border-[#E6DFD3] px-5 py-3.5">
@@ -150,17 +350,60 @@ export const OwnerQrStudioTab: React.FC<{
                       active ? 'bg-[#F7F1E3]/70' : 'hover:bg-[#FAF7F2]'
                     }`}
                   >
-                    <div>
-                      <p className="font-semibold text-[#1F1A17]">
-                        {t.label}{' '}
-                        <span className="ml-1.5 rounded bg-[#F3EEE5] px-1.5 py-0.5 text-[11px] font-semibold text-[#966F2F]">
-                          {t.code}
-                        </span>
-                      </p>
-                      <p className="tabular-nums text-xs text-[#6B6056]">{t.scanCount} scan(s)</p>
+                    <div className="min-w-0 flex-1 pr-2">
+                      {editingId === t.id ? (
+                        <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            className="tb-input py-1 text-xs"
+                            value={editLabel}
+                            onChange={(e) => setEditLabel(e.target.value)}
+                            autoFocus
+                          />
+                          <button
+                            type="button"
+                            onClick={() => saveRename(t.id)}
+                            className="rounded-lg bg-[#2D6A4F] px-2.5 py-1 text-[11px] font-semibold text-white"
+                          >
+                            Save
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            className="rounded-lg border border-[#E6DFD3] px-2 py-1 text-[11px] text-[#6B6056]"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <p className="font-semibold text-[#1F1A17]">
+                            {t.label}{' '}
+                            <span className="ml-1.5 rounded bg-[#F3EEE5] px-1.5 py-0.5 text-[11px] font-semibold text-[#966F2F]">
+                              {t.code}
+                            </span>
+                          </p>
+                          <p className="tabular-nums text-xs text-[#6B6056]">{t.scanCount} scan(s)</p>
+                        </>
+                      )}
                     </div>
-                    <div className="flex items-center gap-2">
-                      {active && <span className="text-[11px] font-semibold text-[#2D6A4F]">Previewing</span>}
+                    <div className="flex items-center gap-1">
+                      {active && editingId !== t.id && (
+                        <span className="mr-1 text-[11px] font-semibold text-[#2D6A4F]">Previewing</span>
+                      )}
+                      {editingId !== t.id && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setEditingId(t.id);
+                            setEditLabel(t.label);
+                          }}
+                          className="rounded-lg p-1.5 text-[#6B6056] hover:bg-[#F3EEE5] hover:text-[#1F1A17]"
+                          aria-label={`Rename ${t.code}`}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                       {tables.length > 1 && (
                         <button
                           type="button"
@@ -224,7 +467,7 @@ export const OwnerQrStudioTab: React.FC<{
                 </p>
               </div>
 
-              <div className="mt-6 inline-flex flex-col items-center rounded-2xl border-2 border-[#1F1A17] bg-white p-4">
+              <div ref={qrWrapRef} className="mt-6 inline-flex flex-col items-center rounded-2xl border-2 border-[#1F1A17] bg-white p-4">
                 {qrUrl && <QRCodeSVG value={qrUrl} size={184} fgColor="#1F1A17" bgColor="#FFFFFF" level="M" />}
                 {activeTable && (
                   <span className="mt-2.5 rounded-full bg-[#FAF7F2] px-3 py-0.5 text-[11px] font-semibold text-[#6B6056]">
@@ -317,7 +560,11 @@ export const OwnerSettingsAndBillingTab: React.FC<{
     staffCounterPath: string;
   } | null>(null);
   const [newStaffPin, setNewStaffPin] = useState('');
+  const [verifyMode, setVerifyMode] = useState<'pin' | 'code'>('pin');
   const [currentPin, setCurrentPin] = useState('');
+  const [verificationCode, setVerificationCode] = useState('');
+  const [sandboxOtpHint, setSandboxOtpHint] = useState('');
+  const [sendingCode, setSendingCode] = useState(false);
   const [newOwnerPin, setNewOwnerPin] = useState('');
   const [ownerEmail, setOwnerEmail] = useState('');
   const [newSlug, setNewSlug] = useState('');
@@ -435,6 +682,27 @@ export const OwnerSettingsAndBillingTab: React.FC<{
     }
   };
 
+  const sendVerificationCode = async () => {
+    setSendingCode(true);
+    setSandboxOtpHint('');
+    try {
+      const res = await apiFetch<{ ok: boolean; emailStatus: string; sandboxCode?: string }>(
+        '/api/owner/security/request-code',
+        { method: 'POST', scope: 'owner', body: JSON.stringify({}) }
+      );
+      if (res.sandboxCode) {
+        setSandboxOtpHint(res.sandboxCode);
+        onFlash(`Dev mode verification code generated: ${res.sandboxCode}`);
+      } else {
+        onFlash('6-digit verification code sent to your owner email.');
+      }
+    } catch (err) {
+      onFlash(err instanceof ApiError ? err.message : 'Could not send verification code.', 'err');
+    } finally {
+      setSendingCode(false);
+    }
+  };
+
   const saveOwnerCreds = async (e: React.FormEvent) => {
     e.preventDefault();
     setSecBusy(true);
@@ -443,7 +711,9 @@ export const OwnerSettingsAndBillingTab: React.FC<{
         method: 'PATCH',
         scope: 'owner',
         body: JSON.stringify({
-          currentPin,
+          ...(verifyMode === 'pin'
+            ? { currentPin }
+            : { verificationCode: verificationCode.trim() }),
           ...(newOwnerPin.trim() ? { newOwnerPin: newOwnerPin.trim() } : {}),
           ...(newSlug.trim() && newSlug.trim() !== security?.slug ? { newSlug: newSlug.trim() } : {}),
           ownerEmail: ownerEmail.trim(),
@@ -451,12 +721,21 @@ export const OwnerSettingsAndBillingTab: React.FC<{
       });
       if (res.token) setToken('owner', res.token, res.slug, overview?.cafe.name);
       setCurrentPin('');
+      setVerificationCode('');
+      setSandboxOtpHint('');
       setNewOwnerPin('');
       onFlash('Owner credentials updated.');
       loadSecAndBilling();
       onUpdated();
     } catch (err) {
-      onFlash(err instanceof ApiError ? err.message : 'Verification failed — check current PIN.', 'err');
+      onFlash(
+        err instanceof ApiError
+          ? err.message
+          : verifyMode === 'pin'
+            ? 'Verification failed — check current PIN.'
+            : 'Verification failed — check 6-digit email code.',
+        'err'
+      );
     } finally {
       setSecBusy(false);
     }
@@ -863,17 +1142,64 @@ export const OwnerSettingsAndBillingTab: React.FC<{
                 Update your cafe handle, owner PIN, or reply-to recovery email.
               </p>
             </div>
-            <label className="block">
-              <span className="mb-1 block text-xs font-medium text-[#6B6056]">Current Owner PIN (required to save) *</span>
-              <input
-                type="password"
-                inputMode="numeric"
-                className="tb-input tabular-nums"
-                value={currentPin}
-                onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, 12))}
-                required
-              />
-            </label>
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#F3EEE5] p-1 text-[11px] font-semibold">
+              <button
+                type="button"
+                onClick={() => setVerifyMode('pin')}
+                className={`rounded-lg py-2 transition ${verifyMode === 'pin' ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'}`}
+              >
+                Verify with Current PIN
+              </button>
+              <button
+                type="button"
+                onClick={() => setVerifyMode('code')}
+                className={`rounded-lg py-2 transition ${verifyMode === 'code' ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'}`}
+              >
+                Forgot PIN? Email Code
+              </button>
+            </div>
+
+            {verifyMode === 'pin' ? (
+              <label className="block">
+                <span className="mb-1 block text-xs font-medium text-[#6B6056]">Current Owner PIN (required to save) *</span>
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  className="tb-input tabular-nums"
+                  value={currentPin}
+                  onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                  required
+                />
+              </label>
+            ) : (
+              <div className="space-y-2 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#6B6056]">6-digit verification code</span>
+                  <button
+                    type="button"
+                    disabled={sendingCode}
+                    onClick={sendVerificationCode}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#E6DFD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#966F2F] hover:border-[#B58A42]"
+                  >
+                    <Mail className="h-3 w-3" />
+                    {sendingCode ? 'Sending…' : 'Send verification code'}
+                  </button>
+                </div>
+                <input
+                  inputMode="numeric"
+                  className="tb-input tabular-nums tracking-[0.2em]"
+                  placeholder="Enter 6-digit code"
+                  value={verificationCode}
+                  onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  required
+                />
+                {sandboxOtpHint && (
+                  <p className="text-[11px] text-[#2D6A4F]">
+                    Dev helper code: <strong className="tabular-nums">{sandboxOtpHint}</strong>
+                  </p>
+                )}
+              </div>
+            )}
             <label className="block">
               <span className="mb-1 block text-xs font-medium text-[#6B6056]">Owner Email (used as Reply-To on guest emails)</span>
               <input type="email" className="tb-input" value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} placeholder="owner@yourcafe.in" />

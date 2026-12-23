@@ -20,14 +20,28 @@
   --status-error-soft: #FAECEA;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
 html,
 body {
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   background-color: var(--bg-canvas);
   color: var(--text-ink);
   margin: 0;
-  overflow-x: hidden;
+  overflow-x: clip;
   -webkit-font-smoothing: antialiased;
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+summary {
+  list-style: none;
 }
 
 .font-display,
@@ -59,6 +73,15 @@ body {
     background: var(--bg-surface);
     border: 1px solid var(--border-subtle);
     border-radius: 16px;
+  }
+
+  .tb-card-hover {
+    transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+  }
+  .tb-card-hover:hover {
+    border-color: rgba(181, 138, 66, 0.45);
+    box-shadow: 0 12px 32px -18px rgba(31, 26, 23, 0.22);
+    transform: translateY(-2px);
   }
 
   .tb-inset {
@@ -265,6 +288,11 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .tb-card-hover,
+  .tb-card-hover:hover {
+    transition: none !important;
+    transform: none !important;
+  }
   .anim-crew-track,
   .anim-crew-bob,
   .anim-crew-bob-delay,

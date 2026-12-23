@@ -16,6 +16,47 @@ import { INDIAN_FESTIVALS, previewScheduledForCafe } from '../services/scheduler
 import { deductCreditAtomic, ensureTenantQuota, refundCreditAtomic } from '../services/creditGate.js';
 import { listPlanConfigs } from '../services/plans.js';
 
+export function selectCampaignRecipients(
+  db: AppDb,
+  cafeId: string,
+  channel: 'email' | 'whatsapp' | 'sms',
+  audience: 'all' | 'unused' | 'redeemed' | 'dormant' | 'bday_month'
+) {
+  let sql =
+    'SELECT id, name, phone, email, birthday, coupon_code, coupon_redeemed_at, last_visit_at, created_at FROM customers WHERE cafe_id = ? AND opt_in = 1 AND unsubscribed_at IS NULL';
+  if (channel === 'whatsapp') sql += ' AND wa_suppressed_at IS NULL';
+  if (channel === 'email') sql += ' AND email IS NOT NULL AND email_suppressed_at IS NULL';
+
+  const rows = db.prepare(sql).all(cafeId) as Array<{
+    id: string;
+    name: string;
+    phone: string;
+    email: string | null;
+    birthday: string | null;
+    coupon_code: string;
+    coupon_redeemed_at: string | null;
+    last_visit_at: string | null;
+    created_at: string;
+  }>;
+
+  const currentIstMonth = new Date(Date.now() + 5.5 * 3600 * 1000).getUTCMonth() + 1;
+  return rows.filter((r) => {
+    if (audience === 'unused') return !r.coupon_redeemed_at;
+    if (audience === 'redeemed') return !!r.coupon_redeemed_at;
+    if (audience === 'dormant') {
+      const last = new Date(r.last_visit_at || r.created_at).getTime();
+      return Date.now() - last >= 30 * 86400 * 1000;
+    }
+    if (audience === 'bday_month') {
+      if (!r.birthday) return false;
+      const parts = r.birthday.split('-');
+      const m = parts.length === 3 ? Number(parts[1]) : Number(parts[0]);
+      return m === currentIstMonth;
+    }
+    return true;
+  });
+}
+
 export function createOwnerRouter(db: AppDb): Router {
   const router = Router();
   router.use(requireRole(['owner']));
@@ -355,7 +396,7 @@ export function createOwnerRouter(db: AppDb): Router {
       .object({
         channel: z.enum(['email', 'whatsapp', 'sms']),
         body: z.string().min(1),
-        audience: z.enum(['all', 'unused', 'dormant']).default('all'),
+        audience: z.enum(['all', 'unused', 'redeemed', 'dormant', 'bday_month']).default('all'),
       })
       .safeParse(req.body);
     if (!parsed.success) {
@@ -364,10 +405,7 @@ export function createOwnerRouter(db: AppDb): Router {
     }
 
     const quota = getQuotaSnapshot(db, cafeId)!;
-    let audienceSql = 'SELECT COUNT(*) as c FROM customers WHERE cafe_id = ? AND opt_in = 1 AND unsubscribed_at IS NULL';
-    if (parsed.data.audience === 'unused') audienceSql += ' AND coupon_redeemed_at IS NULL';
-    if (parsed.data.channel === 'email') audienceSql += ' AND email IS NOT NULL';
-    const recipientCount = (db.prepare(audienceSql).get(cafeId) as { c: number }).c;
+    const recipientCount = selectCampaignRecipients(db, cafeId, parsed.data.channel, parsed.data.audience).length;
 
     const smsAnalysis = analyzeSmsText(parsed.data.body);
     const unitsPerGuest = parsed.data.channel === 'sms' ? smsAnalysis.credits : 1;
@@ -399,7 +437,7 @@ export function createOwnerRouter(db: AppDb): Router {
         channel: z.enum(['email', 'whatsapp', 'sms']),
         body: z.string().min(5).max(1200),
         imageUrl: z.string().max(1_500_000).optional().or(z.literal('')),
-        audience: z.enum(['all', 'unused', 'dormant']).default('all'),
+        audience: z.enum(['all', 'unused', 'redeemed', 'dormant', 'bday_month']).default('all'),
         sendUpToCap: z.boolean().default(false),
       })
       .safeParse(req.body);
@@ -416,23 +454,7 @@ export function createOwnerRouter(db: AppDb): Router {
     };
     const channels = db.prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?').get(cafeId) as Record<string, string | null> | undefined;
 
-    let sql = 'SELECT id, name, phone, email, coupon_code, last_visit_at, created_at FROM customers WHERE cafe_id = ? AND opt_in = 1 AND unsubscribed_at IS NULL';
-    if (parsed.data.audience === 'unused') sql += ' AND coupon_redeemed_at IS NULL';
-    if (parsed.data.channel === 'email') sql += ' AND email IS NOT NULL';
-
-    let recipients = db.prepare(sql).all(cafeId) as Array<{
-      id: string;
-      name: string;
-      phone: string;
-      email: string | null;
-      coupon_code: string;
-      last_visit_at: string | null;
-      created_at: string;
-    }>;
-
-    if (parsed.data.audience === 'dormant') {
-      recipients = recipients.filter((r) => Date.now() - new Date(r.last_visit_at || r.created_at).getTime() >= 30 * 86400 * 1000);
-    }
+    const recipients = selectCampaignRecipients(db, cafeId, parsed.data.channel, parsed.data.audience);
 
     const smsAnalysis = analyzeSmsText(parsed.data.body);
     const unitsPerGuest = parsed.data.channel === 'sms' ? smsAnalysis.credits : 1;
@@ -714,6 +736,62 @@ export function createOwnerRouter(db: AppDb): Router {
     res.status(201).json({ table: { id, code, label: parsed.data.label, scanCount: 0 } });
   });
 
+  router.post('/tables/bulk', (req, res) => {
+    const cafeId = req.session!.cafeId!;
+    const parsed = z
+      .object({
+        prefix: z.string().trim().max(6).default('T'),
+        start: z.number().int().min(1).max(200).default(1),
+        count: z.number().int().min(1).max(30),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      apiError(res, 422, 'VALIDATION_ERROR', 'Provide a prefix, starting number, and count (1–30)');
+      return;
+    }
+    const cleanPrefix = parsed.data.prefix.toUpperCase().replace(/[^A-Z0-9_-]/g, '') || 'T';
+    const created: Array<{ id: string; code: string; label: string }> = [];
+    let skipped = 0;
+    const now = new Date().toISOString();
+    for (let i = 0; i < parsed.data.count; i++) {
+      const num = parsed.data.start + i;
+      const code = `${cleanPrefix}${String(num).padStart(2, '0')}`;
+      const exists = db.prepare('SELECT 1 FROM cafe_tables WHERE cafe_id = ? AND code = ?').get(cafeId, code);
+      if (exists) {
+        skipped++;
+        continue;
+      }
+      const id = newId('tbl');
+      const label = `Table ${num}`;
+      db.prepare('INSERT INTO cafe_tables (id, cafe_id, code, label, scan_count, created_at) VALUES (?, ?, ?, ?, 0, ?)').run(
+        id,
+        cafeId,
+        code,
+        label,
+        now
+      );
+      created.push({ id, code, label });
+    }
+    res.status(201).json({ ok: true, created, skipped });
+  });
+
+  router.patch('/tables/:id', (req, res) => {
+    const cafeId = req.session!.cafeId!;
+    const parsed = z.object({ label: z.string().trim().min(1).max(60) }).safeParse(req.body);
+    if (!parsed.success) {
+      apiError(res, 422, 'VALIDATION_ERROR', 'Table label is required (1–60 characters)');
+      return;
+    }
+    const info = db
+      .prepare('UPDATE cafe_tables SET label = ? WHERE id = ? AND cafe_id = ?')
+      .run(parsed.data.label, req.params.id, cafeId);
+    if (info.changes === 0) {
+      apiError(res, 404, 'TABLE_NOT_FOUND', 'Table not found');
+      return;
+    }
+    res.json({ ok: true });
+  });
+
   router.delete('/tables/:id', (req, res) => {
     const cafeId = req.session!.cafeId!;
     db.prepare('DELETE FROM cafe_tables WHERE id = ? AND cafe_id = ?').run(req.params.id, cafeId);
@@ -986,7 +1064,10 @@ export function createOwnerRouter(db: AppDb): Router {
   // --- MONTHLY WIN REPORT ---
   router.get('/win-report', (req, res) => {
     const cafeId = req.session!.cafeId!;
-    const month = typeof req.query.month === 'string' ? req.query.month : new Date().toISOString().slice(0, 7);
+    const month =
+      typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month)
+        ? req.query.month
+        : new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 7);
     const cafe = db.prepare('SELECT name, city, accent_color, logo_initials, plan_tier FROM cafes WHERE id = ?').get(cafeId) as {
       name: string;
       city: string;
@@ -994,10 +1075,12 @@ export function createOwnerRouter(db: AppDb): Router {
       logo_initials: string;
       plan_tier: PlanTier;
     };
-    const newGuests = (db.prepare('SELECT COUNT(*) as c FROM customers WHERE cafe_id = ?').get(cafeId) as { c: number }).c;
-    const redemptions = db.prepare('SELECT COUNT(*) as c, COALESCE(SUM(bill_amount),0) as rev FROM redemptions WHERE cafe_id = ?').get(cafeId) as { c: number; rev: number };
+    const newGuests = (db.prepare('SELECT COUNT(*) as c FROM customers WHERE cafe_id = ? AND substr(created_at, 1, 7) = ?').get(cafeId, month) as { c: number }).c;
+    const redemptions = db.prepare('SELECT COUNT(*) as c, COALESCE(SUM(bill_amount),0) as rev FROM redemptions WHERE cafe_id = ? AND substr(created_at, 1, 7) = ?').get(cafeId, month) as { c: number; rev: number };
+    const allTimeGuests = (db.prepare('SELECT COUNT(*) as c FROM customers WHERE cafe_id = ?').get(cafeId) as { c: number }).c;
+    const allTimeRed = db.prepare('SELECT COUNT(*) as c, COALESCE(SUM(bill_amount),0) as rev FROM redemptions WHERE cafe_id = ?').get(cafeId) as { c: number; rev: number };
     const bestTable = db.prepare('SELECT code, label, scan_count as scans FROM cafe_tables WHERE cafe_id = ? ORDER BY scan_count DESC LIMIT 1').get(cafeId);
-    const messagesSent = (db.prepare("SELECT COUNT(*) as c FROM message_logs WHERE cafe_id = ? AND status IN ('SENT','DELIVERED','SANDBOX','FALLBACK_EMAIL')").get(cafeId) as { c: number }).c;
+    const messagesSent = (db.prepare("SELECT COUNT(*) as c FROM message_logs WHERE cafe_id = ? AND substr(created_at, 1, 7) = ? AND status IN ('SENT','DELIVERED','SANDBOX','FALLBACK_EMAIL')").get(cafeId, month) as { c: number }).c;
 
     const nextMonthNum = ((Number(month.split('-')[1]) || 1) % 12) + 1;
     const allBdays = db.prepare('SELECT birthday FROM customers WHERE cafe_id = ? AND birthday IS NOT NULL').all(cafeId) as Array<{ birthday: string }>;
@@ -1007,7 +1090,9 @@ export function createOwnerRouter(db: AppDb): Router {
       return m === nextMonthNum;
     }).length;
 
-    const planCost = PLANS[cafe.plan_tier]?.priceMonthlyInr || 1000;
+    const planConfigs = listPlanConfigs(db);
+    const activeCfg = planConfigs.find((p) => p.tier === cafe.plan_tier);
+    const planCost = activeCfg?.priceMonthlyInr ?? PLANS[cafe.plan_tier]?.priceMonthlyInr ?? 1000;
     const roiMultiple = planCost > 0 ? Number((redemptions.rev / planCost).toFixed(1)) : 0;
 
     res.json({
@@ -1017,6 +1102,9 @@ export function createOwnerRouter(db: AppDb): Router {
         newGuests,
         couponsRedeemed: redemptions.c,
         repeatRevenueInr: redemptions.rev,
+        allTimeGuests,
+        allTimeRedemptions: allTimeRed.c,
+        allTimeRevenueInr: allTimeRed.rev,
         planCostInr: planCost,
         roiMultiple,
         bestTable,
@@ -1371,6 +1459,169 @@ export function createOwnerRouter(db: AppDb): Router {
       coverImageUrl: nextCover,
       waCommunityUrl: nextWa,
     });
+  });
+
+  // Update a single customer's details, consent, or stamps
+  router.patch('/customers/:id', (req, res) => {
+    const cafeId = req.session!.cafeId!;
+    const parsed = z
+      .object({
+        name: z.string().trim().min(2).max(80).optional(),
+        phone: z.string().trim().min(10).max(15).optional(),
+        email: z.string().trim().email('Enter a valid email address').optional().or(z.literal('')),
+        birthday: z.string().trim().max(20).optional().or(z.literal('')),
+        optIn: z.boolean().optional(),
+        stampsCount: z.number().int().min(0).max(100).optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      apiError(res, 422, 'VALIDATION_ERROR', parsed.error.issues[0]?.message || 'Invalid guest details');
+      return;
+    }
+
+    const existing = db
+      .prepare('SELECT id, phone FROM customers WHERE id = ? AND cafe_id = ?')
+      .get(req.params.id, cafeId) as { id: string; phone: string } | undefined;
+    if (!existing) {
+      apiError(res, 404, 'CUSTOMER_NOT_FOUND', 'Customer not found');
+      return;
+    }
+
+    const d = parsed.data;
+    const sets: string[] = [];
+    const vals: Array<string | number | null> = [];
+
+    if (d.name !== undefined) {
+      sets.push('name = ?');
+      vals.push(d.name);
+    }
+    if (d.phone !== undefined) {
+      const normalized = normalizeIndianPhone(d.phone);
+      if (!/^[6-9]\d{9}$/.test(normalized)) {
+        apiError(res, 422, 'INVALID_PHONE', 'Enter a valid 10-digit Indian mobile number starting with 6–9.');
+        return;
+      }
+      if (normalized !== existing.phone) {
+        const dup = db
+          .prepare('SELECT 1 FROM customers WHERE cafe_id = ? AND phone = ? AND id != ?')
+          .get(cafeId, normalized, existing.id);
+        if (dup) {
+          apiError(res, 409, 'DUPLICATE_PHONE', 'Another guest already uses this mobile number.');
+          return;
+        }
+        sets.push('phone = ?');
+        vals.push(normalized);
+      }
+    }
+    if (d.email !== undefined) {
+      sets.push('email = ?');
+      vals.push(d.email ? d.email.toLowerCase() : null);
+    }
+    if (d.birthday !== undefined) {
+      sets.push('birthday = ?');
+      vals.push(d.birthday || null);
+    }
+    if (d.optIn !== undefined) {
+      if (d.optIn) {
+        sets.push('opt_in = 1', 'unsubscribed_at = NULL', 'wa_suppressed_at = NULL', 'email_suppressed_at = NULL');
+      } else {
+        sets.push('opt_in = 0', 'unsubscribed_at = ?');
+        vals.push(new Date().toISOString());
+      }
+    }
+    if (d.stampsCount !== undefined) {
+      sets.push('stamps_count = ?');
+      vals.push(d.stampsCount);
+    }
+
+    if (sets.length > 0) {
+      db.prepare(`UPDATE customers SET ${sets.join(', ')} WHERE id = ? AND cafe_id = ?`).run(
+        ...vals,
+        existing.id,
+        cafeId
+      );
+    }
+
+    const updated = db
+      .prepare('SELECT * FROM customers WHERE id = ? AND cafe_id = ?')
+      .get(existing.id, cafeId);
+    res.json({ ok: true, customer: updated });
+  });
+
+  // Undo a mistaken redemption atomically and restore coupon/stamp/visit/spend
+  router.post('/redemptions/:id/undo', (req, res) => {
+    const cafeId = req.session!.cafeId!;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const red = db
+        .prepare('SELECT * FROM redemptions WHERE id = ? AND cafe_id = ?')
+        .get(req.params.id, cafeId) as
+        | {
+            id: string;
+            customer_id: string;
+            coupon_code: string;
+            bill_amount: number;
+            stamp_added: number;
+          }
+        | undefined;
+      if (!red) {
+        db.exec('ROLLBACK');
+        apiError(res, 404, 'REDEMPTION_NOT_FOUND', 'Redemption record not found');
+        return;
+      }
+
+      const cafe = db
+        .prepare('SELECT stamp_target FROM cafes WHERE id = ?')
+        .get(cafeId) as { stamp_target: number } | undefined;
+      const customer = db
+        .prepare('SELECT id, coupon_code, stamps_count, total_visits, total_spend FROM customers WHERE id = ? AND cafe_id = ?')
+        .get(red.customer_id, cafeId) as
+        | { id: string; coupon_code: string; stamps_count: number; total_visits: number; total_spend: number }
+        | undefined;
+
+      db.prepare('DELETE FROM redemptions WHERE id = ? AND cafe_id = ?').run(red.id, cafeId);
+
+      if (customer) {
+        if (red.coupon_code === customer.coupon_code) {
+          db.prepare('UPDATE customers SET coupon_redeemed_at = NULL WHERE id = ? AND cafe_id = ?').run(customer.id, cafeId);
+          db.prepare("UPDATE qr_passes SET status = 'active', redeemed_at = NULL WHERE cafe_id = ? AND coupon_code = ?").run(
+            cafeId,
+            customer.coupon_code
+          );
+        }
+        const stampTarget = Math.max(1, Number(cafe?.stamp_target || 5));
+        const nextStamps = red.coupon_code.endsWith('-REWARD')
+          ? customer.stamps_count + stampTarget
+          : Math.max(0, customer.stamps_count - Number(red.stamp_added || 0));
+
+        db.prepare(`
+          UPDATE customers
+          SET stamps_count = ?,
+              total_visits = MAX(1, total_visits - 1),
+              total_spend = MAX(0, total_spend - ?)
+          WHERE id = ? AND cafe_id = ?
+        `).run(nextStamps, Number(red.bill_amount || 0), customer.id, cafeId);
+      }
+
+      db.prepare(
+        "INSERT INTO audit_logs (id, cafe_id, actor_role, action, details_json, created_at) VALUES (?, ?, 'owner', 'OWNER_UNDO_REDEMPTION', ?, ?)"
+      ).run(
+        newId('aud'),
+        cafeId,
+        JSON.stringify({ redemptionId: red.id, couponCode: red.coupon_code, billAmount: red.bill_amount }),
+        new Date().toISOString()
+      );
+
+      db.exec('COMMIT');
+      res.json({ ok: true });
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore
+      }
+      throw err;
+    }
   });
 
   // Delete a single customer (e.g. test entry)

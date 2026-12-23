@@ -15,6 +15,8 @@ import {
   EyeOff,
   Sparkles,
   Smartphone,
+  Copy,
+  Check,
   type LucideIcon,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
@@ -67,6 +69,7 @@ export const OwnerDashboardPage: React.FC = () => {
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [overviewError, setOverviewError] = useState('');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [copiedHandle, setCopiedHandle] = useState(false);
 
   useEffect(() => {
     if (normalizedParamSlug && getSessionSlug('owner') && getSessionSlug('owner') !== normalizedParamSlug) {
@@ -98,19 +101,6 @@ export const OwnerDashboardPage: React.FC = () => {
   useEffect(() => {
     if (authed) loadOverview(range);
   }, [authed, range]);
-
-  // Gently auto-launch the interactive spotlight tour once for brand-new owners
-  useEffect(() => {
-    if (!authed || !overview) return;
-    try {
-      if (!localStorage.getItem('tb_owner_tour_seen')) {
-        const timer = window.setTimeout(() => setGuideOpen(true), 550);
-        return () => window.clearTimeout(timer);
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }, [authed, Boolean(overview)]);
 
   const closeTour = () => {
     setGuideOpen(false);
@@ -316,6 +306,26 @@ export const OwnerDashboardPage: React.FC = () => {
           </button>
           {overview && (
             <>
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(overview.cafe.slug).catch(() => {});
+                  setCopiedHandle(true);
+                  setTimeout(() => setCopiedHandle(false), 1800);
+                }}
+                className="flex w-full items-center justify-between rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-3 py-2 text-xs text-[#1F1A17] transition hover:border-[#B58A42]"
+                title="Copy login handle"
+              >
+                <span className="truncate">
+                  <span className="text-[#6B6056]">Handle:</span>{' '}
+                  <strong className="font-semibold">{overview.cafe.slug}</strong>
+                </span>
+                {copiedHandle ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-[#2D6A4F]" strokeWidth={2} />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 shrink-0 text-[#6B6056]" strokeWidth={1.75} />
+                )}
+              </button>
               <Link
                 to={`/q/${overview.cafe.slug}`}
                 target="_blank"

@@ -678,4 +678,215 @@ describe('TableBack Core Business Invariants', () => {
     expect(passAfter.status).toBe('redeemed');
     expect(passAfter.redeemed_at).toBeTruthy();
   });
+
+  it('17. supports cashier lookup by phone, safe search, recent activity, stamp reward claim, and owner redemption undo', async () => {
+    const ownerLogin = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'brewbean', role: 'owner', pin: '1234' });
+    const ownerToken = ownerLogin.body.token;
+
+    const cashierLogin = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'brewbean', role: 'cashier', pin: '0000' });
+    const cashierToken = cashierLogin.body.token;
+
+    // Enable stamp card with target 3
+    const offerRes = await request(app)
+      .patch('/api/owner/offers')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        discountType: 'percent',
+        discountValue: 15,
+        stampCardEnabled: true,
+        stampTarget: 3,
+        stampReward: 'Free Cold Brew',
+      });
+    expect(offerRes.status).toBe(200);
+
+    // Guest signs up
+    const phone = '9820415991';
+    const signup = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ name: 'Rohan Desai', phone, optIn: true });
+    expect(signup.status).toBe(201);
+    const code = signup.body.pass.couponCode;
+
+    // Lookup by 10-digit phone number
+    const byPhone = await request(app)
+      .get(`/api/cashier/lookup/${phone}`)
+      .set('Authorization', `Bearer ${cashierToken}`);
+    expect(byPhone.status).toBe(200);
+    expect(byPhone.body.coupon.code).toBe(code);
+    expect(byPhone.body.coupon.stampRewardReady).toBe(false);
+
+    // Safe search by name returns masked phone only
+    const searchRes = await request(app)
+      .get('/api/cashier/search?q=Rohan')
+      .set('Authorization', `Bearer ${cashierToken}`);
+    expect(searchRes.status).toBe(200);
+    expect(searchRes.body.guests.length).toBeGreaterThanOrEqual(1);
+    expect(searchRes.body.guests[0].phoneMasked).toBe(`•••••${phone.slice(-4)}`);
+    expect(searchRes.body.guests[0].phone).toBeUndefined();
+
+    // Claiming stamp reward fails when stamps < target (starts at 1)
+    const earlyClaim = await request(app)
+      .post('/api/cashier/claim-stamp-reward')
+      .set('Authorization', `Bearer ${cashierToken}`)
+      .send({ code: phone });
+    expect(earlyClaim.status).toBe(409);
+
+    // Redeem welcome coupon (adds +1 stamp -> 2)
+    const redeemRes = await request(app)
+      .post('/api/cashier/redeem')
+      .set('Authorization', `Bearer ${cashierToken}`)
+      .send({ code: phone, billAmount: 500, addStamp: true });
+    expect(redeemRes.status).toBe(200);
+    expect(redeemRes.body.redemption.newStampCount).toBe(2);
+
+    // Add 1 more stamp -> 3 (unlocks reward)
+    const stampRes = await request(app)
+      .post('/api/cashier/stamp')
+      .set('Authorization', `Bearer ${cashierToken}`)
+      .send({ code, billAmount: 250 });
+    expect(stampRes.status).toBe(200);
+    expect(stampRes.body.newStampCount).toBe(3);
+
+    // Claim stamp reward succeeds (deducts 3 -> 0)
+    const claimRes = await request(app)
+      .post('/api/cashier/claim-stamp-reward')
+      .set('Authorization', `Bearer ${cashierToken}`)
+      .send({ code });
+    expect(claimRes.status).toBe(200);
+    expect(claimRes.body.remainingStamps).toBe(0);
+    expect(claimRes.body.rewardTitle).toBe('Free Cold Brew');
+
+    // Public pass endpoint returns enriched metadata
+    const passRes = await request(app).get(`/api/public/brewbean/pass/${phone}`);
+    expect(passRes.status).toBe(200);
+    expect(passRes.body.pass.stampsCount).toBe(0);
+    expect(passRes.body.pass.expiresAt).toBeTruthy();
+    expect(passRes.body.pass.offerTitle).toBeTruthy();
+
+    // Recent counter activity includes our redemptions
+    const recentRes = await request(app)
+      .get('/api/cashier/recent')
+      .set('Authorization', `Bearer ${cashierToken}`);
+    expect(recentRes.status).toBe(200);
+    expect(recentRes.body.todayCount).toBeGreaterThanOrEqual(2);
+    const welcomeRed = recentRes.body.items.find((r: { couponCode: string }) => r.couponCode === code);
+    expect(welcomeRed).toBeTruthy();
+
+    // Owner undoes welcome redemption -> restores active pass
+    const undoRes = await request(app)
+      .post(`/api/owner/redemptions/${welcomeRed.id}/undo`)
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(undoRes.status).toBe(200);
+
+    const afterUndo = await request(app)
+      .get(`/api/cashier/lookup/${code}`)
+      .set('Authorization', `Bearer ${cashierToken}`);
+    expect(afterUndo.status).toBe(200);
+    expect(afterUndo.body.coupon.alreadyRedeemed).toBe(false);
+  });
+
+  it('18. supports guest edit, bulk tables + rename, campaign audience/suppression, scheduler winback, and admin Staff PIN rotation', async () => {
+    const ownerLogin = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'brewbean', role: 'owner', pin: '1234' });
+    const ownerToken = ownerLogin.body.token;
+
+    // Guest edit
+    const listRes = await request(app).get('/api/owner/customers').set('Authorization', `Bearer ${ownerToken}`);
+    const guestId = listRes.body.customers[0].id;
+    const istMonth = String(new Date(Date.now() + 5.5 * 3600 * 1000).getUTCMonth() + 1).padStart(2, '0');
+    const editRes = await request(app)
+      .patch(`/api/owner/customers/${guestId}`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ name: 'Edited Regular', birthday: `${istMonth}-12`, stampsCount: 4, optIn: true });
+    expect(editRes.status).toBe(200);
+    expect(editRes.body.customer.name).toBe('Edited Regular');
+    expect(editRes.body.customer.stamps_count).toBe(4);
+
+    // Bulk table create + rename
+    const bulkRes = await request(app)
+      .post('/api/owner/tables/bulk')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ prefix: 'P', start: 1, count: 3 });
+    expect(bulkRes.status).toBe(201);
+    expect(bulkRes.body.created.length).toBe(3);
+
+    const tblId = bulkRes.body.created[0].id;
+    const renameRes = await request(app)
+      .patch(`/api/owner/tables/${tblId}`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ label: 'Patio Window 1' });
+    expect(renameRes.status).toBe(200);
+
+    // Mark guest dormant (45 days idle) and check campaign estimate + scheduler WINBACK dry-run
+    const oldDate = new Date(Date.now() - 45 * 86400 * 1000).toISOString();
+    db.prepare('UPDATE customers SET last_visit_at = ?, last_winback_at = NULL WHERE id = ?').run(oldDate, guestId);
+
+    const estDormant = await request(app)
+      .post('/api/owner/campaigns/estimate')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ channel: 'whatsapp', body: 'Miss you!', audience: 'dormant' });
+    expect(estDormant.status).toBe(200);
+    expect(estDormant.body.recipientCount).toBeGreaterThanOrEqual(1);
+
+    const estBday = await request(app)
+      .post('/api/owner/campaigns/estimate')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ channel: 'whatsapp', body: 'Happy birthday month!', audience: 'bday_month' });
+    expect(estBday.status).toBe(200);
+    expect(estBday.body.recipientCount).toBeGreaterThanOrEqual(1);
+
+    // Suppression excludes customer from WA estimate
+    db.prepare('UPDATE customers SET wa_suppressed_at = ? WHERE id = ?').run(new Date().toISOString(), guestId);
+    const estAfterSupp = await request(app)
+      .post('/api/owner/campaigns/estimate')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ channel: 'whatsapp', body: 'Happy birthday month!', audience: 'bday_month' });
+    expect(estAfterSupp.body.recipientCount).toBeLessThan(estBday.body.recipientCount);
+    db.prepare('UPDATE customers SET wa_suppressed_at = NULL WHERE id = ?').run(guestId);
+
+    // Scheduler dry-run includes WINBACK eligibility
+    await request(app)
+      .patch('/api/owner/automations')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ winbackEnabled: true, winbackDays: 30, winbackChannel: 'whatsapp' });
+    const dryRun = await request(app)
+      .post('/api/owner/automations/dry-run')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({});
+    expect(dryRun.status).toBe(200);
+    expect(dryRun.body.items.some((it: { campaignKey: string }) => it.campaignKey === 'WINBACK')).toBe(true);
+
+    // Admin Staff PIN reset immediately revokes old staff session
+    const oldCashier = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'brewbean', role: 'cashier', pin: '0000' });
+    const oldToken = oldCashier.body.token;
+
+    const adminLogin = await request(app)
+      .post('/api/auth/admin-login')
+      .send({ email: 'admin@tableback.in', password: process.env.ADMIN_PASSWORD || 'TableBackAdmin@2026' });
+    const adminToken = adminLogin.body.token;
+
+    const cafeRow = db.prepare("SELECT id FROM cafes WHERE slug = 'brewbean'").get() as { id: string };
+    const patchRes = await request(app)
+      .patch(`/api/admin/cafes/${cafeRow.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ cashierPin: '7788' });
+    expect(patchRes.status).toBe(200);
+
+    const revoked = await request(app)
+      .get('/api/cashier/me')
+      .set('Authorization', `Bearer ${oldToken}`);
+    expect(revoked.status).toBe(401);
+
+    const newCashier = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'brewbean', role: 'cashier', pin: '7788' });
+    expect(newCashier.status).toBe(200);
+  });
 });

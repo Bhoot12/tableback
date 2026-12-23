@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -21,6 +21,9 @@ import {
   TrendingUp,
   Cake,
   Receipt,
+  Copy,
+  Check,
+  Award,
 } from 'lucide-react';
 import { apiFetch, ApiError, formatInr, formatShortDate } from '../../lib/api';
 import type { DashTab, OverviewResponse } from './types';
@@ -54,6 +57,31 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
     items?: Array<{ customerName: string; campaignKey: string; channel: string }>;
   } | null>(null);
   const [dryRunBusy, setDryRunBusy] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [winReport, setWinReport] = useState<{
+    month: string;
+    newGuests: number;
+    couponsRedeemed: number;
+    repeatRevenueInr: number;
+    planCostInr: number;
+    roiMultiple: number;
+    nextMonthBirthdays: number;
+    messagesSent: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!overview?.cafe.id) return;
+    apiFetch<{ report: NonNullable<typeof winReport> }>('/api/owner/win-report', { scope: 'owner' })
+      .then((res) => setWinReport(res.report))
+      .catch(() => {});
+  }, [overview?.cafe.id, overview?.kpis.redeemedCount]);
+
+  const copyValue = async (key: string, value: string, label: string) => {
+    await navigator.clipboard.writeText(value).catch(() => {});
+    setCopiedKey(key);
+    onFlash(`Copied ${label}.`);
+    window.setTimeout(() => setCopiedKey(null), 1800);
+  };
 
   if (!overview) {
     return (
@@ -184,7 +212,7 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-[#6B6056]">
-                {cafe.city} · {cafe.tagline || 'QR Loyalty active'}
+                {cafe.city} · {cafe.tagline && cafe.tagline.toLowerCase() !== cafe.city.toLowerCase() ? cafe.tagline : 'QR Loyalty active'}
               </p>
             </div>
           </div>
@@ -218,6 +246,39 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
             </button>
           </div>
         </div>
+      </div>
+
+      {/* Quick-Copy Strip */}
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { key: 'handle', label: `Handle: ${cafe.slug}`, value: cafe.slug, toast: 'cafe handle' },
+          {
+            key: 'qr',
+            label: `Guest QR: /q/${cafe.slug}`,
+            value: `${window.location.origin}/q/${cafe.slug}`,
+            toast: 'guest QR link',
+          },
+          {
+            key: 'staff',
+            label: `Staff Counter: /c/${cafe.slug}/cashier`,
+            value: `${window.location.origin}/c/${cafe.slug}/cashier`,
+            toast: 'staff counter link',
+          },
+        ].map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            onClick={() => copyValue(item.key, item.value, item.toast)}
+            className="inline-flex max-w-full items-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-white px-3 py-1.5 text-xs font-medium text-[#1F1A17] transition hover:border-[#B58A42]"
+          >
+            <span className="truncate">{item.label}</span>
+            {copiedKey === item.key ? (
+              <Check className="h-3.5 w-3.5 shrink-0 text-[#2D6A4F]" strokeWidth={2} />
+            ) : (
+              <Copy className="h-3.5 w-3.5 shrink-0 text-[#6B6056]" strokeWidth={1.75} />
+            )}
+          </button>
+        ))}
       </div>
 
       {/* Quick-Start Launch Checklist (crystal clear for any new owner!) */}
@@ -323,6 +384,37 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
           </p>
         </div>
       </div>
+
+      {/* This Month's ROI Summary Card */}
+      {winReport && (
+        <div className="rounded-2xl border border-[#B58A42]/35 bg-[#1F1A17] p-5 text-[#FAF7F2] sm:p-6">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#B58A42]/20 text-[#E5C687]">
+                <Award className="h-5 w-5" strokeWidth={1.75} />
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-widest text-[#E5C687]">
+                  This Month’s ROI Summary · {winReport.month}
+                </p>
+                <p className="font-display mt-0.5 text-xl font-semibold text-[#FAF7F2] sm:text-2xl">
+                  <span className="tabular-nums">{formatInr(winReport.repeatRevenueInr)}</span> repeat revenue vs{' '}
+                  <span className="tabular-nums text-[#D8CEBF]">{formatInr(winReport.planCostInr)}</span> plan cost
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="tabular-nums rounded-full bg-[#B58A42] px-3.5 py-1.5 text-sm font-bold text-white">
+                {winReport.roiMultiple.toFixed(1)}&times; ROI
+              </span>
+              <div className="text-right text-xs text-[#D8CEBF]">
+                <p className="tabular-nums font-semibold text-[#FAF7F2]">+{winReport.newGuests} new guests</p>
+                <p className="tabular-nums">{winReport.nextMonthBirthdays} birthdays next mo</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Main Analytics + Message Credits Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

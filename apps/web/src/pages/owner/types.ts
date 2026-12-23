@@ -1,5 +1,17 @@
 export type DashTab = 'home' | 'redeem' | 'customers' | 'marketing' | 'qr' | 'settings';
 
+export interface GuestFormConfig {
+  showBirthday: boolean;
+  requireBirthday: boolean;
+  showEmail: boolean;
+  requireEmail: boolean;
+  requirePhoneOtp: boolean;
+  showWaJoin: boolean;
+  requireWaJoin: boolean;
+  customQuestionLabel: string;
+  requireCustomQuestion: boolean;
+}
+
 export interface OverviewResponse {
   cafe: {
     id: string;
@@ -13,6 +25,7 @@ export interface OverviewResponse {
     coverImageUrl: string | null;
     ownerEmail: string;
     waCommunityUrl: string;
+    guestFormConfig?: GuestFormConfig;
     plan_tier: 'test' | 'starter' | 'growth' | 'pro';
     plan_status: string;
     plan_expires_at: string;
@@ -80,6 +93,7 @@ export interface CustomerItem {
   phone: string;
   email: string | null;
   birthday: string | null;
+  customAnswer?: string | null;
   tableCode: string | null;
   optIn: number;
   unsubscribedAt: string | null;

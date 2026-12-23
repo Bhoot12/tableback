@@ -1281,6 +1281,11 @@ export const OwnerCustomersTab: React.FC<{
                             +91 {String(detail.customer.phone)}
                             {detail.customer.email ? ` · ${String(detail.customer.email)}` : ''}
                           </p>
+                          {Boolean(detail.customer.custom_answer) && (
+                            <p className="mt-1 inline-block rounded-lg bg-[#F7F1E3] px-2 py-0.5 text-[11px] font-medium text-[#966F2F]">
+                              Note: {String(detail.customer.custom_answer)}
+                            </p>
+                          )}
                         </div>
                         <button
                           type="button"

@@ -13,7 +13,52 @@ import {
 } from 'lucide-react';
 import { apiFetch, ApiError, formatInr, formatShortDate } from '../../lib/api';
 import { compressImageFile } from '../../lib/images';
-import type { OverviewResponse } from './types';
+import { PremiumSelect } from '../../components/PremiumSelect';
+import type { GuestFormConfig, OverviewResponse } from './types';
+
+const DEFAULT_GUEST_FORM: GuestFormConfig = {
+  showBirthday: true,
+  requireBirthday: false,
+  showEmail: true,
+  requireEmail: false,
+  requirePhoneOtp: true,
+  showWaJoin: true,
+  requireWaJoin: false,
+  customQuestionLabel: '',
+  requireCustomQuestion: false,
+};
+
+const CHANNEL_OPTIONS = [
+  { value: 'whatsapp', label: 'WhatsApp' },
+  { value: 'email', label: 'Email (Brevo)' },
+  { value: 'sms', label: 'Indian DLT SMS' },
+];
+
+const SHORT_CHANNEL_OPTIONS = [
+  { value: 'whatsapp', label: 'WhatsApp' },
+  { value: 'email', label: 'Email' },
+  { value: 'sms', label: 'SMS' },
+];
+
+const AUDIENCE_OFFER_OPTIONS = [
+  { value: 'all', label: 'All cafe guests' },
+  { value: 'first_time', label: 'First-time visitors' },
+  { value: 'returning', label: 'Returning regulars' },
+  { value: 'birthday', label: 'Birthday guests' },
+];
+
+const CAMPAIGN_AUDIENCE_OPTIONS = [
+  { value: 'all', label: 'All opted-in guests' },
+  { value: 'unused', label: 'Guests with unused pass' },
+  { value: 'redeemed', label: 'Redeemed regulars' },
+  { value: 'dormant', label: 'Dormant guests (30d+ inactive)' },
+  { value: 'bday_month', label: 'Birthday month' },
+];
+
+const WINBACK_DAYS_OPTIONS = [
+  { value: '30', label: 'After 30 days' },
+  { value: '45', label: 'After 45 days' },
+];
 
 const CAMPAIGN_TEMPLATES = [
   {
@@ -79,6 +124,8 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
   const [stampEnabled, setStampEnabled] = useState(true);
   const [stampTarget, setStampTarget] = useState(5);
   const [stampReward, setStampReward] = useState('Free iced coffee');
+  const [waCommunityUrl, setWaCommunityUrl] = useState(overview?.cafe.waCommunityUrl || '');
+  const [guestForm, setGuestForm] = useState<GuestFormConfig>(DEFAULT_GUEST_FORM);
   const [savingOffer, setSavingOffer] = useState(false);
 
   // --- Automations & Festivals state ---
@@ -157,6 +204,8 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
             stampCardEnabled: boolean;
             stampTarget: number;
             stampReward: string;
+            waCommunityUrl?: string;
+            guestFormConfig?: GuestFormConfig;
           };
         }>('/api/owner/offers', { scope: 'owner' }),
         apiFetch<{
@@ -189,6 +238,10 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
       setStampEnabled(Boolean(o.offer.stampCardEnabled));
       setStampTarget(o.offer.stampTarget ?? 5);
       setStampReward(o.offer.stampReward || 'Free coffee');
+      setWaCommunityUrl(o.offer.waCommunityUrl || '');
+      if (o.offer.guestFormConfig) {
+        setGuestForm({ ...DEFAULT_GUEST_FORM, ...o.offer.guestFormConfig });
+      }
 
       setWelcomeEnabled(Boolean(a.automations.welcomeEnabled));
       setWelcomeChannel(a.automations.welcomeChannel || 'whatsapp');
@@ -252,9 +305,11 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
           stampCardEnabled: stampEnabled,
           stampTarget: Number(stampTarget) || 5,
           stampReward: stampReward.trim() || 'Free coffee',
+          waCommunityUrl: waCommunityUrl.trim(),
+          guestFormConfig: guestForm,
         }),
       });
-      onFlash('Welcome offer & stamp card updated live for all new QR scans.');
+      onFlash('Welcome offer, stamp card, and guest claim form updated live!');
       onUpdated();
     } catch (err) {
       onFlash(err instanceof ApiError ? err.message : 'Could not save offer.', 'err');
@@ -387,7 +442,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
         {/* Clean Underline/Pill Sub-Navigation */}
         <div className="flex rounded-xl border border-[#E6DFD3] bg-white p-1 text-xs font-semibold">
           {[
-            { id: 'offers', label: 'Welcome Pass & Stamps', icon: Gift },
+            { id: 'offers', label: 'Welcome Pass & Card', icon: Gift },
             { id: 'campaigns', label: 'Send Campaign', icon: Send },
             { id: 'automations', label: 'Birthdays & Festivals', icon: CalendarHeart },
           ].map((t) => {
@@ -488,19 +543,15 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                 </label>
               </div>
 
-              <label className="block">
+              <div className="block">
                 <span className="mb-1 block text-xs font-medium text-[#6B6056]">Who is this for?</span>
-                <select
-                  className="tb-input"
+                <PremiumSelect
+                  ariaLabel="Offer audience"
                   value={audience}
-                  onChange={(e) => setAudience(e.target.value as typeof audience)}
-                >
-                  <option value="all">All cafe guests</option>
-                  <option value="first_time">First-time visitors</option>
-                  <option value="returning">Returning regulars</option>
-                  <option value="birthday">Birthday guests</option>
-                </select>
-              </label>
+                  onChange={(v) => setAudience(v as typeof audience)}
+                  options={AUDIENCE_OFFER_OPTIONS}
+                />
+              </div>
             </div>
 
             {/* Stamp Card Section */}
@@ -549,8 +600,148 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
               )}
             </div>
 
+            {/* Guest Claim Card Builder */}
+            <div className="space-y-4 border-t border-[#E6DFD3] pt-5">
+              <div>
+                <h2 className="font-display flex items-center gap-2 text-lg font-semibold text-[#1F1A17]">
+                  <Sparkles className="h-4 w-4 text-[#B58A42]" strokeWidth={1.75} />
+                  3. Customize Guest Claim Card
+                </h2>
+                <p className="text-xs text-[#6B6056]">
+                  Choose which details guests fill in after scanning your QR code.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-3">
+                  <p className="mb-2 text-xs font-semibold text-[#1F1A17]">Birthday field</p>
+                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#E6DFD3]/60 p-0.5 text-[11px] font-semibold">
+                    {(
+                      [
+                        { id: 'hidden', label: 'Hidden', show: false, req: false },
+                        { id: 'opt', label: 'Optional', show: true, req: false },
+                        { id: 'req', label: 'Required', show: true, req: true },
+                      ] as const
+                    ).map((m) => {
+                      const active = guestForm.showBirthday === m.show && (!m.show || guestForm.requireBirthday === m.req);
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => setGuestForm((prev) => ({ ...prev, showBirthday: m.show, requireBirthday: m.req }))}
+                          className={`rounded-md py-1.5 transition ${active ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'}`}
+                        >
+                          {m.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-3">
+                  <p className="mb-2 text-xs font-semibold text-[#1F1A17]">Email / Gmail field</p>
+                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#E6DFD3]/60 p-0.5 text-[11px] font-semibold">
+                    {(
+                      [
+                        { id: 'hidden', label: 'Hidden', show: false, req: false },
+                        { id: 'opt', label: 'Optional', show: true, req: false },
+                        { id: 'req', label: 'Required', show: true, req: true },
+                      ] as const
+                    ).map((m) => {
+                      const active = guestForm.showEmail === m.show && (!m.show || guestForm.requireEmail === m.req);
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => setGuestForm((prev) => ({ ...prev, showEmail: m.show, requireEmail: m.req }))}
+                          className={`rounded-md py-1.5 transition ${active ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'}`}
+                        >
+                          {m.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#E6DFD3] bg-white px-4 py-3 text-xs">
+                <span>
+                  <strong className="text-[#1F1A17]">Mobile OTP Verification</strong>
+                  <span className="block text-[#6B6056]">
+                    Verifies guest phone via SMS → WhatsApp → Email fallback (gracefully skips if unconfigured).
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={guestForm.requirePhoneOtp}
+                  onChange={(e) => setGuestForm((prev) => ({ ...prev, requirePhoneOtp: e.target.checked }))}
+                  className="h-4 w-4 shrink-0 accent-[#B58A42]"
+                />
+              </label>
+
+              <div className="space-y-3 rounded-xl border border-[#25D366]/30 bg-[#F2FBF5] p-3.5">
+                <label className="block">
+                  <span className="mb-1 block text-xs font-semibold text-[#1F1A17]">
+                    WhatsApp Channel / Group link (for animated Join button)
+                  </span>
+                  <input
+                    className="tb-input text-xs"
+                    value={waCommunityUrl}
+                    onChange={(e) => setWaCommunityUrl(e.target.value)}
+                    placeholder="https://whatsapp.com/channel/... or https://chat.whatsapp.com/..."
+                  />
+                </label>
+                <div className="flex flex-wrap gap-4 text-xs">
+                  <label className="flex cursor-pointer items-center gap-2 font-medium text-[#1F1A17]">
+                    <input
+                      type="checkbox"
+                      checked={guestForm.showWaJoin}
+                      onChange={(e) => setGuestForm((prev) => ({ ...prev, showWaJoin: e.target.checked }))}
+                      className="h-4 w-4 accent-[#2D6A4F]"
+                    />
+                    Show WhatsApp Join button
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2 font-medium text-[#1F1A17]">
+                    <input
+                      type="checkbox"
+                      checked={guestForm.requireWaJoin}
+                      disabled={!guestForm.showWaJoin}
+                      onChange={(e) => setGuestForm((prev) => ({ ...prev, requireWaJoin: e.target.checked }))}
+                      className="h-4 w-4 accent-[#2D6A4F]"
+                    />
+                    Require join before unlocking pass
+                  </label>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
+                <label className="block sm:col-span-9">
+                  <span className="mb-1 block text-xs font-medium text-[#6B6056]">
+                    Optional Custom Question (leave blank to hide)
+                  </span>
+                  <input
+                    className="tb-input text-xs"
+                    maxLength={80}
+                    value={guestForm.customQuestionLabel}
+                    onChange={(e) => setGuestForm((prev) => ({ ...prev, customQuestionLabel: e.target.value }))}
+                    placeholder="e.g. Favorite drink or Instagram handle?"
+                  />
+                </label>
+                <label className="flex cursor-pointer items-center gap-2 pb-2.5 text-xs font-medium text-[#1F1A17] sm:col-span-3">
+                  <input
+                    type="checkbox"
+                    checked={guestForm.requireCustomQuestion}
+                    disabled={!guestForm.customQuestionLabel.trim()}
+                    onChange={(e) => setGuestForm((prev) => ({ ...prev, requireCustomQuestion: e.target.checked }))}
+                    className="h-4 w-4 accent-[#B58A42]"
+                  />
+                  Required
+                </label>
+              </div>
+            </div>
+
             <button type="submit" disabled={savingOffer} className="tb-btn-primary w-full py-3 text-sm">
-              {savingOffer ? 'Saving…' : 'Save Welcome Pass & Stamp Rules'}
+              {savingOffer ? 'Saving…' : 'Save Welcome Pass & Guest Card'}
             </button>
           </form>
 
@@ -610,6 +801,40 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                   )}
                 </div>
               </div>
+
+              {/* Compact Live Claim Form Preview */}
+              <div className="tb-card space-y-2.5 p-4 text-xs">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#966F2F]">
+                  Claim form fields shown to guests
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  <span className="rounded-full bg-[#F3EEE5] px-2.5 py-1 font-medium text-[#1F1A17]">Name *</span>
+                  <span className="rounded-full bg-[#F3EEE5] px-2.5 py-1 font-medium text-[#1F1A17]">
+                    Mobile * {guestForm.requirePhoneOtp ? '+ OTP' : ''}
+                  </span>
+                  {guestForm.showBirthday && (
+                    <span className="rounded-full bg-[#F7F1E3] px-2.5 py-1 font-medium text-[#966F2F]">
+                      Birthday{guestForm.requireBirthday ? ' *' : ' (opt)'}
+                    </span>
+                  )}
+                  {guestForm.showEmail && (
+                    <span className="rounded-full bg-[#F7F1E3] px-2.5 py-1 font-medium text-[#966F2F]">
+                      Email / Gmail{guestForm.requireEmail ? ' *' : ' (opt)'}
+                    </span>
+                  )}
+                  {guestForm.customQuestionLabel.trim() && (
+                    <span className="rounded-full bg-[#F7F1E3] px-2.5 py-1 font-medium text-[#966F2F]">
+                      {guestForm.customQuestionLabel.trim().slice(0, 26)}
+                      {guestForm.requireCustomQuestion ? ' *' : ' (opt)'}
+                    </span>
+                  )}
+                  {waCommunityUrl.trim() && guestForm.showWaJoin && (
+                    <span className="rounded-full bg-[#EAF3EE] px-2.5 py-1 font-semibold text-[#2D6A4F]">
+                      WhatsApp Join{guestForm.requireWaJoin ? ' *' : ''}
+                    </span>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -641,32 +866,24 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <label className="block">
+                <div className="block">
                   <span className="mb-1 block text-xs font-medium text-[#6B6056]">Channel</span>
-                  <select
-                    className="tb-input"
+                  <PremiumSelect
+                    ariaLabel="Campaign channel"
                     value={cmpChannel}
-                    onChange={(e) => setCmpChannel(e.target.value as typeof cmpChannel)}
-                  >
-                    <option value="whatsapp">WhatsApp</option>
-                    <option value="email">Email (Brevo)</option>
-                    <option value="sms">Indian DLT SMS</option>
-                  </select>
-                </label>
-                <label className="block">
+                    onChange={(v) => setCmpChannel(v as typeof cmpChannel)}
+                    options={CHANNEL_OPTIONS}
+                  />
+                </div>
+                <div className="block">
                   <span className="mb-1 block text-xs font-medium text-[#6B6056]">Audience</span>
-                  <select
-                    className="tb-input"
+                  <PremiumSelect
+                    ariaLabel="Campaign audience"
                     value={cmpAudience}
-                    onChange={(e) => setCmpAudience(e.target.value as typeof cmpAudience)}
-                  >
-                    <option value="all">All opted-in guests</option>
-                    <option value="unused">Guests with unused pass</option>
-                    <option value="redeemed">Redeemed regulars</option>
-                    <option value="dormant">Dormant guests (30d+ inactive)</option>
-                    <option value="bday_month">Birthday month</option>
-                  </select>
-                </label>
+                    onChange={(v) => setCmpAudience(v as typeof cmpAudience)}
+                    options={CAMPAIGN_AUDIENCE_OPTIONS}
+                  />
+                </div>
               </div>
 
               <label className="block">
@@ -863,15 +1080,15 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                   />
                   Send instant pass receipt on QR scan
                 </label>
-                <select
-                  className="rounded-lg border border-[#E6DFD3] bg-white px-2.5 py-1 text-xs font-medium"
-                  value={welcomeChannel}
-                  onChange={(e) => setWelcomeChannel(e.target.value as typeof welcomeChannel)}
-                >
-                  <option value="whatsapp">WhatsApp</option>
-                  <option value="email">Email</option>
-                  <option value="sms">SMS</option>
-                </select>
+                <div className="w-32 shrink-0">
+                  <PremiumSelect
+                    size="sm"
+                    ariaLabel="Welcome channel"
+                    value={welcomeChannel}
+                    onChange={(v) => setWelcomeChannel(v as typeof welcomeChannel)}
+                    options={SHORT_CHANNEL_OPTIONS}
+                  />
+                </div>
               </div>
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#E6DFD3] bg-white px-4 py-3 text-xs">
                 <span>
@@ -896,11 +1113,15 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                     <input type="checkbox" checked={bday7Enabled} onChange={(e) => setBday7Enabled(e.target.checked)} className="h-4 w-4 accent-[#B58A42]" />
                     7 days before birthday
                   </label>
-                  <select className="rounded-lg border border-[#E6DFD3] bg-[#FAF7F2] px-2.5 py-1 text-xs" value={bday7Channel} onChange={(e) => setBday7Channel(e.target.value as typeof bday7Channel)}>
-                    <option value="whatsapp">WhatsApp</option>
-                    <option value="email">Email</option>
-                    <option value="sms">SMS</option>
-                  </select>
+                  <div className="w-32 shrink-0">
+                    <PremiumSelect
+                      size="sm"
+                      ariaLabel="7-day birthday channel"
+                      value={bday7Channel}
+                      onChange={(v) => setBday7Channel(v as typeof bday7Channel)}
+                      options={SHORT_CHANNEL_OPTIONS}
+                    />
+                  </div>
                 </div>
                 <textarea rows={2} className="tb-input text-sm" value={bday7Template} onChange={(e) => setBday7Template(e.target.value)} />
               </div>
@@ -911,11 +1132,15 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                     <input type="checkbox" checked={bday0Enabled} onChange={(e) => setBday0Enabled(e.target.checked)} className="h-4 w-4 accent-[#B58A42]" />
                     Exact birthday morning
                   </label>
-                  <select className="rounded-lg border border-[#E6DFD3] bg-[#FAF7F2] px-2.5 py-1 text-xs" value={bday0Channel} onChange={(e) => setBday0Channel(e.target.value as typeof bday0Channel)}>
-                    <option value="whatsapp">WhatsApp</option>
-                    <option value="email">Email</option>
-                    <option value="sms">SMS</option>
-                  </select>
+                  <div className="w-32 shrink-0">
+                    <PremiumSelect
+                      size="sm"
+                      ariaLabel="Birthday morning channel"
+                      value={bday0Channel}
+                      onChange={(v) => setBday0Channel(v as typeof bday0Channel)}
+                      options={SHORT_CHANNEL_OPTIONS}
+                    />
+                  </div>
                 </div>
                 <textarea rows={2} className="tb-input text-sm" value={bday0Template} onChange={(e) => setBday0Template(e.target.value)} />
               </div>
@@ -929,15 +1154,24 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                   “We miss you” win-back invite
                 </label>
                 <div className="flex gap-2">
-                  <select className="rounded-lg border border-[#E6DFD3] bg-[#FAF7F2] px-2 py-1 text-xs" value={winbackDays} onChange={(e) => setWinbackDays(Number(e.target.value) as 30 | 45)}>
-                    <option value={30}>After 30 days</option>
-                    <option value={45}>After 45 days</option>
-                  </select>
-                  <select className="rounded-lg border border-[#E6DFD3] bg-[#FAF7F2] px-2 py-1 text-xs" value={winbackChannel} onChange={(e) => setWinbackChannel(e.target.value as typeof winbackChannel)}>
-                    <option value="email">Email</option>
-                    <option value="whatsapp">WhatsApp</option>
-                    <option value="sms">SMS</option>
-                  </select>
+                  <div className="w-32 shrink-0">
+                    <PremiumSelect
+                      size="sm"
+                      ariaLabel="Win-back delay"
+                      value={String(winbackDays)}
+                      onChange={(v) => setWinbackDays(Number(v) as 30 | 45)}
+                      options={WINBACK_DAYS_OPTIONS}
+                    />
+                  </div>
+                  <div className="w-32 shrink-0">
+                    <PremiumSelect
+                      size="sm"
+                      ariaLabel="Win-back channel"
+                      value={winbackChannel}
+                      onChange={(v) => setWinbackChannel(v as typeof winbackChannel)}
+                      options={SHORT_CHANNEL_OPTIONS}
+                    />
+                  </div>
                 </div>
               </div>
               <textarea rows={2} className="tb-input text-sm" value={winbackTemplate} onChange={(e) => setWinbackTemplate(e.target.value)} />

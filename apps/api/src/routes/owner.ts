@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppDb } from '../db/client.js';
 import { apiError, requireRole, SESSION_COOKIE_NAME, signSession } from '../lib/auth.js';
 import { encryptSecret, generateCouponCode, hashPin, maskSecret, newId, verifyPin } from '../lib/crypto.js';
+import { guestFormConfigSchema, parseGuestFormConfig } from '../lib/guestForm.js';
 import { calculatePlanCheckout, PLANS, TOPUP_PACKS, type Channel, type PlanTier, type TopUpPackId } from '../services/plans.js';
 import { enforceQuotaAndExpiry, getQuotaSnapshot } from '../services/quota.js';
 import { analyzeSmsText, interpolateTemplate, isWithinPromoWindowIST, mapToDltTemplate } from '../services/smsParser.js';
@@ -70,7 +71,7 @@ export function createOwnerRouter(db: AppDb): Router {
              welcome_offer_title, welcome_offer_desc, offer_discount_type, offer_discount_value,
              offer_min_bill, offer_valid_days, plan_tier, plan_status,
              plan_expires_at, stamp_card_enabled, stamp_target, stamp_reward,
-             wa_community_url, auto_fallback_email, owner_email
+             wa_community_url, guest_form_config_json, auto_fallback_email, owner_email
       FROM cafes WHERE id = ?
     `).get(cafeId) as Record<string, unknown>;
 
@@ -175,6 +176,7 @@ export function createOwnerRouter(db: AppDb): Router {
         coverImageUrl: (cafe.cover_image_url as string | null) || null,
         ownerEmail: (cafe.owner_email as string | null) || '',
         waCommunityUrl: (cafe.wa_community_url as string | null) || '',
+        guestFormConfig: parseGuestFormConfig(cafe.guest_form_config_json as string | null | undefined),
         accentColor: (cafe.accent_color as string) || '#B58A42',
         logoInitials: (cafe.logo_initials as string) || 'TB',
         stampCardEnabled: cafe.stamp_card_enabled === 1,
@@ -270,7 +272,7 @@ export function createOwnerRouter(db: AppDb): Router {
 
     let rows = db
       .prepare(`
-        SELECT id, name, phone, email, birthday, table_code as tableCode, opt_in as optIn,
+        SELECT id, name, phone, email, birthday, custom_answer as customAnswer, table_code as tableCode, opt_in as optIn,
                opt_in_at as optInAt, unsubscribed_at as unsubscribedAt, coupon_code as couponCode,
                coupon_redeemed_at as couponRedeemedAt, stamps_count as stampsCount,
                total_visits as totalVisits, total_spend as totalSpend, last_visit_at as lastVisitAt,
@@ -307,12 +309,12 @@ export function createOwnerRouter(db: AppDb): Router {
   router.get('/customers/export.csv', (req, res) => {
     const cafeId = req.session!.cafeId!;
     const rows = db
-      .prepare('SELECT name, phone, email, birthday, table_code, coupon_code, coupon_redeemed_at, stamps_count, total_spend, opt_in, opt_in_at FROM customers WHERE cafe_id = ? ORDER BY created_at DESC')
+      .prepare('SELECT name, phone, email, birthday, custom_answer, table_code, coupon_code, coupon_redeemed_at, stamps_count, total_spend, opt_in, opt_in_at FROM customers WHERE cafe_id = ? ORDER BY created_at DESC')
       .all(cafeId) as Array<Record<string, unknown>>;
 
-    const header = 'Name,Phone,Email,Birthday,Table,Coupon,RedeemedAt,Stamps,TotalSpendINR,OptIn,OptInAt';
+    const header = 'Name,Phone,Email,Birthday,CustomAnswer,Table,Coupon,RedeemedAt,Stamps,TotalSpendINR,OptIn,OptInAt';
     const lines = rows.map((r) =>
-      [r.name, r.phone, r.email || '', r.birthday || '', r.table_code || '', r.coupon_code, r.coupon_redeemed_at || '', r.stamps_count, r.total_spend, r.opt_in === 1 ? 'YES' : 'NO', r.opt_in_at || '']
+      [r.name, r.phone, r.email || '', r.birthday || '', r.custom_answer || '', r.table_code || '', r.coupon_code, r.coupon_redeemed_at || '', r.stamps_count, r.total_spend, r.opt_in === 1 ? 'YES' : 'NO', r.opt_in_at || '']
         .map((v) => `"${String(v).replace(/"/g, '""')}"`)
         .join(',')
     );
@@ -1122,13 +1124,16 @@ export function createOwnerRouter(db: AppDb): Router {
         SELECT welcome_offer_title as welcomeOfferTitle, welcome_offer_desc as welcomeOfferDesc,
                offer_discount_type as discountType, offer_discount_value as discountValue,
                offer_min_bill as minBill, offer_audience as audience, offer_valid_days as validDays,
-               stamp_card_enabled as stampCardEnabled, stamp_target as stampTarget, stamp_reward as stampReward
+               stamp_card_enabled as stampCardEnabled, stamp_target as stampTarget, stamp_reward as stampReward,
+               wa_community_url as waCommunityUrl, guest_form_config_json as guestFormConfigJson
         FROM cafes WHERE id = ?
       `)
       .get(cafeId) as Record<string, unknown>;
     res.json({
       offer: {
         ...row,
+        waCommunityUrl: (row.waCommunityUrl as string | null) || '',
+        guestFormConfig: parseGuestFormConfig(row.guestFormConfigJson as string | null | undefined),
         stampCardEnabled: row.stampCardEnabled === 1,
       },
     });
@@ -1147,6 +1152,8 @@ export function createOwnerRouter(db: AppDb): Router {
         stampCardEnabled: z.boolean().optional(),
         stampTarget: z.number().int().min(2).max(15).optional(),
         stampReward: z.string().trim().min(2).max(80).optional(),
+        waCommunityUrl: z.string().trim().max(300).optional().or(z.literal('')),
+        guestFormConfig: guestFormConfigSchema.optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) {
@@ -1156,6 +1163,14 @@ export function createOwnerRouter(db: AppDb): Router {
     const d = parsed.data;
     if (d.discountType === 'percent' && d.discountValue > 100) {
       apiError(res, 422, 'INVALID_PERCENT', 'Percentage discount cannot exceed 100%');
+      return;
+    }
+    const cleanWaUrl = d.waCommunityUrl !== undefined ? (d.waCommunityUrl.trim() || null) : undefined;
+    if (
+      cleanWaUrl &&
+      !/^https:\/\/(whatsapp\.com\/channel\/|chat\.whatsapp\.com\/|wa\.me\/)/i.test(cleanWaUrl)
+    ) {
+      apiError(res, 422, 'INVALID_WA_URL', 'WhatsApp link must start with https://whatsapp.com/channel/, https://chat.whatsapp.com/, or https://wa.me/');
       return;
     }
     const title =
@@ -1179,7 +1194,9 @@ export function createOwnerRouter(db: AppDb): Router {
           offer_min_bill = ?, offer_audience = ?, offer_valid_days = ?,
           stamp_card_enabled = COALESCE(?, stamp_card_enabled),
           stamp_target = COALESCE(?, stamp_target),
-          stamp_reward = COALESCE(?, stamp_reward)
+          stamp_reward = COALESCE(?, stamp_reward),
+          wa_community_url = CASE WHEN ? THEN ? ELSE wa_community_url END,
+          guest_form_config_json = COALESCE(?, guest_form_config_json)
       WHERE id = ?
     `).run(
       title,
@@ -1192,6 +1209,9 @@ export function createOwnerRouter(db: AppDb): Router {
       d.stampCardEnabled !== undefined ? (d.stampCardEnabled ? 1 : 0) : null,
       d.stampTarget ?? null,
       d.stampReward ?? null,
+      cleanWaUrl !== undefined ? 1 : 0,
+      cleanWaUrl ?? null,
+      d.guestFormConfig ? JSON.stringify(d.guestFormConfig) : null,
       cafeId
     );
 

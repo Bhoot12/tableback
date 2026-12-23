@@ -287,7 +287,43 @@ summary {
   animation: confettiTick 0.9s ease-out forwards;
 }
 
+@keyframes dropdownIn {
+  0% { opacity: 0; transform: translateY(-4px) scale(0.98); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes waPop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.06); }
+  65% { transform: scale(0.97); }
+  100% { transform: scale(1); }
+}
+
+@keyframes waSparkle {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.4) rotate(0deg); }
+  25% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--wx, 18px), var(--wy, -36px)) scale(1.1) rotate(var(--wrot, 25deg)); }
+}
+
+.anim-dropdown-in {
+  animation: dropdownIn 140ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.anim-wa-pop {
+  animation: waPop 460ms cubic-bezier(0.22, 1.4, 0.36, 1) forwards;
+}
+
+.anim-wa-sparkle {
+  animation: waSparkle 850ms ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .anim-dropdown-in,
+  .anim-wa-pop,
+  .anim-wa-sparkle {
+    animation: none !important;
+    transform: none !important;
+  }
   .tb-card-hover,
   .tb-card-hover:hover {
     transition: none !important;

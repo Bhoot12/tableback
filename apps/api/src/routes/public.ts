@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppDb } from '../db/client.js';
 import { apiError } from '../lib/auth.js';
 import { generateCouponCode, newId } from '../lib/crypto.js';
+import { parseGuestFormConfig } from '../lib/guestForm.js';
 import { enforceQuotaAndExpiry } from '../services/quota.js';
 import { sendEmailMessage } from '../adapters/email.js';
 import { sendWhatsAppMessage } from '../adapters/whatsapp.js';
@@ -62,7 +63,9 @@ export function createPublicRouter(db: AppDb): Router {
 
   router.post('/:slug/send-otp', async (req, res) => {
     const slug = req.params.slug.toLowerCase();
-    const cafe = db.prepare('SELECT id, name FROM cafes WHERE slug = ?').get(slug) as { id: string; name: string } | undefined;
+    const cafe = db
+      .prepare('SELECT id, name, accent_color, owner_email FROM cafes WHERE slug = ?')
+      .get(slug) as { id: string; name: string; accent_color: string; owner_email: string | null } | undefined;
     if (!cafe) {
       apiError(res, 404, 'CAFE_NOT_FOUND', 'Business not found');
       return;
@@ -72,6 +75,8 @@ export function createPublicRouter(db: AppDb): Router {
       apiError(res, 422, 'FAKE_OR_INVALID_PHONE', 'Please enter your real 10-digit Indian mobile number (starts with 6–9).');
       return;
     }
+    const emailRaw = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw);
     const otp = String(Math.floor(1000 + Math.random() * 9000));
     const now = new Date();
     const expires = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
@@ -93,30 +98,99 @@ export function createPublicRouter(db: AppDb): Router {
       kind: 'otp',
     });
 
+    let otpMode: 'sms' | 'whatsapp' | 'email' | 'pending_dlt' | 'failed' = smsRes.ok
+      ? 'sms'
+      : smsRes.status === 'MISSING_CREDENTIAL'
+        ? 'pending_dlt'
+        : 'failed';
+    let channel: 'sms' | 'whatsapp' | 'email' = 'sms';
+    let logAdapter: string = smsRes.adapter;
+    let logStatus: string = smsRes.status;
+    let logRecipient = phone;
+    let logError = smsRes.error || null;
+    let logProviderMsgId = smsRes.providerMessageId || null;
+    let logHttpStatus = smsRes.httpStatus || null;
+    let logErrorCode = smsRes.errorCode || null;
+    let logRawError = smsRes.rawError || smsRes.error || null;
+
+    // Cascade fallback: DLT SMS -> Meta WhatsApp Utility -> Brevo Email (if email entered)
+    if (smsRes.status === 'MISSING_CREDENTIAL') {
+      const channels = db.prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?').get(cafe.id) as
+        | Record<string, string | null>
+        | undefined;
+      const waConfigured = Boolean(
+        (process.env.META_WA_TOKEN?.trim() && process.env.META_PHONE_NUMBER_ID?.trim()) ||
+          (channels?.wa_mode === 'dedicated' && channels?.wa_phone_number_id && channels?.wa_token_enc)
+      );
+      const brevoConfigured = Boolean(
+        process.env.BREVO_API_KEY?.trim() || (channels?.email_mode === 'dedicated_brevo' && channels?.email_secret_enc)
+      );
+
+      if (waConfigured) {
+        const waRes = await sendWhatsAppMessage({
+          channels,
+          to: phone,
+          body: otpText,
+          category: 'UTILITY',
+          bodyParams: ['Guest', cafe.name, otp],
+        });
+        channel = 'whatsapp';
+        logAdapter = waRes.adapter;
+        logStatus = waRes.status;
+        logError = waRes.error || null;
+        logProviderMsgId = waRes.providerMessageId || null;
+        logHttpStatus = waRes.httpStatus || null;
+        logErrorCode = waRes.errorCode || null;
+        logRawError = waRes.rawError || waRes.error || null;
+        if (waRes.ok) otpMode = 'whatsapp';
+      } else if (hasValidEmail && brevoConfigured) {
+        const mailRes = await sendEmailMessage({
+          channels,
+          cafeName: cafe.name,
+          accentColor: cafe.accent_color || '#B58A42',
+          ownerEmail: cafe.owner_email,
+          to: emailRaw,
+          subject: `Your ${cafe.name} verification code: ${otp}`,
+          body: otpText,
+        });
+        channel = 'email';
+        logRecipient = emailRaw;
+        logAdapter = mailRes.adapter;
+        logStatus = mailRes.status;
+        logError = mailRes.error || null;
+        logProviderMsgId = mailRes.providerMessageId || null;
+        logHttpStatus = mailRes.httpStatus || null;
+        logErrorCode = mailRes.errorCode || null;
+        logRawError = mailRes.rawError || mailRes.error || null;
+        if (mailRes.ok) otpMode = 'email';
+      }
+    }
+
     db.prepare(`
       INSERT INTO message_logs (
         id, cafe_id, automation_type, channel, adapter, recipient, body, status,
         reason, provider_message_id, provider_http_status, provider_error_code, provider_error_detail, created_at
-      ) VALUES (?, ?, 'PHONE_OTP', 'sms', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, 'PHONE_OTP', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       newId('msg'),
       cafe.id,
-      smsRes.adapter,
-      phone,
+      channel,
+      logAdapter,
+      logRecipient,
       otpText,
-      smsRes.status,
-      smsRes.error || null,
-      smsRes.providerMessageId || null,
-      smsRes.httpStatus || null,
-      smsRes.errorCode || null,
-      smsRes.rawError || smsRes.error || null,
+      logStatus,
+      logError,
+      logProviderMsgId,
+      logHttpStatus,
+      logErrorCode,
+      logRawError,
       now.toISOString()
     );
 
     res.json({
       ok: true,
       expiresInMinutes: 10,
-      otpMode: smsRes.ok ? 'sms' : smsRes.status === 'MISSING_CREDENTIAL' ? 'pending_dlt' : 'failed',
+      otpMode,
       smsStatus: smsRes.status,
       ...(smsRes.error ? { smsError: smsRes.error } : {}),
       ...(process.env.NODE_ENV !== 'production' ? { sandboxOtp: otp } : {}),
@@ -131,7 +205,7 @@ export function createPublicRouter(db: AppDb): Router {
         SELECT id, slug, name, tagline, city, accent_color, logo_initials, logo_url, cover_image_url,
                welcome_offer_title, welcome_offer_desc, offer_min_bill, offer_valid_days,
                plan_status, plan_expires_at,
-               stamp_card_enabled, stamp_target, stamp_reward, wa_community_url
+               stamp_card_enabled, stamp_target, stamp_reward, wa_community_url, guest_form_config_json
         FROM cafes WHERE slug = ?
       `)
       .get(slug) as Record<string, unknown> | undefined;
@@ -169,6 +243,7 @@ export function createPublicRouter(db: AppDb): Router {
         stampTarget: cafe.stamp_target,
         stampReward: cafe.stamp_reward,
         waCommunityUrl: cafe.wa_community_url,
+        guestFormConfig: parseGuestFormConfig(cafe.guest_form_config_json as string | null | undefined),
         tableCode,
         isLeadCaptureOnly: isExpired,
       },
@@ -183,6 +258,7 @@ export function createPublicRouter(db: AppDb): Router {
         phone: z.string().trim().min(10).max(15),
         email: z.string().trim().email('Please enter a valid email address').optional().or(z.literal('')),
         birthday: z.string().trim().max(20).optional().or(z.literal('')),
+        customAnswer: z.string().trim().max(160).optional().or(z.literal('')),
         tableCode: z.string().trim().max(16).optional(),
         otpCode: z.string().trim().optional().or(z.literal('')),
         joinedWaChannel: z.boolean().optional(),
@@ -212,6 +288,7 @@ export function createPublicRouter(db: AppDb): Router {
           stamp_target: number;
           stamp_reward: string;
           wa_community_url: string | null;
+          guest_form_config_json?: string | null;
         }
       | undefined;
 
@@ -226,8 +303,28 @@ export function createPublicRouter(db: AppDb): Router {
       return;
     }
 
-    // Require WhatsApp Channel join confirmation when shop has a channel link configured
+    const formCfg = parseGuestFormConfig(cafe.guest_form_config_json);
+
+    // Enforce owner-configured required guest card fields
+    if (formCfg.showBirthday && formCfg.requireBirthday && !parsed.data.birthday) {
+      apiError(res, 422, 'BIRTHDAY_REQUIRED', 'Please select your birthday day and month to unlock your reward.');
+      return;
+    }
+    if (formCfg.showEmail && formCfg.requireEmail && !parsed.data.email) {
+      apiError(res, 422, 'EMAIL_REQUIRED', 'Please enter your email address to unlock your reward.');
+      return;
+    }
+    if (formCfg.customQuestionLabel && formCfg.requireCustomQuestion && !parsed.data.customAnswer) {
+      apiError(res, 422, 'CUSTOM_ANSWER_REQUIRED', `Please answer: ${formCfg.customQuestionLabel}`);
+      return;
+    }
+
+    // Require WhatsApp Channel join confirmation when configured
     if (cafe.wa_community_url && parsed.data.joinedWaChannel === false) {
+      apiError(res, 422, 'WA_JOIN_REQUIRED', 'Please join the shop WhatsApp Channel first to unlock your offer.');
+      return;
+    }
+    if (cafe.wa_community_url && formCfg.showWaJoin && formCfg.requireWaJoin && !parsed.data.joinedWaChannel) {
       apiError(res, 422, 'WA_JOIN_REQUIRED', 'Please join the shop WhatsApp Channel first to unlock your offer.');
       return;
     }
@@ -289,13 +386,14 @@ export function createPublicRouter(db: AppDb): Router {
     const unsubToken = newId('unsub');
     const cleanEmail = parsed.data.email ? parsed.data.email.toLowerCase() : null;
     const cleanBday = parsed.data.birthday || null;
+    const cleanCustomAnswer = parsed.data.customAnswer ? parsed.data.customAnswer.trim() : null;
 
     db.prepare(`
       INSERT INTO customers (
-        id, cafe_id, name, phone, email, birthday, table_code,
+        id, cafe_id, name, phone, email, birthday, custom_answer, table_code,
         opt_in, opt_in_at, unsubscribe_token, coupon_code, stamps_count,
         total_visits, total_spend, last_visit_at, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1, 1, 0, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1, 1, 0, ?, ?)
     `).run(
       customerId,
       cafe.id,
@@ -303,6 +401,7 @@ export function createPublicRouter(db: AppDb): Router {
       phone,
       cleanEmail,
       cleanBday,
+      cleanCustomAnswer,
       parsed.data.tableCode?.toUpperCase() || null,
       now,
       unsubToken,

@@ -889,4 +889,107 @@ describe('TableBack Core Business Invariants', () => {
       .send({ slug: 'brewbean', role: 'cashier', pin: '7788' });
     expect(newCashier.status).toBe(200);
   });
+
+  it('19. enforces owner-configurable guest claim card fields, WhatsApp join requirement, custom answer CSV export & smart OTP cascade', async () => {
+    const ownerLogin = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'brewbean', role: 'owner', pin: '1234' });
+    const ownerToken = ownerLogin.body.token;
+
+    const customCfg = {
+      showBirthday: true,
+      requireBirthday: true,
+      showEmail: true,
+      requireEmail: true,
+      requirePhoneOtp: true,
+      showWaJoin: true,
+      requireWaJoin: true,
+      customQuestionLabel: 'Favorite coffee?',
+      requireCustomQuestion: true,
+    };
+
+    const saveRes = await request(app)
+      .patch('/api/owner/offers')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        discountType: 'percent',
+        discountValue: 15,
+        waCommunityUrl: 'https://whatsapp.com/channel/0029VaTestChannel',
+        guestFormConfig: customCfg,
+      });
+    expect(saveRes.status).toBe(200);
+
+    // Public cafe endpoint reflects custom card config
+    const pubCafe = await request(app).get('/api/public/brewbean');
+    expect(pubCafe.status).toBe(200);
+    expect(pubCafe.body.cafe.guestFormConfig.requireBirthday).toBe(true);
+    expect(pubCafe.body.cafe.guestFormConfig.requireEmail).toBe(true);
+    expect(pubCafe.body.cafe.guestFormConfig.requireWaJoin).toBe(true);
+    expect(pubCafe.body.cafe.guestFormConfig.customQuestionLabel).toBe('Favorite coffee?');
+
+    const phone = '9820415882';
+    // Missing birthday -> 422
+    const noBday = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ name: 'Meera Iyer', phone, email: 'meera@gmail.com', customAnswer: 'Flat white', joinedWaChannel: true, optIn: true });
+    expect(noBday.status).toBe(422);
+    expect(noBday.body.error.code).toBe('BIRTHDAY_REQUIRED');
+
+    // Missing email -> 422
+    const noEmail = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ name: 'Meera Iyer', phone, birthday: '05-14', customAnswer: 'Flat white', joinedWaChannel: true, optIn: true });
+    expect(noEmail.status).toBe(422);
+    expect(noEmail.body.error.code).toBe('EMAIL_REQUIRED');
+
+    // Missing custom answer -> 422
+    const noCustom = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ name: 'Meera Iyer', phone, birthday: '05-14', email: 'meera@gmail.com', joinedWaChannel: true, optIn: true });
+    expect(noCustom.status).toBe(422);
+    expect(noCustom.body.error.code).toBe('CUSTOM_ANSWER_REQUIRED');
+
+    // Missing WhatsApp join -> 422
+    const noWa = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ name: 'Meera Iyer', phone, birthday: '05-14', email: 'meera@gmail.com', customAnswer: 'Flat white', optIn: true });
+    expect(noWa.status).toBe(422);
+    expect(noWa.body.error.code).toBe('WA_JOIN_REQUIRED');
+
+    // Request OTP (supports optional email fallback parameter)
+    const otpRes = await request(app)
+      .post('/api/public/brewbean/send-otp')
+      .send({ phone, email: 'meera@gmail.com' });
+    expect(otpRes.status).toBe(200);
+    expect(otpRes.body.sandboxOtp).toMatch(/^\d{4}$/);
+
+    // Complete signup with all required fields + valid OTP
+    const okSignup = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({
+        name: 'Meera Iyer',
+        phone,
+        birthday: '05-14',
+        email: 'meera@gmail.com',
+        customAnswer: 'Iced Pour-Over',
+        otpCode: otpRes.body.sandboxOtp,
+        joinedWaChannel: true,
+        optIn: true,
+      });
+    expect(okSignup.status).toBe(201);
+
+    // Custom answer returned in guest list and CSV export
+    const custList = await request(app)
+      .get('/api/owner/customers?q=Meera')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(custList.status).toBe(200);
+    expect(custList.body.customers[0].customAnswer).toBe('Iced Pour-Over');
+
+    const csvRes = await request(app)
+      .get('/api/owner/customers/export.csv')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(csvRes.status).toBe(200);
+    expect(csvRes.text).toContain('CustomAnswer');
+    expect(csvRes.text).toContain('Iced Pour-Over');
+  });
 });

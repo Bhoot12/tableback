@@ -14,9 +14,36 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  MessageCircle,
+  Heart,
 } from 'lucide-react';
 import { apiFetch, ApiError, formatInr, formatShortDate } from '../lib/api';
 import { RandomCuteFriend3D } from '../components/RandomCuteFriend3D';
+import { PremiumSelect } from '../components/PremiumSelect';
+
+interface GuestFormConfig {
+  showBirthday: boolean;
+  requireBirthday: boolean;
+  showEmail: boolean;
+  requireEmail: boolean;
+  requirePhoneOtp: boolean;
+  showWaJoin: boolean;
+  requireWaJoin: boolean;
+  customQuestionLabel: string;
+  requireCustomQuestion: boolean;
+}
+
+const DEFAULT_FORM_CFG: GuestFormConfig = {
+  showBirthday: true,
+  requireBirthday: false,
+  showEmail: true,
+  requireEmail: false,
+  requirePhoneOtp: true,
+  showWaJoin: true,
+  requireWaJoin: false,
+  customQuestionLabel: '',
+  requireCustomQuestion: false,
+};
 
 interface CafePublic {
   slug: string;
@@ -35,6 +62,7 @@ interface CafePublic {
   stampTarget: number;
   stampReward: string;
   waCommunityUrl: string | null;
+  guestFormConfig?: GuestFormConfig;
   tableCode: string | null;
   isLeadCaptureOnly: boolean;
 }
@@ -63,7 +91,8 @@ interface GuestPass {
   unsubscribeToken: string;
 }
 
-const MONTHS = [
+const MONTH_OPTIONS = [
+  { value: '', label: 'Month' },
   { value: '01', label: 'January' },
   { value: '02', label: 'February' },
   { value: '03', label: 'March' },
@@ -78,7 +107,22 @@ const MONTHS = [
   { value: '12', label: 'December' },
 ];
 
-const DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'));
+const DAY_OPTIONS = [
+  { value: '', label: 'Day' },
+  ...Array.from({ length: 31 }, (_, i) => ({
+    value: String(i + 1).padStart(2, '0'),
+    label: String(i + 1),
+  })),
+];
+
+const WA_SPARKLES = [
+  { wx: '-36px', wy: '-42px', wrot: '-20deg', color: '#25D366', kind: 'heart' },
+  { wx: '34px', wy: '-46px', wrot: '24deg', color: '#B58A42', kind: 'spark' },
+  { wx: '-16px', wy: '-58px', wrot: '-12deg', color: '#2D6A4F', kind: 'spark' },
+  { wx: '18px', wy: '-56px', wrot: '16deg', color: '#25D366', kind: 'heart' },
+  { wx: '-48px', wy: '-22px', wrot: '-30deg', color: '#B58A42', kind: 'spark' },
+  { wx: '46px', wy: '-24px', wrot: '30deg', color: '#1D9A54', kind: 'heart' },
+];
 
 function formatIndianMobile(raw: string): string {
   const digits = raw.replace(/\D/g, '').slice(0, 10);
@@ -147,11 +191,31 @@ export const CustomerPassPage: React.FC = () => {
   const [bdayDay, setBdayDay] = useState('');
   const [bdayMonth, setBdayMonth] = useState('');
   const [email, setEmail] = useState('');
+  const [customAnswer, setCustomAnswer] = useState('');
   const [optIn, setOptIn] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
 
+  // WhatsApp Join interactive animation state
+  const [joinedWa, setJoinedWa] = useState(false);
+  const [waBurstKey, setWaBurstKey] = useState(0);
+
+  // Mobile OTP state
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpSentForPhone, setOtpSentForPhone] = useState('');
+  const [otpMode, setOtpMode] = useState<'none' | 'sms' | 'whatsapp' | 'email' | 'pending_dlt' | 'failed'>('none');
+  const [otpCode, setOtpCode] = useState('');
+  const [otpHint, setOtpHint] = useState('');
+  const [otpNote, setOtpNote] = useState('');
+  const [otpCooldown, setOtpCooldown] = useState(0);
+
   const handleAnimDone = useCallback(() => setStage('pass'), []);
+
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const t = window.setTimeout(() => setOtpCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => window.clearTimeout(t);
+  }, [otpCooldown]);
 
   const refreshPassByPhone = useCallback(
     async (phone: string, showSpinner = false): Promise<GuestPass | null> => {
@@ -201,17 +265,86 @@ export const CustomerPassPage: React.FC = () => {
       .finally(() => setLoading(false));
   }, [slug, tableCode, refreshPassByPhone]);
 
+  const formCfg: GuestFormConfig = { ...DEFAULT_FORM_CFG, ...(cafe?.guestFormConfig || {}) };
+  const phoneDigits = phoneRaw.replace(/\D/g, '');
+  const phoneValid = /^[6-9]\d{9}$/.test(phoneDigits);
+  const otpActiveForCurrentPhone = otpSentForPhone === phoneDigits && otpMode !== 'none';
+  const otpInputRequired =
+    formCfg.requirePhoneOtp &&
+    otpActiveForCurrentPhone &&
+    (otpMode === 'sms' || otpMode === 'whatsapp' || otpMode === 'email' || Boolean(otpHint));
+
+  const handleSendOtp = async () => {
+    setFormError('');
+    setOtpNote('');
+    if (!phoneValid) {
+      setFormError('Enter a valid 10-digit Indian mobile number first.');
+      return;
+    }
+    setOtpSending(true);
+    try {
+      const res = await apiFetch<{
+        ok: boolean;
+        otpMode: 'sms' | 'whatsapp' | 'email' | 'pending_dlt' | 'failed';
+        sandboxOtp?: string;
+        smsError?: string;
+      }>(`/api/public/${encodeURIComponent(slug)}/send-otp`, {
+        method: 'POST',
+        body: JSON.stringify({ phone: phoneDigits, email: email.trim() }),
+      });
+      setOtpSentForPhone(phoneDigits);
+      setOtpMode(res.otpMode);
+      setOtpHint(res.sandboxOtp || '');
+      setOtpCooldown(30);
+      if (res.otpMode === 'sms') setOtpNote('4-digit OTP sent via SMS.');
+      else if (res.otpMode === 'whatsapp') setOtpNote('4-digit OTP sent to your WhatsApp.');
+      else if (res.otpMode === 'email') setOtpNote('4-digit OTP sent to your email.');
+      else if (res.sandboxOtp) setOtpNote(`Dev verification code ready: ${res.sandboxOtp}`);
+      else setOtpNote('Mobile checked — instant pass unlocked (SMS OTP activating soon).');
+    } catch (err) {
+      setFormError(err instanceof ApiError ? err.message : 'Could not send OTP right now.');
+    } finally {
+      setOtpSending(false);
+    }
+  };
+
+  const handleJoinWhatsApp = () => {
+    if (!cafe?.waCommunityUrl) return;
+    window.open(cafe.waCommunityUrl, '_blank', 'noopener,noreferrer');
+    setJoinedWa(true);
+    setWaBurstKey((k) => k + 1);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
 
-    const digits = phoneRaw.replace(/\D/g, '');
     if (name.trim().length < 2) {
       setFormError('Please enter your name.');
       return;
     }
-    if (!/^[6-9]\d{9}$/.test(digits)) {
+    if (!phoneValid) {
       setFormError('Enter a valid 10-digit Indian mobile number starting with 6–9.');
+      return;
+    }
+    if (otpInputRequired && otpCode.trim().length < 4) {
+      setFormError('Enter the 4-digit OTP code sent to verify your mobile number.');
+      return;
+    }
+    if (formCfg.showBirthday && formCfg.requireBirthday && (!bdayMonth || !bdayDay)) {
+      setFormError('Please select your birthday day and month.');
+      return;
+    }
+    if (formCfg.showEmail && formCfg.requireEmail && !email.trim()) {
+      setFormError('Please enter your email address.');
+      return;
+    }
+    if (formCfg.customQuestionLabel && formCfg.requireCustomQuestion && !customAnswer.trim()) {
+      setFormError(`Please answer: ${formCfg.customQuestionLabel}`);
+      return;
+    }
+    if (cafe?.waCommunityUrl && formCfg.showWaJoin && formCfg.requireWaJoin && !joinedWa) {
+      setFormError(`Please tap the WhatsApp button to join ${cafe.name} first.`);
       return;
     }
     if (!optIn) {
@@ -219,7 +352,7 @@ export const CustomerPassPage: React.FC = () => {
       return;
     }
 
-    const birthday = bdayMonth && bdayDay ? `${bdayMonth}-${bdayDay}` : '';
+    const birthday = formCfg.showBirthday && bdayMonth && bdayDay ? `${bdayMonth}-${bdayDay}` : '';
 
     setSubmitting(true);
     try {
@@ -232,9 +365,12 @@ export const CustomerPassPage: React.FC = () => {
         method: 'POST',
         body: JSON.stringify({
           name: name.trim(),
-          phone: digits,
-          email: email.trim(),
+          phone: phoneDigits,
+          email: formCfg.showEmail ? email.trim() : '',
           birthday,
+          customAnswer: formCfg.customQuestionLabel ? customAnswer.trim() : '',
+          otpCode: otpActiveForCurrentPhone ? otpCode.trim() : '',
+          joinedWaChannel: cafe?.waCommunityUrl && formCfg.showWaJoin ? joinedWa : undefined,
           tableCode: tableCode || undefined,
           optIn: true,
         }),
@@ -455,7 +591,7 @@ export const CustomerPassPage: React.FC = () => {
                 <form onSubmit={handleSubmit} className="space-y-4">
                   <div>
                     <label htmlFor="guest-name" className="mb-1.5 block text-xs font-medium text-[#6B6056]">
-                      Your name
+                      Your name <span className="text-[#B24334]">*</span>
                     </label>
                     <input
                       id="guest-name"
@@ -470,9 +606,9 @@ export const CustomerPassPage: React.FC = () => {
 
                   <div>
                     <label htmlFor="guest-phone" className="mb-1.5 block text-xs font-medium text-[#6B6056]">
-                      WhatsApp / Mobile
+                      WhatsApp / Mobile <span className="text-[#B24334]">*</span>
                     </label>
-                    <div className="flex items-center rounded-xl border border-[#E6DFD3] bg-white focus-within:border-[#B58A42] focus-within:ring-[3px] focus-within:ring-[#F7F1E3]">
+                    <div className="flex items-center gap-1 rounded-xl border border-[#E6DFD3] bg-white pr-1.5 focus-within:border-[#B58A42] focus-within:ring-[3px] focus-within:ring-[#F7F1E3]">
                       <span className="tabular-nums border-r border-[#E6DFD3] px-3 py-2.5 text-sm font-medium text-[#6B6056]">
                         +91
                       </span>
@@ -481,63 +617,229 @@ export const CustomerPassPage: React.FC = () => {
                         type="tel"
                         inputMode="numeric"
                         autoComplete="tel-national"
-                        className="tabular-nums w-full bg-transparent px-3 py-2.5 text-[15px] text-[#1F1A17] placeholder:text-[#8E8276] focus:outline-none"
-                        placeholder="10-digit mobile number"
+                        className="tabular-nums min-w-0 flex-1 bg-transparent px-2.5 py-2.5 text-[15px] text-[#1F1A17] placeholder:text-[#8E8276] focus:outline-none"
+                        placeholder="10-digit mobile"
                         value={phoneRaw}
-                        onChange={(e) => setPhoneRaw(formatIndianMobile(e.target.value))}
+                        onChange={(e) => {
+                          const next = formatIndianMobile(e.target.value);
+                          setPhoneRaw(next);
+                          if (next.replace(/\D/g, '') !== otpSentForPhone) {
+                            setOtpMode('none');
+                            setOtpCode('');
+                            setOtpHint('');
+                            setOtpNote('');
+                          }
+                        }}
                         required
                       />
+                      {formCfg.requirePhoneOtp && (
+                        <button
+                          type="button"
+                          disabled={!phoneValid || otpSending || otpCooldown > 0}
+                          onClick={handleSendOtp}
+                          className="shrink-0 rounded-lg bg-[#F7F1E3] px-2.5 py-1.5 text-[11px] font-semibold text-[#966F2F] transition hover:bg-[#EFE4CC] disabled:opacity-45"
+                        >
+                          {otpSending
+                            ? 'Sending…'
+                            : otpCooldown > 0
+                              ? `Resend ${otpCooldown}s`
+                              : otpActiveForCurrentPhone
+                                ? 'Resend'
+                                : 'Send OTP'}
+                        </button>
+                      )}
                     </div>
+
+                    {otpNote && (
+                      <p
+                        className={`mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                          otpInputRequired ? 'bg-[#F7F1E3] text-[#966F2F]' : 'bg-[#EAF3EE] text-[#2D6A4F]'
+                        }`}
+                      >
+                        <CheckCircle2 className="h-3 w-3 shrink-0" />
+                        {otpNote}
+                      </p>
+                    )}
+
+                    {otpInputRequired && (
+                      <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-[#B58A42]/30 bg-[#FAF7F2] px-3 py-2">
+                        <span className="text-xs font-medium text-[#6B6056]">Enter OTP:</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={4}
+                          placeholder="4 digits"
+                          value={otpCode}
+                          onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                          className="tabular-nums w-24 rounded-lg border border-[#E6DFD3] bg-white px-2.5 py-1.5 text-center text-sm font-semibold tracking-[0.2em] text-[#1F1A17] focus:border-[#B58A42] focus:outline-none"
+                          required
+                        />
+                        {otpHint && (
+                          <button
+                            type="button"
+                            onClick={() => setOtpCode(otpHint)}
+                            className="ml-auto rounded-lg bg-[#EAF3EE] px-2 py-1 text-[11px] font-semibold text-[#2D6A4F]"
+                          >
+                            Use {otpHint}
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
 
-                  <div>
-                    <span className="mb-1.5 block text-xs font-medium text-[#6B6056]">
-                      Birthday (for a birthday treat)
-                    </span>
-                    <div className="grid grid-cols-2 gap-3">
-                      <select
-                        aria-label="Birthday day"
-                        className="tb-input tabular-nums"
-                        value={bdayDay}
-                        onChange={(e) => setBdayDay(e.target.value)}
-                      >
-                        <option value="">Day</option>
-                        {DAYS.map((d) => (
-                          <option key={d} value={d}>
-                            {Number(d)}
-                          </option>
-                        ))}
-                      </select>
-                      <select
-                        aria-label="Birthday month"
+                  {formCfg.showBirthday && (
+                    <div>
+                      <span className="mb-1.5 block text-xs font-medium text-[#6B6056]">
+                        Birthday{' '}
+                        {formCfg.requireBirthday ? (
+                          <span className="text-[#B24334]">*</span>
+                        ) : (
+                          <span className="font-normal text-[#8E8276]">(for a birthday treat)</span>
+                        )}
+                      </span>
+                      <div className="grid grid-cols-2 gap-3">
+                        <PremiumSelect
+                          ariaLabel="Birthday day"
+                          value={bdayDay}
+                          onChange={setBdayDay}
+                          options={DAY_OPTIONS}
+                          placeholder="Day"
+                        />
+                        <PremiumSelect
+                          ariaLabel="Birthday month"
+                          value={bdayMonth}
+                          onChange={setBdayMonth}
+                          options={MONTH_OPTIONS}
+                          placeholder="Month"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {formCfg.showEmail && (
+                    <div>
+                      <label htmlFor="guest-email" className="mb-1.5 block text-xs font-medium text-[#6B6056]">
+                        Email / Gmail{' '}
+                        {formCfg.requireEmail ? (
+                          <span className="text-[#B24334]">*</span>
+                        ) : (
+                          <span className="font-normal text-[#8E8276]">(optional, for backup copy)</span>
+                        )}
+                      </label>
+                      <input
+                        id="guest-email"
+                        type="email"
+                        autoComplete="email"
                         className="tb-input"
-                        value={bdayMonth}
-                        onChange={(e) => setBdayMonth(e.target.value)}
-                      >
-                        <option value="">Month</option>
-                        {MONTHS.map((m) => (
-                          <option key={m.value} value={m.value}>
-                            {m.label}
-                          </option>
-                        ))}
-                      </select>
+                        placeholder="you@gmail.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        required={formCfg.requireEmail}
+                      />
                     </div>
-                  </div>
+                  )}
 
-                  <div>
-                    <label htmlFor="guest-email" className="mb-1.5 block text-xs font-medium text-[#6B6056]">
-                      Email <span className="font-normal text-[#8E8276]">(optional, for a backup copy)</span>
-                    </label>
-                    <input
-                      id="guest-email"
-                      type="email"
-                      autoComplete="email"
-                      className="tb-input"
-                      placeholder="you@example.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                    />
-                  </div>
+                  {formCfg.customQuestionLabel && (
+                    <div>
+                      <label htmlFor="guest-custom" className="mb-1.5 block text-xs font-medium text-[#6B6056]">
+                        {formCfg.customQuestionLabel}{' '}
+                        {formCfg.requireCustomQuestion ? (
+                          <span className="text-[#B24334]">*</span>
+                        ) : (
+                          <span className="font-normal text-[#8E8276]">(optional)</span>
+                        )}
+                      </label>
+                      <input
+                        id="guest-custom"
+                        type="text"
+                        maxLength={160}
+                        className="tb-input"
+                        placeholder="Your answer"
+                        value={customAnswer}
+                        onChange={(e) => setCustomAnswer(e.target.value)}
+                        required={formCfg.requireCustomQuestion}
+                      />
+                    </div>
+                  )}
+
+                  {/* Interactive WhatsApp Join Button with Cute Animation */}
+                  {cafe.waCommunityUrl && formCfg.showWaJoin && (
+                    <div
+                      className={`relative rounded-2xl border p-3.5 transition ${
+                        joinedWa
+                          ? 'border-[#2D6A4F]/35 bg-[#EAF3EE]'
+                          : 'border-[#25D366]/35 bg-[#F2FBF5]'
+                      }`}
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-[#1F1A17]">
+                          Get secret drops &amp; weekend offers
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                            joinedWa
+                              ? 'bg-[#2D6A4F] text-white'
+                              : formCfg.requireWaJoin
+                                ? 'bg-[#FBF2E6] text-[#B26A27]'
+                                : 'bg-white text-[#2D6A4F]'
+                          }`}
+                        >
+                          {joinedWa ? 'Joined!' : formCfg.requireWaJoin ? 'Required' : 'Recommended'}
+                        </span>
+                      </div>
+
+                      <div className="relative">
+                        {waBurstKey > 0 && (
+                          <div key={waBurstKey} aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                            {WA_SPARKLES.map((s, idx) => (
+                              <span
+                                key={idx}
+                                className="anim-wa-sparkle absolute"
+                                style={
+                                  {
+                                    '--wx': s.wx,
+                                    '--wy': s.wy,
+                                    '--wrot': s.wrot,
+                                    color: s.color,
+                                  } as React.CSSProperties
+                                }
+                              >
+                                {s.kind === 'heart' ? (
+                                  <Heart className="h-4 w-4 fill-current" />
+                                ) : (
+                                  <Sparkles className="h-4 w-4" />
+                                )}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        <button
+                          key={joinedWa ? `joined-${waBurstKey}` : 'join'}
+                          type="button"
+                          onClick={handleJoinWhatsApp}
+                          className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-semibold transition ${
+                            joinedWa
+                              ? 'anim-wa-pop bg-[#2D6A4F] text-white shadow-sm'
+                              : 'bg-[#25D366] text-[#0E2E19] shadow-sm hover:bg-[#20BD5A] active:scale-[0.98]'
+                          }`}
+                        >
+                          {joinedWa ? (
+                            <>
+                              <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={2.25} />
+                              Joined {cafe.name} on WhatsApp!
+                            </>
+                          ) : (
+                            <>
+                              <MessageCircle className="h-4 w-4 shrink-0 fill-current/15" strokeWidth={2} />
+                              Join {cafe.name} on WhatsApp
+                              <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   <label className="flex cursor-pointer items-start gap-2.5 pt-1 text-xs leading-relaxed text-[#6B6056]">
                     <input
@@ -741,15 +1043,54 @@ export const CustomerPassPage: React.FC = () => {
                 )}
 
                 {cafe.waCommunityUrl && (
-                  <a
-                    href={cafe.waCommunityUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#2D6A4F]/30 bg-[#EAF3EE] px-4 py-2.5 text-xs font-semibold text-[#2D6A4F] transition hover:bg-[#DDECE4]"
-                  >
-                    Join {cafe.name} WhatsApp updates
-                    <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  </a>
+                  <div className="relative mt-4">
+                    {waBurstKey > 0 && (
+                      <div key={`pass-burst-${waBurstKey}`} aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                        {WA_SPARKLES.map((s, idx) => (
+                          <span
+                            key={idx}
+                            className="anim-wa-sparkle absolute"
+                            style={
+                              {
+                                '--wx': s.wx,
+                                '--wy': s.wy,
+                                '--wrot': s.wrot,
+                                color: s.color,
+                              } as React.CSSProperties
+                            }
+                          >
+                            {s.kind === 'heart' ? (
+                              <Heart className="h-4 w-4 fill-current" />
+                            ) : (
+                              <Sparkles className="h-4 w-4" />
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleJoinWhatsApp}
+                      className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
+                        joinedWa
+                          ? 'anim-wa-pop border border-[#2D6A4F]/30 bg-[#EAF3EE] text-[#2D6A4F]'
+                          : 'bg-[#25D366] text-[#0E2E19] hover:bg-[#20BD5A]'
+                      }`}
+                    >
+                      {joinedWa ? (
+                        <>
+                          <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2.25} />
+                          Joined {cafe.name} on WhatsApp!
+                        </>
+                      ) : (
+                        <>
+                          <MessageCircle className="h-3.5 w-3.5" strokeWidth={2} />
+                          Join {cafe.name} WhatsApp updates
+                          <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        </>
+                      )}
+                    </button>
+                  </div>
                 )}
 
                 <button

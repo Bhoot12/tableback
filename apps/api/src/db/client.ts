@@ -48,6 +48,7 @@ export function initSchema(db: AppDb): void {
       stamp_target INTEGER NOT NULL DEFAULT 5,
       stamp_reward TEXT NOT NULL DEFAULT 'Free cold coffee',
       wa_community_url TEXT,
+      guest_form_config_json TEXT,
       selected_festivals_json TEXT NOT NULL DEFAULT '["diwali","holi","new_year"]',
       auto_fallback_email INTEGER NOT NULL DEFAULT 1,
       owner_email TEXT,
@@ -117,6 +118,7 @@ export function initSchema(db: AppDb): void {
       phone TEXT NOT NULL,
       email TEXT,
       birthday TEXT,
+      custom_answer TEXT,
       table_code TEXT,
       opt_in INTEGER NOT NULL DEFAULT 1,
       opt_in_at TEXT,
@@ -383,8 +385,10 @@ export function initSchema(db: AppDb): void {
   safeAddColumn('cafes', 'logo_url', 'TEXT');
   safeAddColumn('cafes', 'cover_image_url', 'TEXT');
   safeAddColumn('cafes', 'staff_pin_version', 'INTEGER NOT NULL DEFAULT 1');
+  safeAddColumn('cafes', 'guest_form_config_json', 'TEXT');
   safeAddColumn('cafes', 'selected_festivals_json', 'TEXT NOT NULL DEFAULT \'["diwali","holi","new_year"]\'');
 
+  safeAddColumn('customers', 'custom_answer', 'TEXT');
   safeAddColumn('customers', 'wa_suppressed_at', 'TEXT');
   safeAddColumn('customers', 'email_suppressed_at', 'TEXT');
 

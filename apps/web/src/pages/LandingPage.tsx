@@ -9,6 +9,7 @@ import {
   Menu,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
+import { CityAutocompleteInput } from '../components/CityAutocompleteInput';
 import { apiFetch, ApiError, formatInr, setToken } from '../lib/api';
 import {
   AudiencesSection,
@@ -77,6 +78,7 @@ export const LandingPage: React.FC = () => {
   const [ownerPin, setOwnerPin] = useState('');
   const [cashierPin, setCashierPin] = useState('');
   const [offerTitle, setOfferTitle] = useState('20% off your next visit');
+  const [waLink, setWaLink] = useState('');
   const [loginSlug, setLoginSlug] = useState('');
   const [loginPin, setLoginPin] = useState('');
   const [loginRole, setLoginRole] = useState<'owner' | 'cashier'>('owner');
@@ -154,6 +156,7 @@ export const LandingPage: React.FC = () => {
             ownerPin,
             cashierPin,
             welcomeOfferTitle: offerTitle.trim() || '20% off your next visit',
+            waCommunityUrl: waLink.trim() || undefined,
           }),
         }
       );
@@ -536,11 +539,10 @@ export const LandingPage: React.FC = () => {
                 </div>
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">City or area</label>
-                  <input
-                    className="tb-input"
+                  <CityAutocompleteInput
                     placeholder="e.g. Indiranagar, Bengaluru"
                     value={city}
-                    onChange={(e) => setCity(e.target.value)}
+                    onChange={setCity}
                     required
                   />
                 </div>
@@ -551,6 +553,17 @@ export const LandingPage: React.FC = () => {
                     placeholder="20% off your next visit"
                     value={offerTitle}
                     onChange={(e) => setOfferTitle(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">
+                    WhatsApp Channel / Group link <span className="font-normal text-[#8E8276]">(optional)</span>
+                  </label>
+                  <input
+                    className="tb-input text-xs"
+                    placeholder="https://whatsapp.com/channel/..."
+                    value={waLink}
+                    onChange={(e) => setWaLink(e.target.value)}
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-3">

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { apiFetch, ApiError, formatInr, formatShortDate, setToken } from '../../lib/api';
 import { compressImageFile } from '../../lib/images';
+import { CityAutocompleteInput } from '../../components/CityAutocompleteInput';
 import { openRazorpayCheckout } from '../../lib/razorpay';
 import type { OverviewResponse, OutboxRow, PaymentRow, PlanConfig, TopUpPack } from './types';
 
@@ -977,10 +978,10 @@ export const OwnerSettingsAndBillingTab: React.FC<{
                 <span className="mb-1 block text-xs font-medium text-[#6B6056]">Cafe name</span>
                 <input className="tb-input" value={name} onChange={(e) => setName(e.target.value)} required />
               </label>
-              <label className="block">
+              <div className="block">
                 <span className="mb-1 block text-xs font-medium text-[#6B6056]">City / Area</span>
-                <input className="tb-input" value={city} onChange={(e) => setCity(e.target.value)} required />
-              </label>
+                <CityAutocompleteInput value={city} onChange={setCity} required />
+              </div>
             </div>
 
             <label className="block">

@@ -19,7 +19,32 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
+import { PremiumSelect } from '../components/PremiumSelect';
+import { CityAutocompleteInput } from '../components/CityAutocompleteInput';
 import { apiFetch, ApiError, formatInr, formatShortDate, getToken, setToken } from '../lib/api';
+
+const PLAN_OPTIONS = [
+  { value: 'test', label: 'Test Pass (₹5)' },
+  { value: 'starter', label: 'Starter (₹500)' },
+  { value: 'growth', label: 'Growth (₹1,000)' },
+  { value: 'pro', label: 'Pro (₹2,000)' },
+];
+
+const TEST_CHANNEL_OPTIONS = [
+  { value: 'brevo', label: 'Brevo Email', hint: 'Transactional email via Brevo' },
+  { value: 'whatsapp', label: 'Meta WhatsApp (Utility)', hint: 'WhatsApp Cloud receipt template' },
+  { value: 'sms', label: 'Indian DLT SMS', hint: 'Operator DLT SMS provider' },
+];
+
+const WA_MODE_OPTIONS = [
+  { value: 'central', label: 'Shared central account' },
+  { value: 'dedicated', label: 'Dedicated cafe number' },
+];
+
+const EMAIL_MODE_OPTIONS = [
+  { value: 'central_brevo', label: 'Shared central email' },
+  { value: 'dedicated_brevo', label: 'Dedicated cafe email' },
+];
 
 type AdminTab = 'cafes' | 'payments' | 'plans' | 'diagnostics' | 'logs';
 
@@ -762,13 +787,13 @@ export const AdminPage: React.FC = () => {
               <form onSubmit={createCafe} className="tb-card grid grid-cols-1 gap-3 p-5 sm:grid-cols-3">
                 <input className="tb-input" placeholder="Cafe name" value={newName} onChange={(e) => setNewName(e.target.value)} required />
                 <input className="tb-input" placeholder="slug-handle" value={newSlug} onChange={(e) => setNewSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))} required />
-                <input className="tb-input" placeholder="City" value={newCity} onChange={(e) => setNewCity(e.target.value)} required />
-                <select className="tb-input" value={newPlan} onChange={(e) => setNewPlan(e.target.value as typeof newPlan)}>
-                  <option value="test">Test Pass (₹5)</option>
-                  <option value="starter">Starter (₹500)</option>
-                  <option value="growth">Growth (₹1,000)</option>
-                  <option value="pro">Pro (₹2,000)</option>
-                </select>
+                <CityAutocompleteInput placeholder="City" value={newCity} onChange={setNewCity} required />
+                <PremiumSelect
+                  ariaLabel="Plan tier"
+                  value={newPlan}
+                  onChange={(v) => setNewPlan(v as typeof newPlan)}
+                  options={PLAN_OPTIONS}
+                />
                 <input className="tb-input tabular-nums" placeholder="Owner PIN (4–8 digits)" value={newOwnerPin} onChange={(e) => setNewOwnerPin(e.target.value.replace(/\D/g, '').slice(0, 8))} required />
                 <input className="tb-input tabular-nums" placeholder="Staff PIN (4–8 digits)" value={newCashierPin} onChange={(e) => setNewCashierPin(e.target.value.replace(/\D/g, '').slice(0, 8))} required />
                 <button type="submit" className="tb-btn-espresso py-2.5 text-sm sm:col-span-3">
@@ -1028,7 +1053,7 @@ export const AdminPage: React.FC = () => {
               <div>
                 <h1 className="font-display text-2xl font-semibold">Live Channel Diagnostics</h1>
                 <p className="text-xs text-[#6B6056]">
-                  Honest server-side checks against master `.env` credentials.
+                  Honest server-side checks against master server credentials.
                 </p>
               </div>
               <button
@@ -1079,11 +1104,12 @@ export const AdminPage: React.FC = () => {
             <form onSubmit={sendDiagnosticTest} className="tb-card space-y-4 p-6">
               <h2 className="font-display text-lg font-semibold">Live test send</h2>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <select className="tb-input" value={testChannel} onChange={(e) => setTestChannel(e.target.value as typeof testChannel)}>
-                  <option value="brevo">Brevo Email</option>
-                  <option value="whatsapp">Meta WhatsApp (Utility)</option>
-                  <option value="sms">Indian DLT SMS</option>
-                </select>
+                <PremiumSelect
+                  ariaLabel="Diagnostic channel"
+                  value={testChannel}
+                  onChange={(v) => setTestChannel(v as typeof testChannel)}
+                  options={TEST_CHANNEL_OPTIONS}
+                />
                 <input
                   className="tb-input"
                   placeholder={testChannel === 'brevo' ? 'you@domain.com' : '9876543210'}
@@ -1297,26 +1323,22 @@ export const AdminPage: React.FC = () => {
                 <span className="mb-1 block text-xs font-medium text-[#6B6056]">Cafe Name</span>
                 <input className="tb-input text-sm" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} required />
               </label>
-              <label className="block">
+              <div className="block">
                 <span className="mb-1 block text-xs font-medium text-[#6B6056]">City</span>
-                <input className="tb-input text-sm" value={editForm.city} onChange={(e) => setEditForm({ ...editForm, city: e.target.value })} required />
-              </label>
+                <CityAutocompleteInput value={editForm.city} onChange={(val) => setEditForm({ ...editForm, city: val })} required />
+              </div>
             </div>
 
             <div className="space-y-2 border-t border-[#E6DFD3] pt-4">
-              <label className="block">
+              <div className="block">
                 <span className="mb-1 block text-xs font-medium text-[#6B6056]">Plan Tier</span>
-                <select
-                  className="tb-input text-sm"
+                <PremiumSelect
+                  ariaLabel="Edit plan tier"
                   value={editForm.planTier}
-                  onChange={(e) => setEditForm({ ...editForm, planTier: e.target.value as typeof editForm.planTier })}
-                >
-                  <option value="test">Test Pass</option>
-                  <option value="starter">Starter</option>
-                  <option value="growth">Growth</option>
-                  <option value="pro">Pro</option>
-                </select>
-              </label>
+                  onChange={(v) => setEditForm({ ...editForm, planTier: v as typeof editForm.planTier })}
+                  options={PLAN_OPTIONS}
+                />
+              </div>
               <label className="flex cursor-pointer items-center gap-2 text-xs text-[#6B6056]">
                 <input
                   type="checkbox"
@@ -1404,16 +1426,17 @@ export const AdminPage: React.FC = () => {
 
             {/* Dedicated WhatsApp */}
             <div className="space-y-2.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-3">
                 <span className="text-sm font-semibold text-[#1F1A17]">WhatsApp sender</span>
-                <select
-                  className="rounded-lg border border-[#E6DFD3] bg-[#FAF7F2] px-2.5 py-1 text-xs"
-                  value={senderForm.waMode}
-                  onChange={(e) => setSenderForm({ ...senderForm, waMode: e.target.value as 'central' | 'dedicated' })}
-                >
-                  <option value="central">Shared central account</option>
-                  <option value="dedicated">Dedicated cafe number</option>
-                </select>
+                <div className="w-52 shrink-0">
+                  <PremiumSelect
+                    size="sm"
+                    ariaLabel="WhatsApp sender mode"
+                    value={senderForm.waMode}
+                    onChange={(v) => setSenderForm({ ...senderForm, waMode: v as 'central' | 'dedicated' })}
+                    options={WA_MODE_OPTIONS}
+                  />
+                </div>
               </div>
               {senderForm.waMode === 'dedicated' && (
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -1433,16 +1456,17 @@ export const AdminPage: React.FC = () => {
 
             {/* Dedicated Email */}
             <div className="space-y-2.5 border-t border-[#E6DFD3] pt-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-3">
                 <span className="text-sm font-semibold text-[#1F1A17]">Email sender (Brevo)</span>
-                <select
-                  className="rounded-lg border border-[#E6DFD3] bg-[#FAF7F2] px-2.5 py-1 text-xs"
-                  value={senderForm.emailMode}
-                  onChange={(e) => setSenderForm({ ...senderForm, emailMode: e.target.value as 'central_brevo' | 'dedicated_brevo' })}
-                >
-                  <option value="central_brevo">Shared central email</option>
-                  <option value="dedicated_brevo">Dedicated cafe email</option>
-                </select>
+                <div className="w-52 shrink-0">
+                  <PremiumSelect
+                    size="sm"
+                    ariaLabel="Email sender mode"
+                    value={senderForm.emailMode}
+                    onChange={(v) => setSenderForm({ ...senderForm, emailMode: v as 'central_brevo' | 'dedicated_brevo' })}
+                    options={EMAIL_MODE_OPTIONS}
+                  />
+                </div>
               </div>
               {senderForm.emailMode === 'dedicated_brevo' && (
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">

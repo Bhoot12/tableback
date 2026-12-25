@@ -10,26 +10,29 @@
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <image:image>
-      <image:loc>https://tableback-cafes.netlify.app/images/og-tableback.png</image:loc>
-      <image:title>TableBack QR Loyalty and Digital Stamp Cards for Indian Cafes</image:title>
-      <image:caption>Brushed-brass tabletop QR standee, perforated reward ticket, and latte art</image:caption>
+      <image:loc>https://tableback-cafes.netlify.app/images/hero-cafe-bg.jpg</image:loc>
+      <image:title>Sunlit Indian Specialty Cafe Interior with TableBack QR Loyalty</image:title>
     </image:image>
     <image:image>
-      <image:loc>https://tableback-cafes.netlify.app/images/step-qr-standee.jpg</image:loc>
-      <image:title>Branded Tabletop QR Standee and Perforated Loyalty Pass</image:title>
+      <image:loc>https://tableback-cafes.netlify.app/images/scene-table-scan.jpg</image:loc>
+      <image:title>Cafe Guest Scanning Brushed-Brass Table QR Standee</image:title>
     </image:image>
     <image:image>
-      <image:loc>https://tableback-cafes.netlify.app/images/step-counter-redeem.jpg</image:loc>
-      <image:title>3-Second Counter Mode Redemption for Cafe Baristas</image:title>
+      <image:loc>https://tableback-cafes.netlify.app/images/scene-counter-redeem.jpg</image:loc>
+      <image:title>Indian Barista Verifying TableBack Reward Pass in Counter Mode</image:title>
     </image:image>
     <image:image>
-      <image:loc>https://tableback-cafes.netlify.app/images/step-friends-return.jpg</image:loc>
-      <image:title>Automated Cafe Birthday Invites and Repeat Visits</image:title>
+      <image:loc>https://tableback-cafes.netlify.app/images/scene-birthday-table.jpg</image:loc>
+      <image:title>Friends Celebrating a Cafe Birthday via Automated WhatsApp Invite</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://tableback-cafes.netlify.app/images/scene-bakery-counter.jpg</image:loc>
+      <image:title>Indian Artisan Bakery Counter with TableBack Brass QR Standee</image:title>
     </image:image>
     <video:video>
       <video:thumbnail_loc>https://tableback-cafes.netlify.app/videos/tableback-guide-poster.jpg</video:thumbnail_loc>
-      <video:title>TableBack 48-Second Product Walkthrough: QR Loyalty for Indian Cafes</video:title>
-      <video:description>Step-by-step guide showing how Indian cafe guests scan a table QR standee to claim a browser reward pass, how counter staff redeem discounts and digital stamps in 3 seconds, and how automated WhatsApp birthday and win-back campaigns run on flat prepaid plans from ₹500/month.</video:description>
+      <video:title>TableBack 48-Second Product Film: QR Loyalty for Indian Cafes</video:title>
+      <video:description>Walkthrough showing how cafe guests scan a table QR standee to receive a browser reward pass, how counter staff redeem discounts and digital stamps in 3 seconds, and how birthday and win-back WhatsApp invites run on flat monthly plans.</video:description>
       <video:content_loc>https://tableback-cafes.netlify.app/videos/tableback-guide.mp4</video:content_loc>
       <video:duration>48</video:duration>
       <video:publication_date>2026-12-25T05:30:00+05:30</video:publication_date>

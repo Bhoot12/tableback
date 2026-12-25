@@ -8,6 +8,7 @@ import { enforceQuotaAndExpiry } from '../src/services/quota.js';
 import { analyzeSmsText } from '../src/services/smsParser.js';
 import { isBirthdayMatch, runAutomationsForCafe } from '../src/services/automations.js';
 import { verifyRazorpaySignature } from '../src/adapters/payments.js';
+import { resetAllLoginLockouts } from '../src/lib/securityHelpers.js';
 
 function makeTestApp(): { db: AppDb; app: ReturnType<typeof createApp> } {
   const db = createDb(':memory:');
@@ -22,6 +23,7 @@ describe('TableBack Core Business Invariants', () => {
   let app: ReturnType<typeof createApp>;
 
   beforeEach(() => {
+    resetAllLoginLockouts();
     const ctx = makeTestApp();
     db = ctx.db;
     app = ctx.app;
@@ -991,5 +993,491 @@ describe('TableBack Core Business Invariants', () => {
     expect(csvRes.status).toBe(200);
     expect(csvRes.text).toContain('CustomAnswer');
     expect(csvRes.text).toContain('Iced Pour-Over');
+  });
+
+  it('20. closes critical security exploits: PIN brute-force lockout, owner JWT revocation, Razorpay bypass, duplicate UTR, XSS URLs, CSV formula injection', async () => {
+    const ownerLogin = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'brewbean', role: 'owner', pin: '1234' });
+    const oldOwnerToken = ownerLogin.body.token;
+
+    // A. Owner PIN rotation immediately revokes older Owner JWTs
+    const rotOwner = await request(app)
+      .patch('/api/owner/security/owner-credentials')
+      .set('Authorization', `Bearer ${oldOwnerToken}`)
+      .send({ currentPin: '1234', newOwnerPin: '4321' });
+    expect(rotOwner.status).toBe(200);
+    const newOwnerToken = rotOwner.body.token;
+
+    const staleOwnerReq = await request(app)
+      .get('/api/owner/overview')
+      .set('Authorization', `Bearer ${oldOwnerToken}`);
+    expect(staleOwnerReq.status).toBe(401);
+    expect(staleOwnerReq.body.error.code).toBe('PIN_ROTATED');
+
+    const freshOwnerReq = await request(app)
+      .get('/api/owner/overview')
+      .set('Authorization', `Bearer ${newOwnerToken}`);
+    expect(freshOwnerReq.status).toBe(200);
+
+    // B. PIN brute-force lockout after 5 wrong guesses
+    for (let i = 0; i < 4; i++) {
+      const r = await request(app)
+        .post('/api/auth/cafe-login')
+        .send({ slug: 'chaihub', role: 'owner', pin: '9999' });
+      expect(r.status).toBe(401);
+    }
+    const fifth = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'chaihub', role: 'owner', pin: '9999' });
+    expect(fifth.status).toBe(429);
+    expect(fifth.body.error.code).toBe('ACCOUNT_LOCKED');
+
+    // Even correct PIN blocked during lockout window
+    const lockedGood = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'chaihub', role: 'owner', pin: '2222' });
+    expect(lockedGood.status).toBe(429);
+
+    // C. Razorpay verify NEVER approves without valid HMAC & server secret
+    delete process.env.RAZORPAY_KEY_SECRET;
+    db.prepare(
+      "INSERT INTO payments (id, cafe_id, invoice_number, kind, plan_tier, months, amount_inr, setup_fee_waived, method, status, razorpay_order_id, created_at) VALUES ('pay_exploit_1', 'cafe_brewbean', 'TB-EXP-001', 'plan', 'pro', 3, 6000, 1, 'razorpay', 'PENDING_VERIFICATION', 'order_sandbox_fake', ?)"
+    ).run(new Date().toISOString());
+
+    const fakeVerify = await request(app)
+      .post('/api/owner/billing/razorpay/verify')
+      .set('Authorization', `Bearer ${newOwnerToken}`)
+      .send({ paymentId: 'pay_exploit_1', razorpayPaymentId: 'pay_forged', signature: 'forged_sig' });
+    expect(fakeVerify.status).toBe(503);
+
+    // D. Duplicate UTR replay blocked
+    const utr1 = await request(app)
+      .post('/api/owner/billing/upi-submit')
+      .set('Authorization', `Bearer ${newOwnerToken}`)
+      .send({ kind: 'plan', planTier: 'growth', months: 1, utrNumber: '555666777888' });
+    expect(utr1.status).toBe(201);
+
+    const utrDup = await request(app)
+      .post('/api/owner/billing/upi-submit')
+      .set('Authorization', `Bearer ${newOwnerToken}`)
+      .send({ kind: 'plan', planTier: 'pro', months: 3, utrNumber: '555666777888' });
+    expect(utrDup.status).toBe(409);
+    expect(utrDup.body.error.code).toBe('DUPLICATE_UTR');
+
+    // E. Admin cannot reject an already PAID payment
+    const adminLogin = await request(app)
+      .post('/api/auth/admin-login')
+      .send({ email: 'admin@tableback.in', password: 'TableBackAdmin@2026' });
+    const adminToken = adminLogin.body.token;
+    const paidRow = db.prepare("SELECT id FROM payments WHERE status = 'PAID' LIMIT 1").get() as { id: string };
+    const badReject = await request(app)
+      .post(`/api/admin/payments/${paidRow.id}/reject`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ adminNote: 'Oops' });
+    expect(badReject.status).toBe(409);
+
+    // F. XSS javascript: URL blocked in settings, channels, and campaign flyer
+    const xssSettings = await request(app)
+      .patch('/api/owner/settings')
+      .set('Authorization', `Bearer ${newOwnerToken}`)
+      .send({ waCommunityUrl: 'javascript:alert(1)' });
+    expect(xssSettings.status).toBe(422);
+
+    const xssCampaign = await request(app)
+      .post('/api/owner/campaigns/send')
+      .set('Authorization', `Bearer ${newOwnerToken}`)
+      .send({ title: 'XSS Test', channel: 'email', body: 'Hello {{name}}!', imageUrl: 'javascript:alert(1)' });
+    expect(xssCampaign.status).toBe(422);
+
+    // G. CSV formula injection neutralized
+    const formulaGuest = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ name: '=CMD|calc!A0', phone: '9820415777', optIn: true });
+    expect(formulaGuest.status).toBe(201);
+
+    const csvOut = await request(app)
+      .get('/api/owner/customers/export.csv')
+      .set('Authorization', `Bearer ${newOwnerToken}`);
+    expect(csvOut.status).toBe(200);
+    expect(csvOut.text).toContain('"\'=CMD|calc!A0"');
+    expect(csvOut.text).not.toContain('"=CMD|calc!A0"');
+  });
+
+  it('21. enforces pass privacy against phone enumeration, OTP brute-force lock, valid calendar dates, and unique single-use bonus vouchers for regulars', async () => {
+    const ownerLogin = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'brewbean', role: 'owner', pin: '1234' });
+    const ownerToken = ownerLogin.body.token;
+    const cashierLogin = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'brewbean', role: 'cashier', pin: '0000' });
+    const cashierToken = cashierLogin.body.token;
+
+    // A. Impossible calendar birthday rejected (Feb 31)
+    const badBday = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ name: 'Nikhil Rao', phone: '9820415661', birthday: '02-31', optIn: true });
+    expect(badBday.status).toBe(422);
+    expect(badBday.body.error.code).toBe('INVALID_BIRTHDAY');
+
+    // B. OTP brute-force locks after 5 wrong guesses
+    const otp1 = await request(app).post('/api/public/brewbean/send-otp').send({ phone: '9820415661' });
+    expect(otp1.status).toBe(200);
+    for (let i = 0; i < 4; i++) {
+      const wrong = await request(app)
+        .post('/api/public/brewbean/signup')
+        .send({ name: 'Nikhil Rao', phone: '9820415661', otpCode: '0000', optIn: true });
+      expect(wrong.status).toBe(401);
+    }
+    const fifthWrong = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ name: 'Nikhil Rao', phone: '9820415661', otpCode: '0000', optIn: true });
+    expect(fifthWrong.status).toBe(429);
+    expect(fifthWrong.body.error.code).toBe('OTP_LOCKED');
+
+    // Request fresh OTP and complete legitimate signup
+    const otp2 = await request(app).post('/api/public/brewbean/send-otp').send({ phone: '9820415661' });
+    const signup = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ name: 'Nikhil Rao', phone: '9820415661', birthday: '08-15', otpCode: otp2.body.sandboxOtp, optIn: true });
+    expect(signup.status).toBe(201);
+    const welcomeCode = signup.body.pass.couponCode;
+    const passToken = signup.body.pass.passToken;
+    expect(passToken).toBeTruthy();
+
+    // C. Blind phone enumeration hides unredeemed coupon code, full name, and unsubscribeToken
+    const blindLookup = await request(app).get('/api/public/brewbean/pass/9820415661');
+    expect(blindLookup.status).toBe(200);
+    expect(blindLookup.body.pass.couponCode).toBe('••••-••••');
+    expect(blindLookup.body.pass.unsubscribeToken).toBe('');
+    expect(blindLookup.body.pass.name).not.toBe('Nikhil Rao');
+
+    // Wrong name rejected with 403
+    const wrongName = await request(app).get('/api/public/brewbean/pass/9820415661?name=Intruder');
+    expect(wrongName.status).toBe(403);
+
+    // Stranger attempting signup with Nikhil's phone & wrong name is blocked (cannot steal code)
+    const strangerDup = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ name: 'Random Thief', phone: '9820415661', optIn: true });
+    expect(strangerDup.status).toBe(409);
+    expect(strangerDup.body.error.code).toBe('PHONE_ALREADY_REGISTERED');
+
+    // Legitimate owner lookup with passToken OR matching name succeeds
+    const validLookup = await request(app).get(`/api/public/brewbean/pass/9820415661?passToken=${passToken}`);
+    expect(validLookup.status).toBe(200);
+    expect(validLookup.body.pass.couponCode).toBe(welcomeCode);
+    expect(validLookup.body.pass.unsubscribeToken).toBeTruthy();
+
+    // D. Redeem welcome pass, then run campaign -> mints FRESH unique single-use bonus voucher!
+    const redWelcome = await request(app)
+      .post('/api/cashier/redeem')
+      .set('Authorization', `Bearer ${cashierToken}`)
+      .send({ code: welcomeCode, billAmount: 500, addStamp: true });
+    expect(redWelcome.status).toBe(200);
+
+    // Send campaign targeting redeemed regulars -> mints unique bonus voucher for Nikhil
+    await request(app)
+      .post('/api/owner/campaigns/send')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        title: 'VIP Comeback',
+        channel: 'whatsapp',
+        audience: 'redeemed',
+        body: 'Hi {{name}}, enjoy 20% off with {{code}} at {{cafe}}!',
+        sendUpToCap: true,
+      });
+
+    // Cashier looking up Nikhil by phone now gets his active fresh bonus voucher (not already-used welcome code!)
+    const bonusLookup = await request(app)
+      .get('/api/cashier/lookup/9820415661')
+      .set('Authorization', `Bearer ${cashierToken}`);
+    expect(bonusLookup.status).toBe(200);
+    expect(bonusLookup.body.coupon.isBonusVoucher).toBe(true);
+    expect(bonusLookup.body.coupon.alreadyRedeemed).toBe(false);
+    expect(bonusLookup.body.coupon.code).not.toBe(welcomeCode);
+
+    // Redeem bonus voucher once -> succeeds; second time -> 409 ALREADY_REDEEMED
+    const bonusCode = bonusLookup.body.coupon.code;
+    const redBonus = await request(app)
+      .post('/api/cashier/redeem')
+      .set('Authorization', `Bearer ${cashierToken}`)
+      .send({ code: bonusCode, billAmount: 600, addStamp: true });
+    expect(redBonus.status).toBe(200);
+
+    const redBonusAgain = await request(app)
+      .post('/api/cashier/redeem')
+      .set('Authorization', `Bearer ${cashierToken}`)
+      .send({ code: bonusCode, billAmount: 600, addStamp: true });
+    expect(redBonusAgain.status).toBe(409);
+  });
+
+  it('22. enforces disabled stamp card, cashier stamp cooldown & audit log, suspended cafe lock, standee theme persistence, and admin webhook logs', async () => {
+    const adminLogin = await request(app)
+      .post('/api/auth/admin-login')
+      .send({ email: 'admin@tableback.in', password: 'TableBackAdmin@2026' });
+    const adminToken = adminLogin.body.token;
+
+    // A. Admin cannot create cafe with identical Owner & Staff PIN
+    const samePinAdmin = await request(app)
+      .post('/api/admin/cafes')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'Bad Pin Cafe', slug: 'bad-pin-cafe', city: 'Jaipur', ownerPin: '4444', cashierPin: '4444' });
+    expect(samePinAdmin.status).toBe(422);
+
+    // B. Disabled stamp card blocks /cashier/stamp (chaihub has stamp_card_enabled = 0)
+    const chaiCashier = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'chaihub', role: 'cashier', pin: '0000' });
+    const disabledStamp = await request(app)
+      .post('/api/cashier/stamp')
+      .set('Authorization', `Bearer ${chaiCashier.body.token}`)
+      .send({ code: 'CHA-201B', billAmount: 0 });
+    expect(disabledStamp.status).toBe(409);
+    expect(disabledStamp.body.error.code).toBe('STAMP_CARD_DISABLED');
+
+    // C. Enabled stamp card logs ₹0 stamps in redemptions AND enforces 60s cashier cooldown
+    const brewCashier = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'brewbean', role: 'cashier', pin: '0000' });
+    const st1 = await request(app)
+      .post('/api/cashier/stamp')
+      .set('Authorization', `Bearer ${brewCashier.body.token}`)
+      .send({ code: 'BRW-101A', billAmount: 0 });
+    expect(st1.status).toBe(200);
+
+    const stampAudit = db
+      .prepare("SELECT id FROM redemptions WHERE cafe_id = 'cafe_brewbean' AND coupon_code = 'BRW-101A-STAMP'")
+      .get();
+    expect(stampAudit).toBeTruthy();
+
+    const st2 = await request(app)
+      .post('/api/cashier/stamp')
+      .set('Authorization', `Bearer ${brewCashier.body.token}`)
+      .send({ code: 'BRW-101A', billAmount: 0 });
+    expect(st2.status).toBe(429);
+    expect(st2.body.error.code).toBe('STAMP_COOLDOWN');
+
+    // D. Standee theme persists across settings, overview, tables, and public endpoint
+    const brewOwner = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'brewbean', role: 'owner', pin: '1234' });
+    const saveTheme = await request(app)
+      .patch('/api/owner/settings')
+      .set('Authorization', `Bearer ${brewOwner.body.token}`)
+      .send({ standeeTheme: 'kawaii_boba' });
+    expect(saveTheme.status).toBe(200);
+
+    const ov = await request(app)
+      .get('/api/owner/overview')
+      .set('Authorization', `Bearer ${brewOwner.body.token}`);
+    expect(ov.body.cafe.standeeTheme).toBe('kawaii_boba');
+
+    // E. Suspending a cafe blocks public signups and cashier redemptions
+    await request(app)
+      .post('/api/admin/cafes/cafe_brewbean/action')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ action: 'suspend' });
+
+    const suspSignup = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ name: 'Blocked Guest', phone: '9820415555', optIn: true });
+    expect(suspSignup.status).toBe(403);
+    expect(suspSignup.body.error.code).toBe('CAFE_SUSPENDED');
+
+    const suspRedeem = await request(app)
+      .post('/api/cashier/redeem')
+      .set('Authorization', `Bearer ${brewCashier.body.token}`)
+      .send({ code: 'BRW-102A', billAmount: 500 });
+    expect(suspRedeem.status).toBe(403);
+    expect(suspRedeem.body.error.code).toBe('CAFE_SUSPENDED');
+
+    // F. Admin /logs includes webhookEvents array
+    const logs = await request(app)
+      .get('/api/admin/logs')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(logs.status).toBe(200);
+    expect(Array.isArray(logs.body.webhookEvents)).toBe(true);
+  });
+
+  it('23. supports fully customizable guest QR modes (Phone-only, Gmail-only, WhatsApp-only), offer themes, and blocks empty/XSS configs', async () => {
+    const ownerLogin = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'brewbean', role: 'owner', pin: '1234' });
+    const ownerToken = ownerLogin.body.token;
+    const cashierLogin = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'brewbean', role: 'cashier', pin: '0000' });
+    const cashierToken = cashierLogin.body.token;
+
+    // A. Empty guest form (nothing enabled) rejected
+    const emptyCfg = await request(app)
+      .patch('/api/owner/offers')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        discountType: 'percent',
+        discountValue: 20,
+        guestFormConfig: {
+          showName: false,
+          requireName: false,
+          showPhone: false,
+          requirePhone: false,
+          showEmail: false,
+          requireEmail: false,
+          showBirthday: false,
+          requireBirthday: false,
+          requirePhoneOtp: false,
+          showWaJoin: false,
+          requireWaJoin: false,
+        },
+      });
+    expect(emptyCfg.status).toBe(422);
+    expect(emptyCfg.body.error.code).toBe('EMPTY_GUEST_FORM');
+
+    // B. XSS javascript: socialUrl rejected
+    const badSocial = await request(app)
+      .patch('/api/owner/offers')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        discountType: 'percent',
+        discountValue: 20,
+        guestFormConfig: {
+          showPhone: true,
+          requirePhone: true,
+          socialUrl: 'javascript:alert(1)',
+        },
+      });
+    expect(badSocial.status).toBe(422);
+
+    // C. Phone-Only Mode (no name/email/birthday required)
+    const phoneOnlySave = await request(app)
+      .patch('/api/owner/offers')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        discountType: 'flat',
+        discountValue: 100,
+        minBill: 400,
+        guestFormConfig: {
+          showName: false,
+          requireName: false,
+          showPhone: true,
+          requirePhone: true,
+          showBirthday: false,
+          requireBirthday: false,
+          showEmail: false,
+          requireEmail: false,
+          requirePhoneOtp: false,
+          showWaJoin: false,
+          requireWaJoin: false,
+          passTheme: 'cute_pastel',
+          offerBadge: 'Sweet Treat',
+          offerFinePrint: 'Dine-in only',
+          socialLabel: 'Follow Instagram',
+          socialUrl: 'https://instagram.com/brewbean',
+        },
+      });
+    expect(phoneOnlySave.status).toBe(200);
+
+    const pubMeta = await request(app).get('/api/public/brewbean');
+    expect(pubMeta.body.cafe.guestFormConfig.passTheme).toBe('cute_pastel');
+    expect(pubMeta.body.cafe.guestFormConfig.offerBadge).toBe('Sweet Treat');
+    expect(pubMeta.body.cafe.guestFormConfig.showName).toBe(false);
+
+    const phoneOnlySignup = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ phone: '9820415333', optIn: true });
+    expect(phoneOnlySignup.status).toBe(201);
+    expect(phoneOnlySignup.body.pass.couponCode).toMatch(/^BRW-/);
+
+    // D. Gmail / Email-Only Mode (no phone asked!)
+    const emailOnlySave = await request(app)
+      .patch('/api/owner/offers')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        discountType: 'percent',
+        discountValue: 15,
+        guestFormConfig: {
+          showName: false,
+          requireName: false,
+          showPhone: false,
+          requirePhone: false,
+          requirePhoneOtp: false,
+          showBirthday: false,
+          requireBirthday: false,
+          showEmail: true,
+          requireEmail: true,
+          showWaJoin: false,
+          requireWaJoin: false,
+          passTheme: 'midnight_vip',
+        },
+      });
+    expect(emailOnlySave.status).toBe(200);
+
+    const emailSignup = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ email: 'ananya.coffee@gmail.com', optIn: true });
+    expect(emailSignup.status).toBe(201);
+    const emailCode = emailSignup.body.pass.couponCode;
+
+    // Duplicate email returns existing pass (no farming!)
+    const emailDup = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ email: 'ANANYA.COFFEE@gmail.com', optIn: true });
+    expect(emailDup.status).toBe(200);
+    expect(emailDup.body.duplicate).toBe(true);
+    expect(emailDup.body.pass.couponCode).toBe(emailCode);
+
+    // Cashier can look up by email and sees masked email instead of synthetic phone
+    const cashierEmailLookup = await request(app)
+      .get('/api/cashier/lookup/ananya.coffee@gmail.com')
+      .set('Authorization', `Bearer ${cashierToken}`);
+    expect(cashierEmailLookup.status).toBe(200);
+    expect(cashierEmailLookup.body.coupon.code).toBe(emailCode);
+    expect(cashierEmailLookup.body.coupon.phoneMasked).toBe('an***@gmail.com');
+
+    // E. WhatsApp Channel Join Only Mode (zero typing, 1-tap join, device-deduped!)
+    const waOnlySave = await request(app)
+      .patch('/api/owner/offers')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        discountType: 'percent',
+        discountValue: 10,
+        waCommunityUrl: 'https://whatsapp.com/channel/brewbeanvip',
+        guestFormConfig: {
+          showName: false,
+          requireName: false,
+          showPhone: false,
+          requirePhone: false,
+          requirePhoneOtp: false,
+          showBirthday: false,
+          requireBirthday: false,
+          showEmail: false,
+          requireEmail: false,
+          showWaJoin: true,
+          requireWaJoin: true,
+          passTheme: 'matcha_fresh',
+        },
+      });
+    expect(waOnlySave.status).toBe(200);
+
+    // Without joining WA -> 422
+    const waUnjoined = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ deviceKey: 'dev_test_device_001', joinedWaChannel: false, optIn: true });
+    expect(waUnjoined.status).toBe(422);
+
+    // With WA join -> 201, repeat with same deviceKey -> returns same pass!
+    const waJoin1 = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ deviceKey: 'dev_test_device_001', joinedWaChannel: true, optIn: true });
+    expect(waJoin1.status).toBe(201);
+
+    const waJoin2 = await request(app)
+      .post('/api/public/brewbean/signup')
+      .send({ deviceKey: 'dev_test_device_001', joinedWaChannel: true, optIn: true });
+    expect(waJoin2.status).toBe(200);
+    expect(waJoin2.body.duplicate).toBe(true);
+    expect(waJoin2.body.pass.couponCode).toBe(waJoin1.body.pass.couponCode);
   });
 });

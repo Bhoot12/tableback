@@ -23,7 +23,48 @@ import {
   Pencil,
 } from 'lucide-react';
 import { apiFetch, ApiError, csvUrl, formatInr, formatShortDate, getToken } from '../../lib/api';
+import { PremiumSelect } from '../../components/PremiumSelect';
 import { extractCode, type CustomerItem } from './types';
+
+const BDAY_MONTH_OPTIONS = [
+  { value: '', label: 'Month' },
+  { value: '01', label: 'Jan' },
+  { value: '02', label: 'Feb' },
+  { value: '03', label: 'Mar' },
+  { value: '04', label: 'Apr' },
+  { value: '05', label: 'May' },
+  { value: '06', label: 'Jun' },
+  { value: '07', label: 'Jul' },
+  { value: '08', label: 'Aug' },
+  { value: '09', label: 'Sep' },
+  { value: '10', label: 'Oct' },
+  { value: '11', label: 'Nov' },
+  { value: '12', label: 'Dec' },
+];
+
+const BDAY_MAX_DAYS: Record<string, number> = {
+  '01': 31, '02': 29, '03': 31, '04': 30, '05': 31, '06': 30,
+  '07': 31, '08': 31, '09': 30, '10': 31, '11': 30, '12': 31,
+};
+
+function bdayDayOptions(month: string) {
+  const max = BDAY_MAX_DAYS[month] || 31;
+  return [
+    { value: '', label: 'Day' },
+    ...Array.from({ length: max }, (_, i) => ({
+      value: String(i + 1).padStart(2, '0'),
+      label: String(i + 1),
+    })),
+  ];
+}
+
+function splitBirthday(bday: string): { month: string; day: string } {
+  if (!bday) return { month: '', day: '' };
+  const parts = bday.trim().split('-');
+  if (parts.length === 3) return { month: parts[1] || '', day: parts[2] || '' };
+  if (parts.length === 2) return { month: parts[0] || '', day: parts[1] || '' };
+  return { month: '', day: '' };
+}
 
 interface CouponLookup {
   customerId?: string;
@@ -34,6 +75,8 @@ interface CouponLookup {
   discountType: 'percent' | 'flat' | 'free_item';
   discountValue: number;
   minBill: number;
+  audienceNote?: string | null;
+  isBonusVoucher?: boolean;
   isExpired?: boolean;
   alreadyRedeemed: boolean;
   redeemedAt: string | null;
@@ -412,9 +455,18 @@ export const OwnerRedeemTab: React.FC<{
       <div data-tour="redeem-box" className="tb-card p-6">
         {cameraActive ? (
           <div className="space-y-3">
-            <div className="overflow-hidden rounded-xl border border-[#E6DFD3] bg-[#1F1A17]">
+            <div className="relative overflow-hidden rounded-2xl border-2 border-[#E6DFD3] bg-[#1F1A17]">
               <video ref={videoRef} playsInline muted className="h-64 w-full object-cover" />
               <canvas ref={canvasRef} className="hidden" />
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <div className="relative h-44 w-44 rounded-2xl border border-white/25">
+                  <span className="absolute -left-0.5 -top-0.5 h-6 w-6 rounded-tl-xl border-l-[3px] border-t-[3px] border-[#E5C687]" />
+                  <span className="absolute -right-0.5 -top-0.5 h-6 w-6 rounded-tr-xl border-r-[3px] border-t-[3px] border-[#E5C687]" />
+                  <span className="absolute -bottom-0.5 -left-0.5 h-6 w-6 rounded-bl-xl border-b-[3px] border-l-[3px] border-[#E5C687]" />
+                  <span className="absolute -bottom-0.5 -right-0.5 h-6 w-6 rounded-br-xl border-b-[3px] border-r-[3px] border-[#E5C687]" />
+                  <span className="absolute left-3 right-3 top-1/2 h-0.5 -translate-y-1/2 animate-pulse rounded-full bg-[#E5C687] shadow-[0_0_10px_#E5C687]" />
+                </div>
+              </div>
             </div>
             <button
               type="button"
@@ -447,7 +499,11 @@ export const OwnerRedeemTab: React.FC<{
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            performLookup(codeInput);
+            if (searchResults.length === 1 && !codeInput.includes('-')) {
+              performLookup(searchResults[0].couponCode);
+            } else {
+              performLookup(codeInput);
+            }
           }}
           className="mt-5 space-y-2.5 border-t border-[#E6DFD3] pt-5"
         >
@@ -518,7 +574,9 @@ export const OwnerRedeemTab: React.FC<{
                   ? 'Welcome pass already used'
                   : lookup.isExpired
                     ? 'Pass expired'
-                    : 'Valid pass — ready to redeem'}
+                    : lookup.isBonusVoucher
+                      ? 'Valid bonus voucher — ready to redeem'
+                      : 'Valid pass — ready to redeem'}
               </p>
               <p className="font-display mt-1 text-2xl font-semibold text-[#1F1A17]">
                 {lookup.offerTitle}
@@ -527,7 +585,24 @@ export const OwnerRedeemTab: React.FC<{
                 {lookup.customerName} ({lookup.phoneMasked}) · Code <strong>{lookup.code}</strong>
                 {lookup.minBill > 0 ? ` · Min bill ${formatInr(lookup.minBill)}` : ''}
               </p>
+              {lookup.audienceNote && (
+                <p className="mt-1.5 inline-block rounded-lg bg-[#FBF2E6] px-2.5 py-1 text-[11px] font-medium text-[#B26A27]">
+                  {lookup.audienceNote}
+                </p>
+              )}
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                setLookup(null);
+                setCodeInput('');
+                setBillAmount('');
+                setLookupErr('');
+              }}
+              className="shrink-0 rounded-lg border border-[#E6DFD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#6B6056] hover:text-[#1F1A17]"
+            >
+              Next guest
+            </button>
           </div>
 
           {lookup.stampCardEnabled && (
@@ -557,6 +632,7 @@ export const OwnerRedeemTab: React.FC<{
             </div>
           )}
 
+          {(!isInvalid || lookup.stampCardEnabled) && (
           <div className="mt-4 space-y-3 rounded-xl border border-[#E6DFD3] bg-white p-4">
             <div>
               <label className="block">
@@ -647,6 +723,7 @@ export const OwnerRedeemTab: React.FC<{
               </button>
             )}
           </div>
+          )}
         </div>
       )}
 
@@ -1012,8 +1089,8 @@ export const OwnerCustomersTab: React.FC<{
       </div>
 
       {/* Search & Segment Filters */}
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <div className="relative flex-1">
+      <div className="space-y-3">
+        <div className="relative w-full">
           <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8E8276]" strokeWidth={1.75} />
           <input
             className="tb-input pl-10"
@@ -1022,7 +1099,7 @@ export const OwnerCustomersTab: React.FC<{
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <div className="flex flex-wrap gap-2">
           {[
             { id: 'all', label: 'All' },
             { id: 'bday_month', label: 'Birthday month' },
@@ -1128,6 +1205,9 @@ export const OwnerCustomersTab: React.FC<{
       {showAdd && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1A17]/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Add Guests"
           onClick={() => setShowAdd(false)}
         >
           <div
@@ -1168,14 +1248,37 @@ export const OwnerCustomersTab: React.FC<{
                   <label className="mb-1 block text-xs font-medium text-[#6B6056]">10-digit Mobile *</label>
                   <input className="tb-input tabular-nums" value={addPhone} onChange={(e) => setAddPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="10-digit mobile number" required />
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-[#6B6056]">Email (optional)</label>
-                    <input type="email" className="tb-input" value={addEmail} onChange={(e) => setAddEmail(e.target.value)} placeholder="guest@email.com" />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-[#6B6056]">Birthday (MM-DD)</label>
-                    <input className="tb-input tabular-nums" value={addBday} onChange={(e) => setAddBday(e.target.value)} placeholder="08-15" />
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-[#6B6056]">Email (optional)</label>
+                  <input type="email" className="tb-input" value={addEmail} onChange={(e) => setAddEmail(e.target.value)} placeholder="guest@email.com" />
+                </div>
+                <div>
+                  <span className="mb-1 block text-xs font-medium text-[#6B6056]">Birthday (optional)</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    <PremiumSelect
+                      size="sm"
+                      ariaLabel="Guest birthday month"
+                      value={splitBirthday(addBday).month}
+                      onChange={(m) => {
+                        const curr = splitBirthday(addBday);
+                        const maxD = BDAY_MAX_DAYS[m] || 31;
+                        const safeDay = curr.day && Number(curr.day) <= maxD ? curr.day : m ? '01' : '';
+                        setAddBday(m && safeDay ? `${m}-${safeDay}` : '');
+                      }}
+                      options={BDAY_MONTH_OPTIONS}
+                      placeholder="Month"
+                    />
+                    <PremiumSelect
+                      size="sm"
+                      ariaLabel="Guest birthday day"
+                      value={splitBirthday(addBday).day}
+                      onChange={(d) => {
+                        const curr = splitBirthday(addBday);
+                        setAddBday(curr.month && d ? `${curr.month}-${d}` : '');
+                      }}
+                      options={bdayDayOptions(splitBirthday(addBday).month)}
+                      placeholder="Day"
+                    />
                   </div>
                 </div>
                 <button type="submit" disabled={addBusy} className="tb-btn-primary w-full py-3 text-sm">
@@ -1221,6 +1324,9 @@ export const OwnerCustomersTab: React.FC<{
       {selectedId && (
         <div
           className="fixed inset-0 z-50 flex justify-end bg-[#1F1A17]/35"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Guest Profile"
           onClick={() => setSelectedId(null)}
         >
           <div
@@ -1252,9 +1358,35 @@ export const OwnerCustomersTab: React.FC<{
                       </div>
                       <input className="tb-input text-sm" value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Name" required />
                       <input className="tb-input tabular-nums text-sm" value={editPhone} onChange={(e) => setEditPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="10-digit phone" required />
-                      <div className="grid grid-cols-2 gap-2">
-                        <input type="email" className="tb-input text-xs" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} placeholder="Email" />
-                        <input className="tb-input tabular-nums text-xs" value={editBday} onChange={(e) => setEditBday(e.target.value)} placeholder="MM-DD" />
+                      <input type="email" className="tb-input text-xs" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} placeholder="Email" />
+                      <div>
+                        <span className="mb-1 block text-[11px] text-[#6B6056]">Birthday</span>
+                        <div className="grid grid-cols-2 gap-2">
+                          <PremiumSelect
+                            size="sm"
+                            ariaLabel="Edit birthday month"
+                            value={splitBirthday(editBday).month}
+                            onChange={(m) => {
+                              const curr = splitBirthday(editBday);
+                              const maxD = BDAY_MAX_DAYS[m] || 31;
+                              const safeDay = curr.day && Number(curr.day) <= maxD ? curr.day : m ? '01' : '';
+                              setEditBday(m && safeDay ? `${m}-${safeDay}` : '');
+                            }}
+                            options={BDAY_MONTH_OPTIONS}
+                            placeholder="Month"
+                          />
+                          <PremiumSelect
+                            size="sm"
+                            ariaLabel="Edit birthday day"
+                            value={splitBirthday(editBday).day}
+                            onChange={(d) => {
+                              const curr = splitBirthday(editBday);
+                              setEditBday(curr.month && d ? `${curr.month}-${d}` : '');
+                            }}
+                            options={bdayDayOptions(splitBirthday(editBday).month)}
+                            placeholder="Day"
+                          />
+                        </div>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         <label className="block text-[11px] text-[#6B6056]">

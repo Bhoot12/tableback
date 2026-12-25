@@ -54,7 +54,9 @@ export function initSchema(db: AppDb): void {
       owner_email TEXT,
       owner_pin_hash TEXT NOT NULL,
       cashier_pin_hash TEXT NOT NULL,
+      owner_pin_version INTEGER NOT NULL DEFAULT 1,
       staff_pin_version INTEGER NOT NULL DEFAULT 1,
+      standee_theme TEXT NOT NULL DEFAULT 'cute_crew',
       created_at TEXT NOT NULL
     );
 
@@ -353,6 +355,8 @@ export function initSchema(db: AppDb): void {
       purpose TEXT NOT NULL,
       expires_at TEXT NOT NULL,
       used_at TEXT,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      delivery_mode TEXT,
       created_at TEXT NOT NULL
     );
 
@@ -384,7 +388,9 @@ export function initSchema(db: AppDb): void {
   safeAddColumn('cafes', 'owner_email', 'TEXT');
   safeAddColumn('cafes', 'logo_url', 'TEXT');
   safeAddColumn('cafes', 'cover_image_url', 'TEXT');
+  safeAddColumn('cafes', 'owner_pin_version', 'INTEGER NOT NULL DEFAULT 1');
   safeAddColumn('cafes', 'staff_pin_version', 'INTEGER NOT NULL DEFAULT 1');
+  safeAddColumn('cafes', 'standee_theme', "TEXT NOT NULL DEFAULT 'cute_crew'");
   safeAddColumn('cafes', 'guest_form_config_json', 'TEXT');
   safeAddColumn('cafes', 'selected_festivals_json', 'TEXT NOT NULL DEFAULT \'["diwali","holi","new_year"]\'');
 
@@ -399,6 +405,8 @@ export function initSchema(db: AppDb): void {
   safeAddColumn('message_logs', 'provider_error_code', 'TEXT');
   safeAddColumn('message_logs', 'provider_error_detail', 'TEXT');
   safeAddColumn('message_logs', 'idempotency_key', 'TEXT');
+  safeAddColumn('security_codes', 'attempts', 'INTEGER NOT NULL DEFAULT 0');
+  safeAddColumn('security_codes', 'delivery_mode', 'TEXT');
 
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_message_logs_provider_id ON message_logs(provider_message_id);

@@ -36,7 +36,9 @@ CREATE TABLE IF NOT EXISTS cafes (
   owner_email TEXT,
   owner_pin_hash TEXT NOT NULL,
   cashier_pin_hash TEXT NOT NULL,
+  owner_pin_version INT NOT NULL DEFAULT 1,
   staff_pin_version INT NOT NULL DEFAULT 1,
+  standee_theme TEXT NOT NULL DEFAULT 'cute_crew',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -302,6 +304,8 @@ CREATE TABLE IF NOT EXISTS security_codes (
   purpose TEXT NOT NULL,
   expires_at TIMESTAMPTZ NOT NULL,
   used_at TIMESTAMPTZ,
+  attempts INT NOT NULL DEFAULT 0,
+  delivery_mode TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

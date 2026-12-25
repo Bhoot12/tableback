@@ -1,6 +1,10 @@
 export type DashTab = 'home' | 'redeem' | 'customers' | 'marketing' | 'qr' | 'settings';
 
 export interface GuestFormConfig {
+  showName: boolean;
+  requireName: boolean;
+  showPhone: boolean;
+  requirePhone: boolean;
   showBirthday: boolean;
   requireBirthday: boolean;
   showEmail: boolean;
@@ -10,6 +14,12 @@ export interface GuestFormConfig {
   requireWaJoin: boolean;
   customQuestionLabel: string;
   requireCustomQuestion: boolean;
+  passTheme: 'warm_cream' | 'cute_pastel' | 'midnight_vip' | 'matcha_fresh' | 'jaipur_clay' | 'festive_gold';
+  offerBadge: string;
+  offerFinePrint: string;
+  offerBannerUrl: string;
+  socialLabel: string;
+  socialUrl: string;
 }
 
 export interface OverviewResponse {
@@ -26,6 +36,7 @@ export interface OverviewResponse {
     ownerEmail: string;
     waCommunityUrl: string;
     guestFormConfig?: GuestFormConfig;
+    standeeTheme?: string;
     plan_tier: 'test' | 'starter' | 'growth' | 'pro';
     plan_status: string;
     plan_expires_at: string;

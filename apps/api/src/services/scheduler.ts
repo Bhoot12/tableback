@@ -1,5 +1,6 @@
 import type { AppDb } from '../db/client.js';
 import { newId } from '../lib/crypto.js';
+import { ensureActiveVoucherForCustomer } from '../lib/securityHelpers.js';
 import { deductCreditAtomic, refundCreditAtomic } from './creditGate.js';
 import { getISTParts, isBirthdayMatch } from './automations.js';
 import { interpolateTemplate } from './smsParser.js';
@@ -280,21 +281,25 @@ export async function runScheduledJobs(
 
   const cafes = options.cafeId
     ? (db
-        .prepare("SELECT id, name, owner_email, accent_color, selected_festivals_json FROM cafes WHERE id = ? AND plan_status = 'active'")
+        .prepare("SELECT id, name, owner_email, accent_color, coupon_prefix, offer_valid_days, selected_festivals_json FROM cafes WHERE id = ? AND plan_status = 'active'")
         .all(options.cafeId) as Array<{
         id: string;
         name: string;
         owner_email: string | null;
         accent_color: string;
+        coupon_prefix: string;
+        offer_valid_days: number;
         selected_festivals_json: string | null;
       }>)
     : (db
-        .prepare("SELECT id, name, owner_email, accent_color, selected_festivals_json FROM cafes WHERE plan_status = 'active'")
+        .prepare("SELECT id, name, owner_email, accent_color, coupon_prefix, offer_valid_days, selected_festivals_json FROM cafes WHERE plan_status = 'active'")
         .all() as Array<{
         id: string;
         name: string;
         owner_email: string | null;
         accent_color: string;
+        coupon_prefix: string;
+        offer_valid_days: number;
         selected_festivals_json: string | null;
       }>);
 
@@ -342,6 +347,19 @@ export async function runScheduledJobs(
         .get(task.customerId, cafe.id) as { phone: string; email: string | null; coupon_code: string } | undefined;
       if (!cust) continue;
 
+      // Ensure returning guests whose welcome pass was already used receive a fresh unique single-use voucher
+      const activeVoucherCode = ensureActiveVoucherForCustomer(
+        db,
+        cafe.id,
+        task.customerId,
+        cafe.coupon_prefix || 'TB',
+        cafe.offer_valid_days || 30
+      );
+      const finalMessage =
+        activeVoucherCode !== cust.coupon_code
+          ? task.message.split(cust.coupon_code).join(activeVoucherCode)
+          : task.message;
+
       const msgId = newId('msg');
       const gate = deductCreditAtomic(db, {
         cafeId: cafe.id,
@@ -350,13 +368,13 @@ export async function runScheduledJobs(
         reason: `${task.campaignKey} (${sendDateIST})`,
         refId: msgId,
         recipient: task.channel === 'email' ? cust.email || cust.phone : cust.phone,
-        body: task.message,
+        body: finalMessage,
         now: refDate,
       });
 
       if (!gate.allowed) {
         quotaExhaustedCount++;
-        items.push({ ...task, status: gate.code || 'quota_exhausted', error: gate.message });
+        items.push({ ...task, message: finalMessage, status: gate.code || 'quota_exhausted', error: gate.message });
         continue;
       }
 
@@ -372,9 +390,9 @@ export async function runScheduledJobs(
         const res = await sendWhatsAppMessage({
           channels: cafeChannels,
           to: cust.phone,
-          body: task.message,
+          body: finalMessage,
           category: 'MARKETING',
-          bodyParams: [task.customerName.split(' ')[0], cafe.name, cust.coupon_code],
+          bodyParams: [task.customerName.split(' ')[0], cafe.name, activeVoucherCode],
         });
         ok = res.ok;
         status = res.status;
@@ -391,8 +409,8 @@ export async function runScheduledJobs(
           ownerEmail: cafe.owner_email,
           to: cust.email,
           subject: `${cafe.name} — Special Greeting`,
-          body: task.message,
-          couponCode: cust.coupon_code,
+          body: finalMessage,
+          couponCode: activeVoucherCode,
         });
         ok = res.ok;
         status = res.status;
@@ -404,8 +422,8 @@ export async function runScheduledJobs(
       } else {
         const res = await sendDltSms({
           to: cust.phone,
-          body: task.message,
-          variableValues: [task.customerName.split(' ')[0], cafe.name, cust.coupon_code],
+          body: finalMessage,
+          variableValues: [task.customerName.split(' ')[0], cafe.name, activeVoucherCode],
           kind: 'promotional',
         });
         ok = res.ok;
@@ -431,7 +449,7 @@ export async function runScheduledJobs(
         task.creditChannel,
         adapter,
         task.channel === 'email' ? cust.email || cust.phone : cust.phone,
-        task.message,
+        finalMessage,
         status,
         errorDetail,
         providerMessageId,

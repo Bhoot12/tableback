@@ -2,17 +2,26 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { AppDb } from '../db/client.js';
 import { apiError, requireRole, SESSION_COOKIE_NAME, signSession } from '../lib/auth.js';
-import { encryptSecret, generateCouponCode, hashPin, maskSecret, newId, verifyPin } from '../lib/crypto.js';
+import { encryptSecret, hashPin, maskSecret, newId, verifyPin } from '../lib/crypto.js';
+import {
+  clearLoginLockout,
+  ensureActiveVoucherForCustomer,
+  isValidBirthdayString,
+  isValidImageUrl,
+  isValidWhatsAppUrl,
+  mintUniquePassCode,
+  sanitizeCsvCell,
+} from '../lib/securityHelpers.js';
 import { guestFormConfigSchema, parseGuestFormConfig } from '../lib/guestForm.js';
 import { calculatePlanCheckout, PLANS, TOPUP_PACKS, type Channel, type PlanTier, type TopUpPackId } from '../services/plans.js';
-import { enforceQuotaAndExpiry, getQuotaSnapshot } from '../services/quota.js';
+import { enforceQuotaAndExpiry, getQuotaSnapshot, refundLegacyQuota } from '../services/quota.js';
 import { analyzeSmsText, interpolateTemplate, isWithinPromoWindowIST, mapToDltTemplate } from '../services/smsParser.js';
 import { isBirthdayMatch, runAutomationsForCafe } from '../services/automations.js';
 import { sendWhatsAppMessage } from '../adapters/whatsapp.js';
 import { sendEmailMessage } from '../adapters/email.js';
 import { sendSmsMessage } from '../adapters/sms.js';
 import { createRazorpayOrder, finalizeApprovedPayment, generateInvoiceNumber, verifyRazorpaySignature } from '../adapters/payments.js';
-import { normalizeIndianPhone } from './public.js';
+import { isPlausibleIndianPhone, normalizeIndianPhone } from './public.js';
 import { INDIAN_FESTIVALS, previewScheduledForCafe } from '../services/scheduler.js';
 import { deductCreditAtomic, ensureTenantQuota, refundCreditAtomic } from '../services/creditGate.js';
 import { listPlanConfigs } from '../services/plans.js';
@@ -62,6 +71,31 @@ export function createOwnerRouter(db: AppDb): Router {
   const router = Router();
   router.use(requireRole(['owner']));
 
+  // Verify cafe exists and revoke stale Owner JWTs when Owner PIN was rotated
+  router.use((req, res, next) => {
+    const cafeId = req.session!.cafeId;
+    if (!cafeId) {
+      apiError(res, 401, 'INVALID_SESSION', 'Session missing cafe context');
+      return;
+    }
+    const cafe = db
+      .prepare('SELECT id, owner_pin_version FROM cafes WHERE id = ?')
+      .get(cafeId) as { id: string; owner_pin_version: number } | undefined;
+    if (!cafe) {
+      apiError(res, 401, 'CAFE_NOT_FOUND', 'This cafe account no longer exists. Please sign in again.');
+      return;
+    }
+    if (
+      !req.session!.impersonated &&
+      req.session!.ownerPinVersion !== undefined &&
+      req.session!.ownerPinVersion !== (cafe.owner_pin_version || 1)
+    ) {
+      apiError(res, 401, 'PIN_ROTATED', 'Your Owner PIN was changed. Please sign in again with the new PIN.');
+      return;
+    }
+    next();
+  });
+
   // --- OVERVIEW ---
   router.get('/overview', (req, res) => {
     const cafeId = req.session!.cafeId!;
@@ -71,7 +105,7 @@ export function createOwnerRouter(db: AppDb): Router {
              welcome_offer_title, welcome_offer_desc, offer_discount_type, offer_discount_value,
              offer_min_bill, offer_valid_days, plan_tier, plan_status,
              plan_expires_at, stamp_card_enabled, stamp_target, stamp_reward,
-             wa_community_url, guest_form_config_json, auto_fallback_email, owner_email
+             wa_community_url, guest_form_config_json, standee_theme, auto_fallback_email, owner_email
       FROM cafes WHERE id = ?
     `).get(cafeId) as Record<string, unknown>;
 
@@ -177,6 +211,7 @@ export function createOwnerRouter(db: AppDb): Router {
         ownerEmail: (cafe.owner_email as string | null) || '',
         waCommunityUrl: (cafe.wa_community_url as string | null) || '',
         guestFormConfig: parseGuestFormConfig(cafe.guest_form_config_json as string | null | undefined),
+        standeeTheme: (cafe.standee_theme as string) || 'cute_crew',
         accentColor: (cafe.accent_color as string) || '#B58A42',
         logoInitials: (cafe.logo_initials as string) || 'TB',
         stampCardEnabled: cafe.stamp_card_enabled === 1,
@@ -231,6 +266,7 @@ export function createOwnerRouter(db: AppDb): Router {
         welcomeOfferTitle: z.string().min(2).max(80).optional(),
         welcomeOfferDesc: z.string().min(2).max(160).optional(),
         waCommunityUrl: z.string().max(250).optional().or(z.literal('')),
+        standeeTheme: z.string().trim().max(40).optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) {
@@ -239,6 +275,10 @@ export function createOwnerRouter(db: AppDb): Router {
     }
 
     const d = parsed.data;
+    if (d.waCommunityUrl !== undefined && !isValidWhatsAppUrl(d.waCommunityUrl)) {
+      apiError(res, 422, 'INVALID_WA_URL', 'WhatsApp link must start with https://whatsapp.com/channel/, https://chat.whatsapp.com/, or https://wa.me/');
+      return;
+    }
     if (d.autoFallbackEmail !== undefined) {
       db.prepare('UPDATE cafes SET auto_fallback_email = ? WHERE id = ?').run(d.autoFallbackEmail ? 1 : 0, cafeId);
     }
@@ -258,7 +298,10 @@ export function createOwnerRouter(db: AppDb): Router {
       db.prepare('UPDATE cafes SET welcome_offer_desc = ? WHERE id = ?').run(d.welcomeOfferDesc, cafeId);
     }
     if (d.waCommunityUrl !== undefined) {
-      db.prepare('UPDATE cafes SET wa_community_url = ? WHERE id = ?').run(d.waCommunityUrl || null, cafeId);
+      db.prepare('UPDATE cafes SET wa_community_url = ? WHERE id = ?').run(d.waCommunityUrl.trim() || null, cafeId);
+    }
+    if (d.standeeTheme !== undefined) {
+      db.prepare('UPDATE cafes SET standee_theme = ? WHERE id = ?').run(d.standeeTheme, cafeId);
     }
 
     res.json({ ok: true });
@@ -315,7 +358,7 @@ export function createOwnerRouter(db: AppDb): Router {
     const header = 'Name,Phone,Email,Birthday,CustomAnswer,Table,Coupon,RedeemedAt,Stamps,TotalSpendINR,OptIn,OptInAt';
     const lines = rows.map((r) =>
       [r.name, r.phone, r.email || '', r.birthday || '', r.custom_answer || '', r.table_code || '', r.coupon_code, r.coupon_redeemed_at || '', r.stamps_count, r.total_spend, r.opt_in === 1 ? 'YES' : 'NO', r.opt_in_at || '']
-        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .map(sanitizeCsvCell)
         .join(',')
     );
     res.setHeader('Content-Type', 'text/csv');
@@ -359,25 +402,38 @@ export function createOwnerRouter(db: AppDb): Router {
       apiError(res, 422, 'VALIDATION_ERROR', 'Invalid import rows');
       return;
     }
-    const cafe = db.prepare('SELECT coupon_prefix FROM cafes WHERE id = ?').get(cafeId) as { coupon_prefix: string };
+    const cafe = db.prepare('SELECT coupon_prefix, offer_valid_days FROM cafes WHERE id = ?').get(cafeId) as {
+      coupon_prefix: string;
+      offer_valid_days?: number;
+    };
     let imported = 0;
     let skipped = 0;
     const now = new Date().toISOString();
+    const validDays = Number(cafe.offer_valid_days || 30);
+    const expiresAt = new Date(Date.now() + validDays * 86400 * 1000).toISOString();
     for (const r of parsed.data.rows) {
       const phone = normalizeIndianPhone(r.phone);
-      if (phone.length !== 10) {
+      if (!isPlausibleIndianPhone(phone)) {
         skipped++;
         continue;
       }
+      const cleanEmail = r.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email.trim()) ? r.email.trim().toLowerCase() : null;
+      const cleanBday = r.birthday && isValidBirthdayString(r.birthday) ? r.birthday.trim() : null;
       const exists = db.prepare('SELECT 1 FROM customers WHERE cafe_id = ? AND phone = ?').get(cafeId, phone);
       if (exists) {
         skipped++;
         continue;
       }
+      const custId = newId('cust');
+      const couponCode = mintUniquePassCode(db, cafeId, cafe.coupon_prefix);
       db.prepare(`
-        INSERT INTO customers (id, cafe_id, name, phone, email, birthday, opt_in, opt_in_at, unsubscribe_token, coupon_code, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)
-      `).run(newId('cust'), cafeId, r.name.trim(), phone, r.email || null, r.birthday || null, now, newId('unsub'), generateCouponCode(cafe.coupon_prefix), now);
+        INSERT INTO customers (id, cafe_id, name, phone, email, birthday, opt_in, opt_in_at, unsubscribe_token, coupon_code, stamps_count, total_visits, last_visit_at, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1, 1, ?, ?)
+      `).run(custId, cafeId, r.name.trim(), phone, cleanEmail, cleanBday, now, newId('unsub'), couponCode, now, now);
+      db.prepare(`
+        INSERT OR IGNORE INTO qr_passes (id, cafe_id, customer_id, coupon_code, status, expires_at, created_at)
+        VALUES (?, ?, ?, ?, 'active', ?, ?)
+      `).run(newId('pass'), cafeId, custId, couponCode, expiresAt, now);
       imported++;
     }
     res.json({ ok: true, imported, skipped });
@@ -407,23 +463,34 @@ export function createOwnerRouter(db: AppDb): Router {
     }
 
     const quota = getQuotaSnapshot(db, cafeId)!;
+    ensureTenantQuota(db, cafeId);
+    const tq = db.prepare('SELECT * FROM tenant_quotas WHERE cafe_id = ?').get(cafeId) as
+      | { wa_marketing_remaining: number; email_remaining: number; sms_remaining: number }
+      | undefined;
     const recipientCount = selectCampaignRecipients(db, cafeId, parsed.data.channel, parsed.data.audience).length;
 
     const smsAnalysis = analyzeSmsText(parsed.data.body);
     const unitsPerGuest = parsed.data.channel === 'sms' ? smsAnalysis.credits : 1;
     const totalUnits = recipientCount * unitsPerGuest;
     const channelQuota = quota[parsed.data.channel];
+    const tenantRem =
+      parsed.data.channel === 'whatsapp'
+        ? Number(tq?.wa_marketing_remaining ?? channelQuota.remaining)
+        : parsed.data.channel === 'email'
+          ? Number(tq?.email_remaining ?? channelQuota.remaining)
+          : Number(tq?.sms_remaining ?? channelQuota.remaining);
+    const effectiveRemaining = Math.min(channelQuota.remaining, tenantRem);
     const windowCheck = isWithinPromoWindowIST();
 
     res.json({
       recipientCount,
       unitsPerGuest,
       totalUnits,
-      remainingQuota: channelQuota.remaining,
+      remainingQuota: effectiveRemaining,
       totalLimit: channelQuota.totalLimit,
       usedQuota: channelQuota.used,
-      wouldExceedCap: totalUnits > channelQuota.remaining,
-      maxSendableGuests: unitsPerGuest > 0 ? Math.floor(channelQuota.remaining / unitsPerGuest) : 0,
+      wouldExceedCap: totalUnits > effectiveRemaining,
+      maxSendableGuests: unitsPerGuest > 0 ? Math.floor(effectiveRemaining / unitsPerGuest) : 0,
       isExpired: quota.isExpired,
       smsAnalysis,
       dltPreview: mapToDltTemplate(parsed.data.body),
@@ -447,12 +514,18 @@ export function createOwnerRouter(db: AppDb): Router {
       apiError(res, 422, 'VALIDATION_ERROR', 'Please enter a campaign title and message');
       return;
     }
+    if (!isValidImageUrl(parsed.data.imageUrl)) {
+      apiError(res, 422, 'INVALID_IMAGE', 'Campaign flyer must be a valid PNG, JPEG, or WebP image.');
+      return;
+    }
 
-    const cafe = db.prepare('SELECT id, name, accent_color, owner_email FROM cafes WHERE id = ?').get(cafeId) as {
+    const cafe = db.prepare('SELECT id, name, accent_color, owner_email, coupon_prefix, offer_valid_days FROM cafes WHERE id = ?').get(cafeId) as {
       id: string;
       name: string;
       accent_color: string;
       owner_email: string | null;
+      coupon_prefix: string;
+      offer_valid_days: number;
     };
     const channels = db.prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?').get(cafeId) as Record<string, string | null> | undefined;
 
@@ -510,9 +583,10 @@ export function createOwnerRouter(db: AppDb): Router {
           : 'sms';
 
     for (const r of toSend) {
+      const activeCode = ensureActiveVoucherForCustomer(db, cafeId, r.id, cafe.coupon_prefix || 'TB', cafe.offer_valid_days || 30);
       const msgText = interpolateTemplate(parsed.data.body, {
         name: r.name.split(' ')[0],
-        code: r.coupon_code,
+        code: activeCode,
         cafe: cafe.name,
       });
       const msgId = newId('msg');
@@ -526,6 +600,12 @@ export function createOwnerRouter(db: AppDb): Router {
         body: msgText,
       });
 
+      if (!debit.allowed) {
+        failedCount++;
+        refundLegacyQuota(db, cafeId, parsed.data.channel, unitsPerGuest);
+        continue;
+      }
+
       if (parsed.data.channel === 'email' && r.email) {
         const resEmail = await sendEmailMessage({
           channels,
@@ -535,7 +615,7 @@ export function createOwnerRouter(db: AppDb): Router {
           to: r.email,
           subject: parsed.data.title,
           body: msgText,
-          couponCode: r.coupon_code,
+          couponCode: activeCode,
         });
         db.prepare(`
           INSERT INTO message_logs (id, cafe_id, customer_id, campaign_id, channel, adapter, recipient, subject, body, html_body, status, reason, provider_message_id, provider_http_status, provider_error_code, provider_error_detail, created_at)
@@ -549,9 +629,8 @@ export function createOwnerRouter(db: AppDb): Router {
           sentCount++;
         } else {
           failedCount++;
-          if (debit.allowed) {
-            refundCreditAtomic(db, { cafeId, channel: creditChannel, amount: unitsPerGuest, reason: `Refund: ${resEmail.status}`, refId: msgId });
-          }
+          refundCreditAtomic(db, { cafeId, channel: creditChannel, amount: unitsPerGuest, reason: `Refund: ${resEmail.status}`, refId: msgId });
+          refundLegacyQuota(db, cafeId, 'email', unitsPerGuest);
         }
       } else if (parsed.data.channel === 'whatsapp') {
         const resWa = await sendWhatsAppMessage({
@@ -559,7 +638,7 @@ export function createOwnerRouter(db: AppDb): Router {
           to: r.phone,
           body: msgText,
           category: 'MARKETING',
-          bodyParams: [r.name.split(' ')[0], cafe.name, r.coupon_code],
+          bodyParams: [r.name.split(' ')[0], cafe.name, activeCode],
         });
         db.prepare(`
           INSERT INTO message_logs (id, cafe_id, customer_id, campaign_id, channel, adapter, recipient, body, status, reason, provider_message_id, provider_http_status, provider_error_code, provider_error_detail, created_at)
@@ -573,9 +652,8 @@ export function createOwnerRouter(db: AppDb): Router {
           sentCount++;
         } else {
           failedCount++;
-          if (debit.allowed) {
-            refundCreditAtomic(db, { cafeId, channel: creditChannel, amount: unitsPerGuest, reason: `Refund: ${resWa.status}`, refId: msgId });
-          }
+          refundCreditAtomic(db, { cafeId, channel: creditChannel, amount: unitsPerGuest, reason: `Refund: ${resWa.status}`, refId: msgId });
+          refundLegacyQuota(db, cafeId, 'whatsapp', unitsPerGuest);
         }
       } else {
         const resSms = await sendSmsMessage({ channels, to: r.phone, body: msgText, kind: 'promotional' });
@@ -591,9 +669,8 @@ export function createOwnerRouter(db: AppDb): Router {
           sentCount++;
         } else {
           failedCount++;
-          if (debit.allowed) {
-            refundCreditAtomic(db, { cafeId, channel: creditChannel, amount: unitsPerGuest, reason: `Refund: ${resSms.status}`, refId: msgId });
-          }
+          refundCreditAtomic(db, { cafeId, channel: creditChannel, amount: unitsPerGuest, reason: `Refund: ${resSms.status}`, refId: msgId });
+          refundLegacyQuota(db, cafeId, 'sms', unitsPerGuest);
         }
       }
     }
@@ -714,7 +791,7 @@ export function createOwnerRouter(db: AppDb): Router {
     const tables = db
       .prepare('SELECT id, code, label, scan_count as scanCount, created_at as createdAt FROM cafe_tables WHERE cafe_id = ? ORDER BY code ASC')
       .all(cafeId);
-    const cafe = db.prepare('SELECT slug, name, tagline, city, accent_color as accentColor, logo_initials as logoInitials, logo_url as logoUrl, cover_image_url as coverImageUrl, welcome_offer_title as welcomeOfferTitle, welcome_offer_desc as welcomeOfferDesc FROM cafes WHERE id = ?').get(cafeId);
+    const cafe = db.prepare('SELECT slug, name, tagline, city, accent_color as accentColor, logo_initials as logoInitials, logo_url as logoUrl, cover_image_url as coverImageUrl, welcome_offer_title as welcomeOfferTitle, welcome_offer_desc as welcomeOfferDesc, standee_theme as standeeTheme FROM cafes WHERE id = ?').get(cafeId);
     res.json({ cafe, tables });
   });
 
@@ -726,6 +803,10 @@ export function createOwnerRouter(db: AppDb): Router {
       return;
     }
     const code = parsed.data.code.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    if (code.length < 1) {
+      apiError(res, 422, 'VALIDATION_ERROR', 'Table code must contain letters or numbers (e.g. T01)');
+      return;
+    }
     const exists = db.prepare('SELECT 1 FROM cafe_tables WHERE cafe_id = ? AND code = ?').get(cafeId, code);
     if (exists) {
       apiError(res, 409, 'DUPLICATE_TABLE', `Table ${code} already exists`);
@@ -863,7 +944,11 @@ export function createOwnerRouter(db: AppDb): Router {
     const now = new Date().toISOString();
     if (d.waMode) db.prepare('UPDATE cafe_channels SET wa_mode = ?, updated_at = ? WHERE cafe_id = ?').run(d.waMode, now, cafeId);
     if (d.waCommunityUrl !== undefined) {
-      db.prepare('UPDATE cafes SET wa_community_url = ? WHERE id = ?').run(d.waCommunityUrl || null, cafeId);
+      if (!isValidWhatsAppUrl(d.waCommunityUrl)) {
+        apiError(res, 422, 'INVALID_WA_URL', 'WhatsApp link must start with https://whatsapp.com/channel/, https://chat.whatsapp.com/, or https://wa.me/');
+        return;
+      }
+      db.prepare('UPDATE cafes SET wa_community_url = ? WHERE id = ?').run(d.waCommunityUrl.trim() || null, cafeId);
     }
     if (d.emailMode) db.prepare('UPDATE cafe_channels SET email_mode = ?, updated_at = ? WHERE cafe_id = ?').run(d.emailMode, now, cafeId);
     if (d.emailSender !== undefined) db.prepare('UPDATE cafe_channels SET email_sender = ?, updated_at = ? WHERE cafe_id = ?').run(d.emailSender || null, now, cafeId);
@@ -1000,24 +1085,31 @@ export function createOwnerRouter(db: AppDb): Router {
 
   router.post('/billing/razorpay/verify', (req, res) => {
     const { paymentId, razorpayPaymentId, signature } = req.body || {};
+    if (!paymentId || typeof paymentId !== 'string' || !razorpayPaymentId || typeof razorpayPaymentId !== 'string' || !signature || typeof signature !== 'string') {
+      apiError(res, 422, 'VALIDATION_ERROR', 'Missing Razorpay payment ID or signature.');
+      return;
+    }
     const payment = db.prepare('SELECT id, razorpay_order_id FROM payments WHERE id = ? AND cafe_id = ?').get(paymentId, req.session!.cafeId!) as
-      | { id: string; razorpay_order_id: string }
+      | { id: string; razorpay_order_id: string | null }
       | undefined;
-    if (!payment) {
+    if (!payment || !payment.razorpay_order_id) {
       apiError(res, 404, 'PAYMENT_NOT_FOUND', 'Order not found');
       return;
     }
-    const secret = process.env.RAZORPAY_KEY_SECRET;
-    if (secret && !payment.razorpay_order_id.startsWith('order_sandbox_')) {
-      const valid = verifyRazorpaySignature(`${payment.razorpay_order_id}|${razorpayPaymentId}`, signature || '', secret);
-      if (!valid) {
-        apiError(res, 400, 'INVALID_SIGNATURE', 'Payment signature verification failed');
-        return;
-      }
+    const secret = process.env.RAZORPAY_KEY_SECRET?.trim();
+    if (!secret) {
+      apiError(res, 503, 'MISSING_CREDENTIAL', 'Razorpay secret is not configured on the server. Use manual UPI verification.');
+      return;
+    }
+    const valid = verifyRazorpaySignature(`${payment.razorpay_order_id}|${razorpayPaymentId}`, signature, secret);
+    if (!valid) {
+      apiError(res, 400, 'INVALID_SIGNATURE', 'Payment signature verification failed');
+      return;
     }
     const finalized = finalizeApprovedPayment(db, payment.id, {
       actorRole: 'razorpay_checkout',
-      razorpayPaymentId: razorpayPaymentId || `pay_sandbox_${Date.now()}`,
+      expectedCafeId: req.session!.cafeId!,
+      razorpayPaymentId,
     });
     res.json({ ok: finalized.ok, payment: finalized.payment, quota: getQuotaSnapshot(db, req.session!.cafeId!) });
   });
@@ -1036,6 +1128,15 @@ export function createOwnerRouter(db: AppDb): Router {
       .safeParse(req.body);
     if (!parsed.success) {
       apiError(res, 422, 'VALIDATION_ERROR', parsed.error.issues[0]?.message || 'Invalid UTR submission');
+      return;
+    }
+
+    // Prevent reusing the same UTR across multiple payment submissions
+    const dupUtr = db
+      .prepare("SELECT id, status FROM payments WHERE utr_number = ? AND status != 'REJECTED' LIMIT 1")
+      .get(parsed.data.utrNumber) as { id: string; status: string } | undefined;
+    if (dupUtr) {
+      apiError(res, 409, 'DUPLICATE_UTR', 'This 12-digit UTR number has already been submitted.');
       return;
     }
 
@@ -1173,6 +1274,32 @@ export function createOwnerRouter(db: AppDb): Router {
       apiError(res, 422, 'INVALID_WA_URL', 'WhatsApp link must start with https://whatsapp.com/channel/, https://chat.whatsapp.com/, or https://wa.me/');
       return;
     }
+    if (d.guestFormConfig) {
+      const cfg = d.guestFormConfig;
+      if (cfg.offerBannerUrl && !isValidImageUrl(cfg.offerBannerUrl)) {
+        apiError(res, 422, 'INVALID_IMAGE', 'Offer banner must be a valid PNG, JPEG, or WebP image.');
+        return;
+      }
+      if (cfg.socialUrl && !/^https:\/\/[^\s]+$/i.test(cfg.socialUrl)) {
+        apiError(res, 422, 'INVALID_SOCIAL_URL', 'Social / Review link must start with https://');
+        return;
+      }
+      const existingWaRow = db.prepare('SELECT wa_community_url FROM cafes WHERE id = ?').get(cafeId) as { wa_community_url: string | null } | undefined;
+      const effectiveWaUrl = cleanWaUrl !== undefined ? cleanWaUrl : existingWaRow?.wa_community_url || null;
+      const hasAnyCapture =
+        cfg.showPhone ||
+        cfg.showEmail ||
+        (cfg.showWaJoin && Boolean(effectiveWaUrl));
+      if (!hasAnyCapture) {
+        apiError(
+          res,
+          422,
+          'EMPTY_GUEST_FORM',
+          'Enable at least one guest requirement: Mobile Number, Email/Gmail, or WhatsApp Channel (with a valid WhatsApp link).'
+        );
+        return;
+      }
+    }
     const title =
       d.discountType === 'percent'
         ? `${d.discountValue}% OFF your next visit`
@@ -1302,11 +1429,13 @@ export function createOwnerRouter(db: AppDb): Router {
     }
 
     const d = parsed.data;
-    const cafe = db.prepare('SELECT id, slug, name, owner_pin_hash FROM cafes WHERE id = ?').get(cafeId) as {
+    const cafe = db.prepare('SELECT id, slug, name, owner_pin_hash, cashier_pin_hash, owner_pin_version FROM cafes WHERE id = ?').get(cafeId) as {
       id: string;
       slug: string;
       name: string;
       owner_pin_hash: string;
+      cashier_pin_hash: string;
+      owner_pin_version: number;
     };
 
     let verified = false;
@@ -1314,7 +1443,7 @@ export function createOwnerRouter(db: AppDb): Router {
       verified = true;
     } else if (d.verificationCode) {
       const otp = db
-        .prepare("SELECT id, expires_at FROM security_codes WHERE cafe_id = ? AND code = ? AND used_at IS NULL ORDER BY created_at DESC LIMIT 1")
+        .prepare("SELECT id, expires_at FROM security_codes WHERE cafe_id = ? AND code = ? AND purpose = 'owner_credential_change' AND used_at IS NULL ORDER BY created_at DESC LIMIT 1")
         .get(cafeId, d.verificationCode.trim()) as { id: string; expires_at: string } | undefined;
       if (otp && new Date(otp.expires_at).getTime() >= Date.now()) {
         db.prepare('UPDATE security_codes SET used_at = ? WHERE id = ?').run(new Date().toISOString(), otp.id);
@@ -1324,6 +1453,11 @@ export function createOwnerRouter(db: AppDb): Router {
 
     if (!verified) {
       apiError(res, 401, 'VERIFICATION_FAILED', 'Enter your correct current PIN or a valid 6-digit verification code.');
+      return;
+    }
+
+    if (d.newOwnerPin && verifyPin(d.newOwnerPin, cafe.cashier_pin_hash)) {
+      apiError(res, 422, 'SAME_PIN', 'Owner PIN cannot be the same as your Staff PIN.');
       return;
     }
 
@@ -1338,8 +1472,18 @@ export function createOwnerRouter(db: AppDb): Router {
       finalSlug = d.newSlug;
     }
 
+    let nextOwnerPinVersion = cafe.owner_pin_version || 1;
     if (d.newOwnerPin) {
-      db.prepare('UPDATE cafes SET owner_pin_hash = ? WHERE id = ?').run(hashPin(d.newOwnerPin), cafeId);
+      const nextHash = hashPin(d.newOwnerPin);
+      nextOwnerPinVersion += 1;
+      db.prepare('UPDATE cafes SET owner_pin_hash = ?, owner_pin_version = ? WHERE id = ?').run(
+        nextHash,
+        nextOwnerPinVersion,
+        cafeId
+      );
+      db.prepare("UPDATE users SET pin_hash = ? WHERE cafe_id = ? AND role = 'cafe_owner'").run(nextHash, cafeId);
+      clearLoginLockout(`cafe:${finalSlug}:owner`);
+      clearLoginLockout(`cafe:${cafe.slug}:owner`);
     }
     if (d.ownerEmail !== undefined) {
       db.prepare('UPDATE cafes SET owner_email = ? WHERE id = ?').run(d.ownerEmail || null, cafeId);
@@ -1349,8 +1493,14 @@ export function createOwnerRouter(db: AppDb): Router {
       newId('aud'), cafeId, JSON.stringify({ changedSlug: finalSlug !== cafe.slug, changedPin: !!d.newOwnerPin }), new Date().toISOString()
     );
 
-    // Issue fresh session token with updated slug so owner stays logged in
-    const newSession = { role: 'owner' as const, cafeId: cafe.id, slug: finalSlug, name: cafe.name };
+    // Issue fresh session token with updated slug & ownerPinVersion so this device stays logged in while older sessions are revoked
+    const newSession = {
+      role: 'owner' as const,
+      cafeId: cafe.id,
+      slug: finalSlug,
+      name: cafe.name,
+      ownerPinVersion: nextOwnerPinVersion,
+    };
     const token = signSession(newSession);
     res.cookie(SESSION_COOKIE_NAME, token, {
       httpOnly: true,
@@ -1377,16 +1527,19 @@ export function createOwnerRouter(db: AppDb): Router {
       apiError(res, 422, 'SAME_PIN', 'Staff PIN cannot be the same as your Owner PIN.');
       return;
     }
+    const newStaffHash = hashPin(parsed.data.newStaffPin);
     db.prepare(`
       UPDATE cafes
       SET cashier_pin_hash = ?, staff_pin_version = COALESCE(staff_pin_version, 1) + 1
       WHERE id = ?
-    `).run(hashPin(parsed.data.newStaffPin), cafeId);
+    `).run(newStaffHash, cafeId);
+    db.prepare("UPDATE users SET pin_hash = ? WHERE cafe_id = ? AND role = 'cashier'").run(newStaffHash, cafeId);
 
     const row = db.prepare('SELECT staff_pin_version as staffPinVersion, slug FROM cafes WHERE id = ?').get(cafeId) as {
       staffPinVersion: number;
       slug: string;
     };
+    clearLoginLockout(`cafe:${row.slug}:cashier`);
     db.prepare("INSERT INTO audit_logs (id, cafe_id, actor_role, action, details_json, created_at) VALUES (?, ?, 'owner', 'STAFF_PIN_ROTATED', ?, ?)").run(
       newId('aud'), cafeId, JSON.stringify({ staffPinVersion: row.staffPinVersion }), new Date().toISOString()
     );
@@ -1405,6 +1558,7 @@ export function createOwnerRouter(db: AppDb): Router {
         logoUrl: z.string().max(800_000).nullable().optional(),
         coverImageUrl: z.string().max(1_800_000).nullable().optional(),
         waCommunityUrl: z.string().trim().max(300).optional().or(z.literal('')),
+        standeeTheme: z.string().trim().max(40).optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) {
@@ -1412,21 +1566,13 @@ export function createOwnerRouter(db: AppDb): Router {
       return;
     }
     const d = parsed.data;
-    const isValidImageUrl = (val: string | null | undefined) =>
-      val === undefined ||
-      val === null ||
-      val === '' ||
-      /^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(val) ||
-      /^https?:\/\//i.test(val) ||
-      val.startsWith('/images/');
-
     if (!isValidImageUrl(d.logoUrl) || !isValidImageUrl(d.coverImageUrl)) {
       apiError(res, 422, 'INVALID_IMAGE', 'Logo and cover photo must be valid PNG, JPEG, or WebP images.');
       return;
     }
 
     const current = db
-      .prepare('SELECT name, tagline, city, accent_color, logo_initials, logo_url, cover_image_url, wa_community_url FROM cafes WHERE id = ?')
+      .prepare('SELECT name, tagline, city, accent_color, logo_initials, logo_url, cover_image_url, wa_community_url, standee_theme FROM cafes WHERE id = ?')
       .get(cafeId) as {
       name: string;
       tagline: string;
@@ -1436,6 +1582,7 @@ export function createOwnerRouter(db: AppDb): Router {
       logo_url: string | null;
       cover_image_url: string | null;
       wa_community_url: string | null;
+      standee_theme: string | null;
     };
     const nextName = d.name ?? current.name;
     const nextTagline = d.tagline !== undefined ? (d.tagline || current.tagline) : current.tagline;
@@ -1443,6 +1590,7 @@ export function createOwnerRouter(db: AppDb): Router {
     const nextAccent = d.accentColor ?? current.accent_color;
     const nextLogo = d.logoUrl !== undefined ? (d.logoUrl || null) : current.logo_url;
     const nextCover = d.coverImageUrl !== undefined ? (d.coverImageUrl || null) : current.cover_image_url;
+    const nextStandee = d.standeeTheme ?? current.standee_theme ?? 'cute_crew';
     const nextInitials =
       d.name
         ? d.name
@@ -1456,18 +1604,15 @@ export function createOwnerRouter(db: AppDb): Router {
       d.waCommunityUrl !== undefined
         ? d.waCommunityUrl.trim() || null
         : current.wa_community_url;
-    if (
-      nextWa &&
-      !/^https:\/\/(whatsapp\.com\/channel\/|chat\.whatsapp\.com\/|wa\.me\/)/i.test(nextWa)
-    ) {
-      apiError(res, 422, 'INVALID_WA_URL', 'WhatsApp link must start with https://whatsapp.com/channel/ or https://chat.whatsapp.com/');
+    if (!isValidWhatsAppUrl(nextWa)) {
+      apiError(res, 422, 'INVALID_WA_URL', 'WhatsApp link must start with https://whatsapp.com/channel/, https://chat.whatsapp.com/, or https://wa.me/');
       return;
     }
     db.prepare(`
       UPDATE cafes
-      SET name = ?, tagline = ?, city = ?, accent_color = ?, logo_initials = ?, logo_url = ?, cover_image_url = ?, wa_community_url = ?
+      SET name = ?, tagline = ?, city = ?, accent_color = ?, logo_initials = ?, logo_url = ?, cover_image_url = ?, wa_community_url = ?, standee_theme = ?
       WHERE id = ?
-    `).run(nextName, nextTagline, nextCity, nextAccent, nextInitials, nextLogo, nextCover, nextWa, cafeId);
+    `).run(nextName, nextTagline, nextCity, nextAccent, nextInitials, nextLogo, nextCover, nextWa, nextStandee, cafeId);
     res.json({
       ok: true,
       name: nextName,
@@ -1478,6 +1623,7 @@ export function createOwnerRouter(db: AppDb): Router {
       logoUrl: nextLogo,
       coverImageUrl: nextCover,
       waCommunityUrl: nextWa,
+      standeeTheme: nextStandee,
     });
   });
 
@@ -1538,6 +1684,10 @@ export function createOwnerRouter(db: AppDb): Router {
       vals.push(d.email ? d.email.toLowerCase() : null);
     }
     if (d.birthday !== undefined) {
+      if (d.birthday && !isValidBirthdayString(d.birthday)) {
+        apiError(res, 422, 'INVALID_BIRTHDAY', 'Birthday must be a valid calendar date (MM-DD or YYYY-MM-DD).');
+        return;
+      }
       sets.push('birthday = ?');
       vals.push(d.birthday || null);
     }
@@ -1604,9 +1754,11 @@ export function createOwnerRouter(db: AppDb): Router {
       if (customer) {
         if (red.coupon_code === customer.coupon_code) {
           db.prepare('UPDATE customers SET coupon_redeemed_at = NULL WHERE id = ? AND cafe_id = ?').run(customer.id, cafeId);
+        }
+        if (!red.coupon_code.endsWith('-STAMP') && !red.coupon_code.endsWith('-REWARD')) {
           db.prepare("UPDATE qr_passes SET status = 'active', redeemed_at = NULL WHERE cafe_id = ? AND coupon_code = ?").run(
             cafeId,
-            customer.coupon_code
+            red.coupon_code
           );
         }
         const stampTarget = Math.max(1, Number(cafe?.stamp_target || 5));

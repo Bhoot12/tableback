@@ -1,5 +1,5 @@
 import type { AppDb } from '../db/client.js';
-import { PLANS, type Channel, type PlanTier } from './plans.js';
+import { getPlanConfig, type Channel, type PlanTier } from './plans.js';
 
 export interface QuotaCheckResult {
   allowed: boolean;
@@ -30,12 +30,7 @@ export function getCurrentMonthKey(date = new Date()): string {
   return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-export function getQuotaSnapshot(db: AppDb, cafeId: string, now = new Date()): QuotaSnapshot | null {
-  const cafe = db.prepare('SELECT id, plan_tier, plan_status, plan_expires_at FROM cafes WHERE id = ?').get(cafeId) as
-    | { id: string; plan_tier: PlanTier; plan_status: string; plan_expires_at: string }
-    | undefined;
-  if (!cafe) return null;
-
+function ensureCurrentMonthRow(db: AppDb, cafeId: string, now: Date) {
   const monthKey = getCurrentMonthKey(now);
   let quota = db.prepare('SELECT * FROM cafe_quotas WHERE cafe_id = ?').get(cafeId) as
     | {
@@ -53,20 +48,43 @@ export function getQuotaSnapshot(db: AppDb, cafeId: string, now = new Date()): Q
     | undefined;
 
   if (!quota) {
+    db.prepare('INSERT INTO cafe_quotas (cafe_id, month_key, updated_at) VALUES (?, ?, ?)').run(
+      cafeId,
+      monthKey,
+      now.toISOString()
+    );
+    quota = db.prepare('SELECT * FROM cafe_quotas WHERE cafe_id = ?').get(cafeId) as NonNullable<typeof quota>;
+  } else if (quota.month_key !== monthKey) {
+    // Monthly rollover: reset monthly used counters while preserving unused top-up credits
     db.prepare(
-      'INSERT INTO cafe_quotas (cafe_id, month_key, updated_at) VALUES (?, ?, ?)'
-    ).run(cafeId, monthKey, now.toISOString());
+      `UPDATE cafe_quotas
+       SET month_key = ?, email_used = 0, wa_used = 0, sms_used = 0, updated_at = ?
+       WHERE cafe_id = ?`
+    ).run(monthKey, now.toISOString(), cafeId);
     quota = db.prepare('SELECT * FROM cafe_quotas WHERE cafe_id = ?').get(cafeId) as NonNullable<typeof quota>;
   }
+  return quota;
+}
 
-  const plan = PLANS[cafe.plan_tier] || PLANS.starter;
+export function getQuotaSnapshot(db: AppDb, cafeId: string, now = new Date()): QuotaSnapshot | null {
+  const cafe = db.prepare('SELECT id, plan_tier, plan_status, plan_expires_at FROM cafes WHERE id = ?').get(cafeId) as
+    | { id: string; plan_tier: PlanTier; plan_status: string; plan_expires_at: string }
+    | undefined;
+  if (!cafe) return null;
+
+  const quota = ensureCurrentMonthRow(db, cafeId, now);
+  const planCfg = getPlanConfig(db, cafe.plan_tier);
   const expiresMs = new Date(cafe.plan_expires_at).getTime();
   const isExpired = cafe.plan_status !== 'active' || expiresMs < now.getTime();
   const daysUntilExpiry = Math.ceil((expiresMs - now.getTime()) / (86400 * 1000));
 
-  const emailTotal = plan.limits.email + quota.email_topup;
-  const waTotal = plan.limits.whatsapp + quota.wa_topup;
-  const smsTotal = plan.limits.sms + quota.sms_topup;
+  const emailBase = planCfg.emailCap;
+  const waBase = planCfg.waMarketingCap;
+  const smsBase = planCfg.smsCap;
+
+  const emailTotal = emailBase + quota.email_topup;
+  const waTotal = waBase + quota.wa_topup;
+  const smsTotal = smsBase + quota.sms_topup;
 
   return {
     monthKey: quota.month_key,
@@ -77,21 +95,21 @@ export function getQuotaSnapshot(db: AppDb, cafeId: string, now = new Date()): Q
     daysUntilExpiry,
     email: {
       used: quota.email_used,
-      baseLimit: plan.limits.email,
+      baseLimit: emailBase,
       topup: quota.email_topup,
       totalLimit: emailTotal,
       remaining: Math.max(0, emailTotal - quota.email_used),
     },
     whatsapp: {
       used: quota.wa_used,
-      baseLimit: plan.limits.whatsapp,
+      baseLimit: waBase,
       topup: quota.wa_topup,
       totalLimit: waTotal,
       remaining: Math.max(0, waTotal - quota.wa_used),
     },
     sms: {
       used: quota.sms_used,
-      baseLimit: plan.limits.sms,
+      baseLimit: smsBase,
       topup: quota.sms_topup,
       totalLimit: smsTotal,
       remaining: Math.max(0, smsTotal - quota.sms_used),
@@ -151,32 +169,13 @@ export function enforceQuotaAndExpiry(
       };
     }
 
-    const quota = db.prepare('SELECT * FROM cafe_quotas WHERE cafe_id = ?').get(cafeId) as
-      | {
-          email_used: number;
-          email_topup: number;
-          wa_used: number;
-          wa_topup: number;
-          sms_used: number;
-          sms_topup: number;
-        }
-      | undefined;
-
-    if (!quota) {
-      db.prepare('INSERT INTO cafe_quotas (cafe_id, month_key, updated_at) VALUES (?, ?, ?)').run(
-        cafeId,
-        getCurrentMonthKey(now),
-        now.toISOString()
-      );
-    }
-
-    const q = quota || { email_used: 0, email_topup: 0, wa_used: 0, wa_topup: 0, sms_used: 0, sms_topup: 0 };
-    const plan = PLANS[cafe.plan_tier] || PLANS.starter;
+    const q = ensureCurrentMonthRow(db, cafeId, now);
+    const planCfg = getPlanConfig(db, cafe.plan_tier);
 
     const map = {
-      email: { used: q.email_used, limit: plan.limits.email + q.email_topup, col: 'email_used' },
-      whatsapp: { used: q.wa_used, limit: plan.limits.whatsapp + q.wa_topup, col: 'wa_used' },
-      sms: { used: q.sms_used, limit: plan.limits.sms + q.sms_topup, col: 'sms_used' },
+      email: { used: q.email_used, limit: planCfg.emailCap + q.email_topup, col: 'email_used' },
+      whatsapp: { used: q.wa_used, limit: planCfg.waMarketingCap + q.wa_topup, col: 'wa_used' },
+      sms: { used: q.sms_used, limit: planCfg.smsCap + q.sms_topup, col: 'sms_used' },
     };
 
     const target = map[channel];
@@ -235,4 +234,17 @@ export function enforceQuotaAndExpiry(
     }
     throw err;
   }
+}
+
+/**
+ * Refund deducted legacy cafe_quotas when provider send fails or credentials are missing.
+ */
+export function refundLegacyQuota(db: AppDb, cafeId: string, channel: Channel, count = 1, now = new Date()): void {
+  if (count <= 0) return;
+  const col = channel === 'email' ? 'email_used' : channel === 'whatsapp' ? 'wa_used' : 'sms_used';
+  db.prepare(`UPDATE cafe_quotas SET ${col} = MAX(0, ${col} - ?), updated_at = ? WHERE cafe_id = ?`).run(
+    count,
+    now.toISOString(),
+    cafeId
+  );
 }

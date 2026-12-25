@@ -143,6 +143,22 @@ export function createWebhooksRouter(db: AppDb): Router {
 
   // --- 3. BREVO TRANSACTIONAL EMAIL WEBHOOK (POST) ---
   router.post('/brevo', (req, res) => {
+    const brevoSecret = process.env.BREVO_WEBHOOK_SECRET?.trim();
+    if (brevoSecret) {
+      const provided = String(req.headers['x-brevo-secret'] || req.query.secret || '').trim();
+      let valid = false;
+      try {
+        const a = Buffer.from(brevoSecret, 'utf8');
+        const b = Buffer.from(provided, 'utf8');
+        valid = a.length === b.length && crypto.timingSafeEqual(a, b);
+      } catch {
+        valid = false;
+      }
+      if (!valid) {
+        res.status(401).json({ error: { code: 'INVALID_WEBHOOK_SECRET', message: 'Invalid Brevo webhook secret' } });
+        return;
+      }
+    }
     const body = (req.body || {}) as {
       event?: string;
       email?: string;

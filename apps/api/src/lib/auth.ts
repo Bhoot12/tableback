@@ -10,6 +10,7 @@ export interface SessionPayload {
   name: string;
   adminEmail?: string;
   impersonated?: boolean;
+  ownerPinVersion?: number;
   staffPinVersion?: number;
 }
 

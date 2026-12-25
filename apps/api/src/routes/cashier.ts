@@ -27,12 +27,33 @@ interface LookupCustomerRow {
   id: string;
   name: string;
   phone: string;
+  email: string | null;
+  birthday: string | null;
   coupon_code: string;
   coupon_redeemed_at: string | null;
   stamps_count: number;
   total_visits: number;
   total_spend: number;
   created_at: string;
+}
+
+function formatMaskedContact(phone: string, email?: string | null): string {
+  if (phone.startsWith('em_') && email) {
+    const [local, domain] = email.split('@');
+    return `${(local || 'g').slice(0, 2)}***@${domain || 'mail'}`;
+  }
+  if (phone.startsWith('wa_')) return 'WhatsApp VIP';
+  return `•••••${phone.slice(-4)}`;
+}
+
+interface ResolvedPass {
+  customer: LookupCustomerRow;
+  activeCode: string;
+  isPrimaryCoupon: boolean;
+  passId: string | null;
+  passStatus: 'active' | 'redeemed' | 'expired';
+  passExpiresAt: string | null;
+  passRedeemedAt: string | null;
 }
 
 function normalizeCodeInput(raw: string): string {
@@ -42,43 +63,171 @@ function normalizeCodeInput(raw: string): string {
     : cleaned.replace(/\s+/g, '');
 }
 
-function findCustomerByCodeOrPhone(db: AppDb, cafeId: string, raw: string): LookupCustomerRow | undefined {
+function resolvePassByCodeOrPhone(db: AppDb, cafeId: string, raw: string): ResolvedPass | undefined {
   const code = normalizeCodeInput(raw);
+
+  // 1. Check qr_passes directly (supports welcome codes AND single-use birthday/festival/campaign vouchers)
+  const qrRow = db
+    .prepare('SELECT id, customer_id, coupon_code, status, expires_at, redeemed_at FROM qr_passes WHERE cafe_id = ? AND coupon_code = ?')
+    .get(cafeId, code) as
+    | { id: string; customer_id: string; coupon_code: string; status: 'active' | 'redeemed' | 'expired'; expires_at: string | null; redeemed_at: string | null }
+    | undefined;
+
+  if (qrRow) {
+    const cust = db
+      .prepare(
+        'SELECT id, name, phone, email, birthday, coupon_code, coupon_redeemed_at, stamps_count, total_visits, total_spend, created_at FROM customers WHERE id = ? AND cafe_id = ?'
+      )
+      .get(qrRow.customer_id, cafeId) as LookupCustomerRow | undefined;
+    if (cust) {
+      const isPrimary = qrRow.coupon_code === cust.coupon_code;
+      const redeemedAt = isPrimary ? cust.coupon_redeemed_at || qrRow.redeemed_at : qrRow.redeemed_at;
+      const status: 'active' | 'redeemed' | 'expired' = redeemedAt ? 'redeemed' : qrRow.status;
+      return {
+        customer: cust,
+        activeCode: qrRow.coupon_code,
+        isPrimaryCoupon: isPrimary,
+        passId: qrRow.id,
+        passStatus: status,
+        passExpiresAt: qrRow.expires_at,
+        passRedeemedAt: redeemedAt,
+      };
+    }
+  }
+
+  // 2. Fallback to customers.coupon_code (for legacy/imported rows)
   const byCode = db
     .prepare(
-      'SELECT id, name, phone, coupon_code, coupon_redeemed_at, stamps_count, total_visits, total_spend, created_at FROM customers WHERE cafe_id = ? AND coupon_code = ?'
+      'SELECT id, name, phone, email, birthday, coupon_code, coupon_redeemed_at, stamps_count, total_visits, total_spend, created_at FROM customers WHERE cafe_id = ? AND coupon_code = ?'
     )
     .get(cafeId, code) as LookupCustomerRow | undefined;
-  if (byCode) return byCode;
+  if (byCode) {
+    return {
+      customer: byCode,
+      activeCode: byCode.coupon_code,
+      isPrimaryCoupon: true,
+      passId: null,
+      passStatus: byCode.coupon_redeemed_at ? 'redeemed' : 'active',
+      passExpiresAt: null,
+      passRedeemedAt: byCode.coupon_redeemed_at,
+    };
+  }
 
+  // 3. Lookup by email address (for Gmail/email-only passes)
+  if (raw.includes('@')) {
+    const byEmail = db
+      .prepare(
+        'SELECT id, name, phone, email, birthday, coupon_code, coupon_redeemed_at, stamps_count, total_visits, total_spend, created_at FROM customers WHERE cafe_id = ? AND LOWER(email) = ?'
+      )
+      .get(cafeId, raw.trim().toLowerCase()) as LookupCustomerRow | undefined;
+    if (byEmail) {
+      const primaryQr = db
+        .prepare('SELECT id, expires_at FROM qr_passes WHERE cafe_id = ? AND coupon_code = ?')
+        .get(cafeId, byEmail.coupon_code) as { id: string; expires_at: string | null } | undefined;
+      return {
+        customer: byEmail,
+        activeCode: byEmail.coupon_code,
+        isPrimaryCoupon: true,
+        passId: primaryQr?.id || null,
+        passStatus: byEmail.coupon_redeemed_at ? 'redeemed' : 'active',
+        passExpiresAt: primaryQr?.expires_at || null,
+        passRedeemedAt: byEmail.coupon_redeemed_at,
+      };
+    }
+  }
+
+  // 4. Lookup by 10-digit Indian mobile number
   const digits = raw.replace(/\D/g, '');
   if (digits.length >= 10) {
     const phone10 = digits.slice(-10);
     if (/^[6-9]\d{9}$/.test(phone10)) {
-      return db
+      const byPhone = db
         .prepare(
-          'SELECT id, name, phone, coupon_code, coupon_redeemed_at, stamps_count, total_visits, total_spend, created_at FROM customers WHERE cafe_id = ? AND phone = ?'
+          'SELECT id, name, phone, email, birthday, coupon_code, coupon_redeemed_at, stamps_count, total_visits, total_spend, created_at FROM customers WHERE cafe_id = ? AND phone = ?'
         )
         .get(cafeId, phone10) as LookupCustomerRow | undefined;
+      if (byPhone) {
+        // If welcome coupon was used, prefer any active bonus voucher in qr_passes!
+        if (byPhone.coupon_redeemed_at) {
+          const activeBonus = db
+            .prepare(
+              "SELECT id, coupon_code, status, expires_at, redeemed_at FROM qr_passes WHERE cafe_id = ? AND customer_id = ? AND status = 'active' AND coupon_code != ? ORDER BY created_at DESC LIMIT 1"
+            )
+            .get(cafeId, byPhone.id, byPhone.coupon_code) as
+            | { id: string; coupon_code: string; status: 'active'; expires_at: string | null; redeemed_at: string | null }
+            | undefined;
+          if (activeBonus) {
+            return {
+              customer: byPhone,
+              activeCode: activeBonus.coupon_code,
+              isPrimaryCoupon: false,
+              passId: activeBonus.id,
+              passStatus: 'active',
+              passExpiresAt: activeBonus.expires_at,
+              passRedeemedAt: null,
+            };
+          }
+        }
+        const primaryQr = db
+          .prepare('SELECT id, expires_at FROM qr_passes WHERE cafe_id = ? AND coupon_code = ?')
+          .get(cafeId, byPhone.coupon_code) as { id: string; expires_at: string | null } | undefined;
+        return {
+          customer: byPhone,
+          activeCode: byPhone.coupon_code,
+          isPrimaryCoupon: true,
+          passId: primaryQr?.id || null,
+          passStatus: byPhone.coupon_redeemed_at ? 'redeemed' : 'active',
+          passExpiresAt: primaryQr?.expires_at || null,
+          passRedeemedAt: byPhone.coupon_redeemed_at,
+        };
+      }
     }
   }
   return undefined;
+}
+
+function isPassExpired(resolved: ResolvedPass, offerValidDays: number): boolean {
+  if (resolved.passStatus === 'redeemed') return false;
+  if (resolved.passStatus === 'expired') return true;
+  if (resolved.passExpiresAt) {
+    return new Date(resolved.passExpiresAt).getTime() < Date.now();
+  }
+  const ageDays = Math.floor((Date.now() - new Date(resolved.customer.created_at).getTime()) / (86400 * 1000));
+  return ageDays > offerValidDays;
 }
 
 export function createCashierRouter(db: AppDb): Router {
   const router = Router();
   router.use(requireRole(['cashier', 'owner']));
 
-  // Kick out staff sessions immediately if owner rotated the shared Staff PIN
+  // Enforce cafe existence, PIN rotation revocation (both Staff & Owner), and suspension state
   router.use((req, res, next) => {
-    if (req.session!.role === 'cashier') {
-      const cafe = db
-        .prepare('SELECT staff_pin_version FROM cafes WHERE id = ?')
-        .get(req.session!.cafeId!) as { staff_pin_version: number } | undefined;
-      if (!cafe || (req.session!.staffPinVersion || 1) !== (cafe.staff_pin_version || 1)) {
-        apiError(res, 401, 'PIN_ROTATED', 'The owner changed the Staff PIN. Please sign in again with the new PIN.');
-        return;
-      }
+    const cafeId = req.session!.cafeId;
+    if (!cafeId) {
+      apiError(res, 401, 'INVALID_SESSION', 'Session missing cafe context');
+      return;
+    }
+    const cafe = db
+      .prepare('SELECT id, plan_status, owner_pin_version, staff_pin_version FROM cafes WHERE id = ?')
+      .get(cafeId) as
+      | { id: string; plan_status: string; owner_pin_version: number; staff_pin_version: number }
+      | undefined;
+    if (!cafe) {
+      apiError(res, 401, 'CAFE_NOT_FOUND', 'This cafe account no longer exists. Please sign in again.');
+      return;
+    }
+    if (req.session!.role === 'cashier' && (req.session!.staffPinVersion || 1) !== (cafe.staff_pin_version || 1)) {
+      apiError(res, 401, 'PIN_ROTATED', 'The owner changed the Staff PIN. Please sign in again with the new PIN.');
+      return;
+    }
+    if (
+      (req.session!.role === 'owner' || req.session!.role === 'cafe_owner') &&
+      !req.session!.impersonated &&
+      req.session!.ownerPinVersion !== undefined &&
+      req.session!.ownerPinVersion !== (cafe.owner_pin_version || 1)
+    ) {
+      apiError(res, 401, 'PIN_ROTATED', 'Your Owner PIN was changed. Please sign in again.');
+      return;
     }
     next();
   });
@@ -86,7 +235,7 @@ export function createCashierRouter(db: AppDb): Router {
   router.get('/me', (req, res) => {
     const cafeId = req.session!.cafeId!;
     const cafe = db
-      .prepare('SELECT id, slug, name, city, accent_color as accentColor, logo_initials as logoInitials, logo_url as logoUrl, stamp_card_enabled as stampCardEnabled, stamp_target as stampTarget, stamp_reward as stampReward FROM cafes WHERE id = ?')
+      .prepare('SELECT id, slug, name, city, plan_status as planStatus, accent_color as accentColor, logo_initials as logoInitials, logo_url as logoUrl, stamp_card_enabled as stampCardEnabled, stamp_target as stampTarget, stamp_reward as stampReward FROM cafes WHERE id = ?')
       .get(cafeId) as Record<string, unknown> | undefined;
     if (!cafe) {
       apiError(res, 404, 'CAFE_NOT_FOUND', 'Cafe not found');
@@ -115,17 +264,18 @@ export function createCashierRouter(db: AppDb): Router {
 
     const rows = db
       .prepare(`
-        SELECT id, name, phone, coupon_code, coupon_redeemed_at, stamps_count, total_visits
+        SELECT id, name, phone, email, coupon_code, coupon_redeemed_at, stamps_count, total_visits
         FROM customers
         WHERE cafe_id = ?
-          AND (LOWER(name) LIKE ? OR UPPER(coupon_code) LIKE ? OR phone LIKE ?)
+          AND (LOWER(name) LIKE ? OR UPPER(coupon_code) LIKE ? OR phone LIKE ? OR LOWER(COALESCE(email, '')) LIKE ?)
         ORDER BY COALESCE(last_visit_at, created_at) DESC
         LIMIT 8
       `)
-      .all(cafeId, qLower, qUpper, phonePattern) as Array<{
+      .all(cafeId, qLower, qUpper, phonePattern, qLower) as Array<{
       id: string;
       name: string;
       phone: string;
+      email: string | null;
       coupon_code: string;
       coupon_redeemed_at: string | null;
       stamps_count: number;
@@ -136,7 +286,7 @@ export function createCashierRouter(db: AppDb): Router {
       guests: rows.map((r) => ({
         id: r.id,
         name: r.name,
-        phoneMasked: `•••••${r.phone.slice(-4)}`,
+        phoneMasked: formatMaskedContact(r.phone, r.email),
         couponCode: r.coupon_code,
         alreadyRedeemed: !!r.coupon_redeemed_at,
         stampsCount: r.stamps_count,
@@ -174,19 +324,14 @@ export function createCashierRouter(db: AppDb): Router {
       createdAt: string;
     }>;
 
-    const todayRows = rows.filter((r) => new Date(r.createdAt).getTime() >= todayStartMs);
-    const todayCount = todayRows.length;
-    const todayCollectedInr = todayRows.reduce((sum, r) => sum + Number(r.billAmount || 0), 0);
-
-    // Accurate full-day totals in case >15 actions occurred today
     const todayIso = new Date(todayStartMs).toISOString();
     const agg = db
       .prepare('SELECT COUNT(*) as cnt, COALESCE(SUM(bill_amount), 0) as total FROM redemptions WHERE cafe_id = ? AND created_at >= ?')
       .get(cafeId, todayIso) as { cnt: number; total: number } | undefined;
 
     res.json({
-      todayCount: agg ? agg.cnt : todayCount,
-      todayCollectedInr: agg ? agg.total : todayCollectedInr,
+      todayCount: agg ? agg.cnt : 0,
+      todayCollectedInr: agg ? agg.total : 0,
       items: rows,
     });
   });
@@ -196,7 +341,7 @@ export function createCashierRouter(db: AppDb): Router {
     const cafe = db
       .prepare(`
         SELECT name, welcome_offer_title, offer_discount_type, offer_discount_value,
-               offer_min_bill, offer_valid_days, stamp_card_enabled, stamp_target, stamp_reward
+               offer_min_bill, offer_audience, offer_valid_days, stamp_card_enabled, stamp_target, stamp_reward
         FROM cafes WHERE id = ?
       `)
       .get(cafeId) as
@@ -206,6 +351,7 @@ export function createCashierRouter(db: AppDb): Router {
           offer_discount_type: string;
           offer_discount_value: number;
           offer_min_bill: number;
+          offer_audience: string;
           offer_valid_days: number;
           stamp_card_enabled: number;
           stamp_target: number;
@@ -213,34 +359,50 @@ export function createCashierRouter(db: AppDb): Router {
         }
       | undefined;
 
-    const customer = findCustomerByCodeOrPhone(db, cafeId, req.params.code);
+    const resolved = resolvePassByCodeOrPhone(db, cafeId, req.params.code);
 
-    if (!customer) {
+    if (!resolved) {
       apiError(res, 404, 'COUPON_NOT_FOUND', 'No pass found for that code or phone number at this cafe.');
       return;
     }
 
-    const ageDays = Math.floor((Date.now() - new Date(customer.created_at).getTime()) / (86400 * 1000));
+    const { customer } = resolved;
     const validDays = cafe?.offer_valid_days || 30;
-    const isExpired = !customer.coupon_redeemed_at && ageDays > validDays;
+    const expired = isPassExpired(resolved, validDays);
     const stampTarget = cafe?.stamp_target || 5;
     const stampCardEnabled = cafe?.stamp_card_enabled === 1;
+
+    // Audience eligibility note for staff clarity
+    let audienceNote: string | null = null;
+    if (cafe?.offer_audience === 'birthday') {
+      const currMonth = new Date(Date.now() + 5.5 * 3600 * 1000).getUTCMonth() + 1;
+      const bParts = customer.birthday ? customer.birthday.split('-') : [];
+      const bMonth = bParts.length === 3 ? Number(bParts[1]) : bParts.length === 2 ? Number(bParts[0]) : 0;
+      if (bMonth !== currMonth) {
+        audienceNote = 'Note: Offer is configured for birthday-month guests.';
+      }
+    } else if (cafe?.offer_audience === 'returning' && customer.total_visits < 2) {
+      audienceNote = 'Note: Offer is configured for returning regulars (2+ visits).';
+    }
 
     res.json({
       coupon: {
         customerId: customer.id,
-        code: customer.coupon_code,
+        code: resolved.activeCode,
+        isBonusVoucher: !resolved.isPrimaryCoupon,
         customerName: customer.name,
-        phoneMasked: `•••••${customer.phone.slice(-4)}`,
+        phoneMasked: formatMaskedContact(customer.phone, customer.email),
         businessName: cafe?.name || '',
         offerTitle: cafe?.welcome_offer_title || 'Welcome offer',
         discountType: cafe?.offer_discount_type || 'percent',
         discountValue: cafe?.offer_discount_value ?? 20,
         minBill: cafe?.offer_min_bill ?? 0,
+        audience: cafe?.offer_audience || 'all',
+        audienceNote,
         validDays,
-        isExpired,
-        alreadyRedeemed: !!customer.coupon_redeemed_at,
-        redeemedAt: customer.coupon_redeemed_at,
+        isExpired: expired,
+        alreadyRedeemed: resolved.passStatus === 'redeemed',
+        redeemedAt: resolved.passRedeemedAt,
         stampsCount: customer.stamps_count,
         totalVisits: customer.total_visits,
         totalSpend: customer.total_spend,
@@ -272,29 +434,44 @@ export function createCashierRouter(db: AppDb): Router {
     db.exec('BEGIN IMMEDIATE');
     try {
       const cafe = db
-        .prepare('SELECT offer_discount_type, offer_discount_value, offer_min_bill, offer_valid_days FROM cafes WHERE id = ?')
+        .prepare('SELECT plan_status, offer_discount_type, offer_discount_value, offer_min_bill, offer_valid_days, stamp_card_enabled FROM cafes WHERE id = ?')
         .get(cafeId) as
-        | { offer_discount_type: string; offer_discount_value: number; offer_min_bill: number; offer_valid_days: number }
+        | { plan_status: string; offer_discount_type: string; offer_discount_value: number; offer_min_bill: number; offer_valid_days: number; stamp_card_enabled: number }
         | undefined;
 
-      const customer = findCustomerByCodeOrPhone(db, cafeId, parsed.data.code);
+      if (!cafe) {
+        db.exec('ROLLBACK');
+        apiError(res, 404, 'CAFE_NOT_FOUND', 'Cafe not found');
+        return;
+      }
+      if (cafe.plan_status === 'suspended') {
+        db.exec('ROLLBACK');
+        apiError(res, 403, 'CAFE_SUSPENDED', 'This cafe account is currently suspended. Contact TableBack support.');
+        return;
+      }
 
-      if (!customer) {
+      const resolved = resolvePassByCodeOrPhone(db, cafeId, parsed.data.code);
+
+      if (!resolved) {
         db.exec('ROLLBACK');
         apiError(res, 404, 'COUPON_NOT_FOUND', 'Coupon code or phone number not found for this business');
         return;
       }
 
-      const code = customer.coupon_code;
+      const { customer, activeCode: code, isPrimaryCoupon } = resolved;
 
-      if (customer.coupon_redeemed_at) {
+      if (resolved.passStatus === 'redeemed') {
         db.exec('ROLLBACK');
-        apiError(res, 409, 'ALREADY_REDEEMED', `Coupon was already used on ${customer.coupon_redeemed_at.slice(0, 10)}`);
+        apiError(
+          res,
+          409,
+          'ALREADY_REDEEMED',
+          `Coupon was already used on ${(resolved.passRedeemedAt || now).slice(0, 10)}`
+        );
         return;
       }
 
-      const ageDays = Math.floor((Date.now() - new Date(customer.created_at).getTime()) / (86400 * 1000));
-      if (cafe && ageDays > cafe.offer_valid_days) {
+      if (isPassExpired(resolved, cafe.offer_valid_days || 30)) {
         db.exec('ROLLBACK');
         apiError(res, 409, 'COUPON_EXPIRED', `Coupon expired after ${cafe.offer_valid_days} days`);
         return;
@@ -302,9 +479,9 @@ export function createCashierRouter(db: AppDb): Router {
 
       const calc = computeDiscount(
         parsed.data.billAmount,
-        cafe?.offer_discount_type || 'percent',
-        cafe?.offer_discount_value ?? 20,
-        cafe?.offer_min_bill ?? 0
+        cafe.offer_discount_type || 'percent',
+        cafe.offer_discount_value ?? 20,
+        cafe.offer_min_bill ?? 0
       );
 
       if (!calc.eligible) {
@@ -313,21 +490,32 @@ export function createCashierRouter(db: AppDb): Router {
           res,
           422,
           'MIN_BILL_NOT_MET',
-          `Minimum bill of ₹${cafe?.offer_min_bill} required for this offer (entered ₹${Math.round(parsed.data.billAmount)})`
+          `Minimum bill of ₹${cafe.offer_min_bill} required for this offer (entered ₹${Math.round(parsed.data.billAmount)})`
         );
         return;
       }
 
       const stampInc = parsed.data.addStamp ? 1 : 0;
-      db.prepare(`
-        UPDATE customers
-        SET coupon_redeemed_at = ?,
-            total_visits = total_visits + 1,
-            total_spend = total_spend + ?,
-            stamps_count = stamps_count + ?,
-            last_visit_at = ?
-        WHERE id = ? AND cafe_id = ?
-      `).run(now, calc.netPayable, stampInc, now, customer.id, cafeId);
+      if (isPrimaryCoupon) {
+        db.prepare(`
+          UPDATE customers
+          SET coupon_redeemed_at = ?,
+              total_visits = total_visits + 1,
+              total_spend = total_spend + ?,
+              stamps_count = stamps_count + ?,
+              last_visit_at = ?
+          WHERE id = ? AND cafe_id = ?
+        `).run(now, calc.netPayable, stampInc, now, customer.id, cafeId);
+      } else {
+        db.prepare(`
+          UPDATE customers
+          SET total_visits = total_visits + 1,
+              total_spend = total_spend + ?,
+              stamps_count = stamps_count + ?,
+              last_visit_at = ?
+          WHERE id = ? AND cafe_id = ?
+        `).run(calc.netPayable, stampInc, now, customer.id, cafeId);
+      }
 
       db.prepare(`
         UPDATE qr_passes
@@ -363,7 +551,7 @@ export function createCashierRouter(db: AppDb): Router {
     }
   });
 
-  // Allow staff to add a repeat visit stamp even after welcome coupon is already used
+  // Allow staff/owner to add a repeat visit stamp atomically with full audit log + anti-farming cooldown
   router.post('/stamp', (req, res) => {
     const cafeId = req.session!.cafeId!;
     const parsed = z
@@ -376,30 +564,87 @@ export function createCashierRouter(db: AppDb): Router {
       apiError(res, 422, 'VALIDATION_ERROR', 'Invalid code or bill amount');
       return;
     }
-    const customer = findCustomerByCodeOrPhone(db, cafeId, parsed.data.code);
-    if (!customer) {
-      apiError(res, 404, 'COUPON_NOT_FOUND', 'Customer pass not found');
-      return;
-    }
-    const code = customer.coupon_code;
-    const now = new Date().toISOString();
-    const safeBill = Math.round(parsed.data.billAmount);
-    db.prepare(`
-      UPDATE customers
-      SET stamps_count = stamps_count + 1,
-          total_visits = total_visits + 1,
-          total_spend = total_spend + ?,
-          last_visit_at = ?
-      WHERE id = ? AND cafe_id = ?
-    `).run(safeBill, now, customer.id, cafeId);
 
-    if (safeBill > 0) {
+    const now = new Date();
+    const nowIso = now.toISOString();
+
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const cafe = db
+        .prepare('SELECT plan_status, stamp_card_enabled FROM cafes WHERE id = ?')
+        .get(cafeId) as { plan_status: string; stamp_card_enabled: number } | undefined;
+
+      if (!cafe) {
+        db.exec('ROLLBACK');
+        apiError(res, 404, 'CAFE_NOT_FOUND', 'Cafe not found');
+        return;
+      }
+      if (cafe.plan_status === 'suspended') {
+        db.exec('ROLLBACK');
+        apiError(res, 403, 'CAFE_SUSPENDED', 'This cafe account is currently suspended.');
+        return;
+      }
+      if (cafe.stamp_card_enabled !== 1) {
+        db.exec('ROLLBACK');
+        apiError(res, 409, 'STAMP_CARD_DISABLED', 'Stamp cards are currently turned off for this cafe.');
+        return;
+      }
+
+      const resolved = resolvePassByCodeOrPhone(db, cafeId, parsed.data.code);
+      if (!resolved) {
+        db.exec('ROLLBACK');
+        apiError(res, 404, 'COUPON_NOT_FOUND', 'Customer pass not found');
+        return;
+      }
+      const { customer } = resolved;
+      const code = customer.coupon_code;
+
+      // Prevent cashier accidental double-tap or rapid stamp farming on same guest within 60s
+      if (req.session!.role === 'cashier') {
+        const sixtySecAgo = new Date(now.getTime() - 60 * 1000).toISOString();
+        const recentStamp = db
+          .prepare(
+            "SELECT id FROM redemptions WHERE cafe_id = ? AND customer_id = ? AND coupon_code LIKE '%-STAMP' AND created_at >= ? LIMIT 1"
+          )
+          .get(cafeId, customer.id, sixtySecAgo);
+        if (recentStamp) {
+          db.exec('ROLLBACK');
+          apiError(
+            res,
+            429,
+            'STAMP_COOLDOWN',
+            'A visit stamp was just added for this guest. Please wait 1 minute before adding another stamp.'
+          );
+          return;
+        }
+      }
+
+      const safeBill = Math.round(parsed.data.billAmount);
+      db.prepare(`
+        UPDATE customers
+        SET stamps_count = stamps_count + 1,
+            total_visits = total_visits + 1,
+            total_spend = total_spend + ?,
+            last_visit_at = ?
+        WHERE id = ? AND cafe_id = ?
+      `).run(safeBill, nowIso, customer.id, cafeId);
+
+      // Always audit every stamp addition (even when billAmount is 0) so owner can track & undo
       db.prepare(`
         INSERT INTO redemptions (id, cafe_id, customer_id, coupon_code, bill_amount, stamp_added, redeemed_by, created_at)
         VALUES (?, ?, ?, ?, ?, 1, ?, ?)
-      `).run(newId('red'), cafeId, customer.id, `${code}-STAMP`, safeBill, req.session!.role, now);
+      `).run(newId('red'), cafeId, customer.id, `${code}-STAMP`, safeBill, req.session!.role, nowIso);
+
+      db.exec('COMMIT');
+      res.json({ ok: true, customerName: customer.name, newStampCount: customer.stamps_count + 1, billAmount: safeBill });
+    } catch (err) {
+      try {
+        db.exec('ROLLBACK');
+      } catch {
+        // ignore
+      }
+      throw err;
     }
-    res.json({ ok: true, customerName: customer.name, newStampCount: customer.stamps_count + 1, billAmount: safeBill });
   });
 
   // Claim a completed stamp card reward atomically
@@ -419,21 +664,27 @@ export function createCashierRouter(db: AppDb): Router {
     db.exec('BEGIN IMMEDIATE');
     try {
       const cafe = db
-        .prepare('SELECT stamp_card_enabled, stamp_target, stamp_reward FROM cafes WHERE id = ?')
-        .get(cafeId) as { stamp_card_enabled: number; stamp_target: number; stamp_reward: string } | undefined;
+        .prepare('SELECT plan_status, stamp_card_enabled, stamp_target, stamp_reward FROM cafes WHERE id = ?')
+        .get(cafeId) as { plan_status: string; stamp_card_enabled: number; stamp_target: number; stamp_reward: string } | undefined;
 
       if (!cafe || cafe.stamp_card_enabled !== 1) {
         db.exec('ROLLBACK');
         apiError(res, 409, 'STAMP_CARD_DISABLED', 'Stamp card rewards are currently turned off for this cafe.');
         return;
       }
+      if (cafe.plan_status === 'suspended') {
+        db.exec('ROLLBACK');
+        apiError(res, 403, 'CAFE_SUSPENDED', 'This cafe account is currently suspended.');
+        return;
+      }
 
-      const customer = findCustomerByCodeOrPhone(db, cafeId, parsed.data.code);
-      if (!customer) {
+      const resolved = resolvePassByCodeOrPhone(db, cafeId, parsed.data.code);
+      if (!resolved) {
         db.exec('ROLLBACK');
         apiError(res, 404, 'COUPON_NOT_FOUND', 'Customer pass not found');
         return;
       }
+      const { customer } = resolved;
 
       const target = Math.max(1, Number(cafe.stamp_target || 5));
       if (customer.stamps_count < target) {

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppDb } from '../db/client.js';
 import { apiError, extractToken, SESSION_COOKIE_NAME, signSession, verifySession } from '../lib/auth.js';
 import { hashPin, newId, verifyPin } from '../lib/crypto.js';
+import { checkLoginLockout, clearLoginLockout, isValidWhatsAppUrl, recordFailedLogin } from '../lib/securityHelpers.js';
 import { getPlanConfig } from '../services/plans.js';
 
 function slugifyShopName(name: string): string {
@@ -84,14 +85,15 @@ export function createAuthRouter(db: AppDb): Router {
       d.waCommunityUrl && d.waCommunityUrl.trim()
         ? d.waCommunityUrl.trim()
         : null;
-    if (
-      waUrl &&
-      !/^https:\/\/(whatsapp\.com\/channel\/|chat\.whatsapp\.com\/|wa\.me\/)/i.test(waUrl)
-    ) {
-      apiError(res, 422, 'INVALID_WA_URL', 'WhatsApp link must start with https://whatsapp.com/channel/ or https://chat.whatsapp.com/');
+    if (!isValidWhatsAppUrl(waUrl)) {
+      apiError(res, 422, 'INVALID_WA_URL', 'WhatsApp link must start with https://whatsapp.com/channel/, https://chat.whatsapp.com/, or https://wa.me/');
       return;
     }
     const discountType = d.offerDiscountType || 'percent';
+    if (discountType === 'percent' && d.offerDiscountValue !== undefined && d.offerDiscountValue > 100) {
+      apiError(res, 422, 'INVALID_PERCENT', 'Percentage discount cannot exceed 100%.');
+      return;
+    }
     const discountValue = d.offerDiscountValue ?? (discountType === 'percent' ? 10 : discountType === 'flat' ? 50 : 0);
     const offerTitle =
       d.welcomeOfferTitle?.trim() ||
@@ -186,6 +188,7 @@ export function createAuthRouter(db: AppDb): Router {
       cafeId,
       slug,
       name: d.name,
+      ownerPinVersion: 1,
     };
     const token = signSession(sessionPayload);
     res.cookie(SESSION_COOKIE_NAME, token, {
@@ -219,10 +222,22 @@ export function createAuthRouter(db: AppDb): Router {
       return;
     }
 
+    const lockKey = `cafe:${parsed.data.slug.toLowerCase()}:${parsed.data.role}`;
+    const lockCheck = checkLoginLockout(lockKey);
+    if (lockCheck.locked) {
+      apiError(
+        res,
+        429,
+        'ACCOUNT_LOCKED',
+        `Too many incorrect PIN attempts. Try again in ${lockCheck.retryMinutes} minute(s).`
+      );
+      return;
+    }
+
     const cafe = db
-      .prepare('SELECT id, slug, name, owner_pin_hash, cashier_pin_hash, staff_pin_version FROM cafes WHERE slug = ?')
+      .prepare('SELECT id, slug, name, owner_pin_hash, cashier_pin_hash, owner_pin_version, staff_pin_version FROM cafes WHERE slug = ?')
       .get(parsed.data.slug.toLowerCase()) as
-      | { id: string; slug: string; name: string; owner_pin_hash: string; cashier_pin_hash: string; staff_pin_version: number }
+      | { id: string; slug: string; name: string; owner_pin_hash: string; cashier_pin_hash: string; owner_pin_version: number; staff_pin_version: number }
       | undefined;
 
     if (!cafe) {
@@ -232,16 +247,28 @@ export function createAuthRouter(db: AppDb): Router {
 
     const hash = parsed.data.role === 'owner' ? cafe.owner_pin_hash : cafe.cashier_pin_hash;
     if (!verifyPin(parsed.data.pin, hash)) {
-      apiError(res, 401, 'INVALID_PIN', 'Incorrect PIN. Please try again.');
+      const fail = recordFailedLogin(lockKey);
+      apiError(
+        res,
+        fail.locked ? 429 : 401,
+        fail.locked ? 'ACCOUNT_LOCKED' : 'INVALID_PIN',
+        fail.locked
+          ? 'Too many incorrect PIN attempts. Locked for 15 minutes.'
+          : `Incorrect PIN. ${fail.attemptsRemaining} attempt(s) remaining.`
+      );
       return;
     }
+
+    clearLoginLockout(lockKey);
 
     const sessionPayload = {
       role: parsed.data.role,
       cafeId: cafe.id,
       slug: cafe.slug,
       name: cafe.name,
-      ...(parsed.data.role === 'cashier' ? { staffPinVersion: cafe.staff_pin_version || 1 } : {}),
+      ...(parsed.data.role === 'cashier'
+        ? { staffPinVersion: cafe.staff_pin_version || 1 }
+        : { ownerPinVersion: cafe.owner_pin_version || 1 }),
     };
     const token = signSession(sessionPayload);
     res.cookie(SESSION_COOKIE_NAME, token, {
@@ -265,6 +292,18 @@ export function createAuthRouter(db: AppDb): Router {
       return;
     }
 
+    const adminLockKey = `admin:${parsed.data.email.toLowerCase()}`;
+    const adminLock = checkLoginLockout(adminLockKey);
+    if (adminLock.locked) {
+      apiError(
+        res,
+        429,
+        'ACCOUNT_LOCKED',
+        `Too many failed admin login attempts. Try again in ${adminLock.retryMinutes} minute(s).`
+      );
+      return;
+    }
+
     const admin = db
       .prepare('SELECT id, email, password_hash, name FROM admins WHERE email = ?')
       .get(parsed.data.email.toLowerCase()) as
@@ -272,9 +311,17 @@ export function createAuthRouter(db: AppDb): Router {
       | undefined;
 
     if (!admin || !verifyPin(parsed.data.password, admin.password_hash)) {
-      apiError(res, 401, 'INVALID_CREDENTIALS', 'Invalid admin email or password');
+      const fail = recordFailedLogin(adminLockKey);
+      apiError(
+        res,
+        fail.locked ? 429 : 401,
+        fail.locked ? 'ACCOUNT_LOCKED' : 'INVALID_CREDENTIALS',
+        fail.locked ? 'Admin login temporarily locked for 15 minutes.' : 'Invalid admin email or password'
+      );
       return;
     }
+
+    clearLoginLockout(adminLockKey);
 
     const sessionPayload = {
       role: 'admin' as const,
@@ -303,6 +350,35 @@ export function createAuthRouter(db: AppDb): Router {
       return;
     }
     const payload = verifySession(token);
+    if (!payload) {
+      res.json({ session: null });
+      return;
+    }
+    if (payload.cafeId && !payload.impersonated) {
+      const cafe = db
+        .prepare('SELECT id, slug, owner_pin_version, staff_pin_version FROM cafes WHERE id = ?')
+        .get(payload.cafeId) as
+        | { id: string; slug: string; owner_pin_version: number; staff_pin_version: number }
+        | undefined;
+      if (!cafe) {
+        res.json({ session: null });
+        return;
+      }
+      if (payload.role === 'cashier' && (payload.staffPinVersion || 1) !== (cafe.staff_pin_version || 1)) {
+        res.json({ session: null });
+        return;
+      }
+      if (
+        (payload.role === 'owner' || payload.role === 'cafe_owner') &&
+        payload.ownerPinVersion !== undefined &&
+        payload.ownerPinVersion !== (cafe.owner_pin_version || 1)
+      ) {
+        res.json({ session: null });
+        return;
+      }
+      res.json({ session: { ...payload, slug: cafe.slug } });
+      return;
+    }
     res.json({ session: payload });
   });
 

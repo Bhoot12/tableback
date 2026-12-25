@@ -68,16 +68,18 @@ interface AdminPayment {
   invoiceNumber: string;
   kind: string;
   planTier: string | null;
+  topupPack?: string | null;
   months: number;
   amountInr: number;
   method: string;
   status: string;
   utrNumber: string | null;
+  screenshotNote?: string | null;
   createdAt: string;
 }
 
 interface PlanRow {
-  tier: 'starter' | 'growth' | 'pro';
+  tier: 'test' | 'starter' | 'growth' | 'pro';
   name: string;
   priceMonthlyInr: number;
   waMarketingCap: number;
@@ -154,6 +156,9 @@ export const AdminPage: React.FC = () => {
   const [healthBusy, setHealthBusy] = useState(false);
   const [msgLogs, setMsgLogs] = useState<MsgLog[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [webhookEvents, setWebhookEvents] = useState<
+    Array<{ id: string; provider: string; eventId: string; eventType: string; signatureValid: number; createdAt: string }>
+  >([]);
 
   // Create cafe form
   const [showCreate, setShowCreate] = useState(false);
@@ -224,7 +229,7 @@ export const AdminPage: React.FC = () => {
         apiFetch<{ cafes: AdminCafe[] }>('/api/admin/cafes', { scope: 'admin' }),
         apiFetch<{ payments: AdminPayment[] }>('/api/admin/payments/pending', { scope: 'admin' }),
         apiFetch<{ plans: PlanRow[] }>('/api/admin/plans', { scope: 'admin' }),
-        apiFetch<{ messageLogs: MsgLog[]; auditLogs: AuditLog[] }>('/api/admin/logs', { scope: 'admin' }),
+        apiFetch<{ messageLogs: MsgLog[]; auditLogs: AuditLog[]; webhookEvents?: typeof webhookEvents }>('/api/admin/logs', { scope: 'admin' }),
         apiFetch<{ entries: typeof ledger }>('/api/admin/ledger', { scope: 'admin' }),
       ]);
       setAdminKpis(ov.kpis || null);
@@ -233,6 +238,7 @@ export const AdminPage: React.FC = () => {
       setPlans(pl.plans || []);
       setMsgLogs(l.messageLogs || []);
       setAuditLogs(l.auditLogs || []);
+      setWebhookEvents(l.webhookEvents || []);
       setLedger(led.entries || []);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
@@ -297,6 +303,14 @@ export const AdminPage: React.FC = () => {
 
   const createCafe = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!/^\d{4,8}$/.test(newOwnerPin) || !/^\d{4,8}$/.test(newCashierPin)) {
+      flash('Owner PIN and Staff PIN must each be 4 to 8 digits.', 'err');
+      return;
+    }
+    if (newOwnerPin === newCashierPin) {
+      flash('Owner PIN and Staff PIN must be different.', 'err');
+      return;
+    }
     try {
       await apiFetch('/api/admin/cafes', {
         method: 'POST',
@@ -804,20 +818,20 @@ export const AdminPage: React.FC = () => {
 
             <div className="tb-card overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[700px] border-collapse text-left text-xs">
+                <table className="w-full border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056]">
-                      <th className="px-5 py-3 font-medium">Cafe</th>
-                      <th className="px-5 py-3 font-medium">Plan</th>
-                      <th className="px-5 py-3 font-medium">Status</th>
-                      <th className="px-5 py-3 font-medium">Guests</th>
-                      <th className="px-5 py-3 font-medium">Expires</th>
-                      <th className="px-5 py-3 text-right font-medium">Actions</th>
+                      <th className="px-3.5 py-3 font-medium">Cafe</th>
+                      <th className="px-3 py-3 font-medium">Plan</th>
+                      <th className="px-3 py-3 font-medium">Status</th>
+                      <th className="px-3 py-3 font-medium">Guests</th>
+                      <th className="px-3 py-3 font-medium">Expires</th>
+                      <th className="px-3.5 py-3 text-right font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E6DFD3]">
-                    {cafes
-                      .filter((c) => {
+                    {(() => {
+                      const filteredCafes = cafes.filter((c) => {
                         const q = cafeQuery.trim().toLowerCase();
                         if (q && !`${c.name} ${c.slug} ${c.city}`.toLowerCase().includes(q)) return false;
                         const isExp = new Date(c.planExpiresAt).getTime() < Date.now();
@@ -825,24 +839,33 @@ export const AdminPage: React.FC = () => {
                         if (cafeStatusFilter === 'suspended') return c.planStatus === 'suspended';
                         if (cafeStatusFilter === 'expired') return isExp;
                         return true;
-                      })
-                      .map((c) => (
+                      });
+                      if (filteredCafes.length === 0) {
+                        return (
+                          <tr>
+                            <td colSpan={6} className="px-5 py-10 text-center text-[#6B6056]">
+                              No cafes match the current search or filter.
+                            </td>
+                          </tr>
+                        );
+                      }
+                      return filteredCafes.map((c) => (
                       <tr key={c.id}>
-                        <td className="px-5 py-3.5">
+                        <td className="px-3.5 py-3">
                           <p className="font-semibold text-[#1F1A17]">{c.name}</p>
                           <p className="text-[#6B6056]">/q/{c.slug} · {c.city}</p>
                         </td>
-                        <td className="tabular-nums px-5 py-3.5 uppercase text-[#1F1A17]">
+                        <td className="tabular-nums whitespace-nowrap px-3 py-3 uppercase text-[#1F1A17]">
                           {c.planTier} ({formatInr(c.monthlyPriceInr)})
                         </td>
-                        <td className="px-5 py-3.5">
+                        <td className="px-3 py-3">
                           <span className={`rounded-full px-2.5 py-0.5 font-medium ${c.planStatus === 'active' ? 'bg-[#EAF3EE] text-[#2D6A4F]' : 'bg-[#FAECEA] text-[#B24334]'}`}>
                             {c.planStatus}
                           </span>
                         </td>
-                        <td className="tabular-nums px-5 py-3.5 text-[#1F1A17]">{c.guests}</td>
-                        <td className="tabular-nums px-5 py-3.5 text-[#6B6056]">{formatShortDate(c.planExpiresAt)}</td>
-                        <td className="px-5 py-3.5 text-right">
+                        <td className="tabular-nums px-3 py-3 text-[#1F1A17]">{c.guests}</td>
+                        <td className="tabular-nums whitespace-nowrap px-3 py-3 text-[#6B6056]">{formatShortDate(c.planExpiresAt)}</td>
+                        <td className="px-3.5 py-3 text-right">
                           <div className="flex flex-wrap items-center justify-end gap-1.5">
                           <button
                             type="button"
@@ -912,7 +935,8 @@ export const AdminPage: React.FC = () => {
                           </div>
                         </td>
                       </tr>
-                    ))}
+                    ));
+                    })()}
                   </tbody>
                 </table>
               </div>
@@ -926,15 +950,15 @@ export const AdminPage: React.FC = () => {
             <h1 className="font-display text-2xl font-semibold">Manual UPI queue &amp; Razorpay history</h1>
             <div className="tb-card overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[700px] border-collapse text-left text-xs">
+                <table className="w-full border-collapse text-left text-xs">
                   <thead>
                     <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056]">
-                      <th className="px-5 py-3 font-medium">Invoice / Cafe</th>
-                      <th className="px-5 py-3 font-medium">Plan</th>
-                      <th className="px-5 py-3 font-medium">Amount</th>
-                      <th className="px-5 py-3 font-medium">Method / UTR</th>
-                      <th className="px-5 py-3 font-medium">Status</th>
-                      <th className="px-5 py-3 text-right font-medium">Action</th>
+                      <th className="px-3.5 py-3 font-medium">Invoice / Cafe</th>
+                      <th className="px-3 py-3 font-medium">Plan</th>
+                      <th className="px-3 py-3 font-medium">Amount</th>
+                      <th className="px-3 py-3 font-medium">Method / UTR</th>
+                      <th className="px-3 py-3 font-medium">Status</th>
+                      <th className="px-3.5 py-3 text-right font-medium">Action</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E6DFD3]">
@@ -947,19 +971,21 @@ export const AdminPage: React.FC = () => {
                     ) : (
                       payments.map((p) => (
                         <tr key={p.id}>
-                          <td className="px-5 py-3.5">
+                          <td className="px-3.5 py-3">
                             <p className="tabular-nums font-semibold text-[#1F1A17]">{p.invoiceNumber}</p>
                             <p className="text-[#6B6056]">{p.cafeName}</p>
                           </td>
-                          <td className="px-5 py-3.5 text-[#1F1A17]">{p.planTier || p.kind} ({p.months}m)</td>
-                          <td className="tabular-nums px-5 py-3.5 font-semibold text-[#1F1A17]">{formatInr(p.amountInr)}</td>
-                          <td className="tabular-nums px-5 py-3.5 text-[#6B6056]">
-                            {p.method}
-                            {p.utrNumber ? ` · ${p.utrNumber}` : ''}
+                          <td className="whitespace-nowrap px-3 py-3 text-[#1F1A17]">
+                            {p.kind === 'topup' ? `Top-Up (${p.topupPack || 'pack'})` : `${p.planTier || p.kind} (${p.months}m)`}
                           </td>
-                          <td className="px-5 py-3.5">
+                          <td className="tabular-nums whitespace-nowrap px-3 py-3 font-semibold text-[#1F1A17]">{formatInr(p.amountInr)}</td>
+                          <td className="tabular-nums px-3 py-3 text-[#6B6056]">
+                            <p>{p.method}{p.utrNumber ? ` · ${p.utrNumber}` : ''}</p>
+                            {p.screenshotNote && <p className="text-[11px] text-[#8E8276]">{p.screenshotNote}</p>}
+                          </td>
+                          <td className="px-3 py-3">
                             <span
-                              className={`rounded-full px-2.5 py-0.5 font-medium ${
+                              className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 font-medium ${
                                 p.status === 'PENDING_VERIFICATION'
                                   ? 'bg-[#FBF2E6] text-[#B26A27]'
                                   : p.status === 'REJECTED'
@@ -967,16 +993,17 @@ export const AdminPage: React.FC = () => {
                                     : 'bg-[#EAF3EE] text-[#2D6A4F]'
                               }`}
                             >
-                              {p.status}
+                              {p.status === 'PENDING_VERIFICATION' ? 'PENDING' : p.status}
                             </span>
                           </td>
-                          <td className="space-x-2 px-5 py-3.5 text-right">
+                          <td className="px-3.5 py-3 text-right">
+                            <div className="flex flex-wrap justify-end gap-1.5">
                             {p.status === 'PENDING_VERIFICATION' && (
                               <>
                                 <button
                                   type="button"
                                   onClick={() => decidePayment(p.id, true)}
-                                  className="inline-flex items-center gap-1 rounded-lg bg-[#2D6A4F] px-3 py-1.5 font-semibold text-white hover:bg-[#24553F]"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[#2D6A4F] px-2.5 py-1.5 font-semibold text-white hover:bg-[#24553F]"
                                 >
                                   <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                                   Approve
@@ -991,6 +1018,7 @@ export const AdminPage: React.FC = () => {
                                 </button>
                               </>
                             )}
+                            </div>
                           </td>
                         </tr>
                       ))
@@ -1260,7 +1288,45 @@ export const AdminPage: React.FC = () => {
 
             <div className="tb-card overflow-hidden">
               <div className="border-b border-[#E6DFD3] px-5 py-3.5">
-                <h2 className="font-display text-base font-semibold">Audit &amp; webhook inspector ({auditLogs.length})</h2>
+                <h2 className="font-display text-base font-semibold">Inbound Webhook Events ({webhookEvents.length})</h2>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[600px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056]">
+                      <th className="px-4 py-2.5">Provider</th>
+                      <th className="px-4 py-2.5">Event Type</th>
+                      <th className="px-4 py-2.5">Signature</th>
+                      <th className="px-4 py-2.5">Time</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E6DFD3]">
+                    {webhookEvents.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="px-4 py-6 text-center text-[#6B6056]">No webhook events received yet.</td>
+                      </tr>
+                    ) : (
+                      webhookEvents.map((w) => (
+                        <tr key={w.id}>
+                          <td className="px-4 py-2.5 font-semibold uppercase text-[#1F1A17]">{w.provider}</td>
+                          <td className="px-4 py-2.5 text-[#6B6056]">{w.eventType}</td>
+                          <td className="px-4 py-2.5">
+                            <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${w.signatureValid ? 'bg-[#EAF3EE] text-[#2D6A4F]' : 'bg-[#FAECEA] text-[#B24334]'}`}>
+                              {w.signatureValid ? 'Verified' : 'Invalid'}
+                            </span>
+                          </td>
+                          <td className="tabular-nums px-4 py-2.5 text-[#6B6056]">{formatShortDate(w.createdAt)}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="tb-card overflow-hidden">
+              <div className="border-b border-[#E6DFD3] px-5 py-3.5">
+                <h2 className="font-display text-base font-semibold">Audit log ({auditLogs.length})</h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[600px] border-collapse text-left text-xs">

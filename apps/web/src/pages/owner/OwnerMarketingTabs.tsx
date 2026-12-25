@@ -13,10 +13,15 @@ import {
 } from 'lucide-react';
 import { apiFetch, ApiError, formatInr, formatShortDate } from '../../lib/api';
 import { compressImageFile } from '../../lib/images';
+import { getPassTheme, PASS_THEMES, type PassThemeId } from '../../lib/passThemes';
 import { PremiumSelect } from '../../components/PremiumSelect';
 import type { GuestFormConfig, OverviewResponse } from './types';
 
 const DEFAULT_GUEST_FORM: GuestFormConfig = {
+  showName: true,
+  requireName: true,
+  showPhone: true,
+  requirePhone: true,
   showBirthday: true,
   requireBirthday: false,
   showEmail: true,
@@ -26,7 +31,242 @@ const DEFAULT_GUEST_FORM: GuestFormConfig = {
   requireWaJoin: false,
   customQuestionLabel: '',
   requireCustomQuestion: false,
+  passTheme: 'warm_cream',
+  offerBadge: 'Welcome reward',
+  offerFinePrint: '',
+  offerBannerUrl: '',
+  socialLabel: '',
+  socialUrl: '',
 };
+
+const OFFER_TEMPLATES: Array<{
+  id: string;
+  label: string;
+  tag: string;
+  discountType: 'percent' | 'flat' | 'free_item';
+  discountValue: number;
+  customLabel?: string;
+  minBill: number;
+  validDays: number;
+  audience: 'all' | 'first_time' | 'returning' | 'birthday';
+  badge: string;
+  finePrint: string;
+  theme: PassThemeId;
+  stampEnabled?: boolean;
+  stampTarget?: number;
+  stampReward?: string;
+}> = [
+  {
+    id: '20pct',
+    label: '20% Off Next Visit',
+    tag: 'Popular',
+    discountType: 'percent',
+    discountValue: 20,
+    minBill: 300,
+    validDays: 30,
+    audience: 'all',
+    badge: 'Welcome reward',
+    finePrint: 'Valid on dine-in & takeaway orders above ₹300.',
+    theme: 'warm_cream',
+  },
+  {
+    id: 'flat100',
+    label: 'Flat ₹100 Off',
+    tag: 'High ROI',
+    discountType: 'flat',
+    discountValue: 100,
+    minBill: 499,
+    validDays: 30,
+    audience: 'all',
+    badge: 'VIP Offer',
+    finePrint: 'Applicable once on orders ₹499 & above.',
+    theme: 'midnight_vip',
+  },
+  {
+    id: 'freecoffee',
+    label: 'Free Cold Coffee',
+    tag: 'Cafe Fav',
+    discountType: 'free_item',
+    discountValue: 0,
+    customLabel: 'Free Cold Coffee on your next visit',
+    minBill: 250,
+    validDays: 15,
+    audience: 'all',
+    badge: 'Sweet Treat',
+    finePrint: 'Valid with any food or beverage bill of ₹250+.',
+    theme: 'cute_pastel',
+  },
+  {
+    id: 'bogo',
+    label: 'Buy 1 Get 1 Beverage',
+    tag: 'Groups',
+    discountType: 'free_item',
+    discountValue: 0,
+    customLabel: 'Buy 1 Get 1 Free Beverage',
+    minBill: 0,
+    validDays: 14,
+    audience: 'all',
+    badge: 'Bring a Friend',
+    finePrint: 'Second beverage of equal or lower value is free.',
+    theme: 'matcha_fresh',
+  },
+  {
+    id: 'first15',
+    label: '15% Off First Visit',
+    tag: 'New Guests',
+    discountType: 'percent',
+    discountValue: 15,
+    minBill: 0,
+    validDays: 30,
+    audience: 'first_time',
+    badge: 'First Visit Gift',
+    finePrint: 'No minimum bill. Show at billing counter.',
+    theme: 'jaipur_clay',
+  },
+  {
+    id: 'flat50',
+    label: 'Flat ₹50 Quick Treat',
+    tag: 'QSR / Chai',
+    discountType: 'flat',
+    discountValue: 50,
+    minBill: 199,
+    validDays: 10,
+    audience: 'all',
+    badge: 'Instant Reward',
+    finePrint: 'Redeemable within 10 days on ₹199+ bill.',
+    theme: 'festive_gold',
+  },
+  {
+    id: 'bdaycake',
+    label: 'Free Birthday Dessert',
+    tag: 'Birthday',
+    discountType: 'free_item',
+    discountValue: 0,
+    customLabel: 'Complimentary Birthday Dessert',
+    minBill: 0,
+    validDays: 30,
+    audience: 'birthday',
+    badge: 'Birthday Treat',
+    finePrint: 'Celebrate your birthday month with a free dessert on us.',
+    theme: 'cute_pastel',
+  },
+  {
+    id: 'vipstamps',
+    label: 'Free Brownie + 5-Stamp VIP',
+    tag: 'Loyalty',
+    discountType: 'free_item',
+    discountValue: 0,
+    customLabel: 'Free Warm Brownie with any coffee',
+    minBill: 200,
+    validDays: 30,
+    audience: 'all',
+    badge: 'Members Club',
+    finePrint: 'Plus collect 5 visit stamps to unlock a free signature drink.',
+    theme: 'warm_cream',
+    stampEnabled: true,
+    stampTarget: 5,
+    stampReward: 'Free signature coffee',
+  },
+];
+
+const OFFER_BADGE_PRESETS = ['Welcome reward', 'VIP Offer', "Today's Special", 'Members Only', 'Limited Time'];
+
+const OFFER_BANNER_PRESETS = [
+  { label: 'Espresso Bar', url: '/images/hero-cafe-bg.jpg' },
+  { label: 'Offer Banner', url: '/images/offer-banner.jpg' },
+  { label: 'Cafe Counter', url: '/images/step-qr-scan.jpg' },
+  { label: 'Warm Studio', url: '/images/step-salon-retail.jpg' },
+];
+
+const GUEST_FORM_PRESETS = [
+  {
+    id: 'phone_only',
+    label: 'Phone Only',
+    desc: 'Fastest 5-sec scan',
+    patch: {
+      showName: false,
+      requireName: false,
+      showPhone: true,
+      requirePhone: true,
+      showBirthday: false,
+      requireBirthday: false,
+      showEmail: false,
+      requireEmail: false,
+      showWaJoin: false,
+      requireWaJoin: false,
+    },
+  },
+  {
+    id: 'email_only',
+    label: 'Gmail / Email Only',
+    desc: 'No phone asked',
+    patch: {
+      showName: false,
+      requireName: false,
+      showPhone: false,
+      requirePhone: false,
+      requirePhoneOtp: false,
+      showBirthday: false,
+      requireBirthday: false,
+      showEmail: true,
+      requireEmail: true,
+      showWaJoin: false,
+      requireWaJoin: false,
+    },
+  },
+  {
+    id: 'wa_only',
+    label: 'WhatsApp Join Only',
+    desc: '1-tap channel grow',
+    patch: {
+      showName: false,
+      requireName: false,
+      showPhone: false,
+      requirePhone: false,
+      requirePhoneOtp: false,
+      showBirthday: false,
+      requireBirthday: false,
+      showEmail: false,
+      requireEmail: false,
+      showWaJoin: true,
+      requireWaJoin: true,
+    },
+  },
+  {
+    id: 'phone_wa',
+    label: 'Phone + WhatsApp',
+    desc: 'Mobile + Channel',
+    patch: {
+      showName: true,
+      requireName: false,
+      showPhone: true,
+      requirePhone: true,
+      showBirthday: false,
+      requireBirthday: false,
+      showEmail: false,
+      requireEmail: false,
+      showWaJoin: true,
+      requireWaJoin: true,
+    },
+  },
+  {
+    id: 'full_vip',
+    label: 'Full VIP Profile',
+    desc: 'Name, Phone, Bday, Email',
+    patch: {
+      showName: true,
+      requireName: true,
+      showPhone: true,
+      requirePhone: true,
+      showBirthday: true,
+      requireBirthday: false,
+      showEmail: true,
+      requireEmail: false,
+      showWaJoin: true,
+      requireWaJoin: false,
+    },
+  },
+];
 
 const CHANNEL_OPTIONS = [
   { value: 'whatsapp', label: 'WhatsApp' },
@@ -74,6 +314,34 @@ const CAMPAIGN_TEMPLATES = [
     title: 'Festive Offer Just for You',
     body: 'Warm festive wishes {{name}}! Celebrate at {{cafe}} with a special treat using pass code {{code}}.',
     image: '/images/step-salon-retail.jpg',
+  },
+  {
+    id: 'happyhour',
+    label: 'Happy Hours 4–7 PM',
+    title: 'Evening Happy Hours — Flat 25% OFF',
+    body: 'Hey {{name}}, unwind between 4–7 PM today at {{cafe}}! Show code {{code}} for 25% OFF coffee & snacks.',
+    image: '/images/offer-banner.jpg',
+  },
+  {
+    id: 'newmenu',
+    label: 'New Menu Drop',
+    title: 'Try Our New Seasonal Menu!',
+    body: 'Hi {{name}}! Our brand-new seasonal brews & desserts just landed at {{cafe}}. Taste them first with code {{code}}.',
+    image: '/images/step-qr-scan.jpg',
+  },
+  {
+    id: 'rainyday',
+    label: 'Rainy Day Coffee',
+    title: 'Cozy Weather, Warm Cup on Us',
+    body: 'Perfect weather for a hot cup, {{name}}! Visit {{cafe}} today and redeem code {{code}} for a cozy treat.',
+    image: '/images/hero-cafe-bg.jpg',
+  },
+  {
+    id: 'doublestamp',
+    label: 'Double Stamps Day',
+    title: 'Today Only: 2x Loyalty Stamps!',
+    body: 'Hey {{name}}! Earn DOUBLE visit stamps at {{cafe}} today and unlock your free reward twice as fast. Code: {{code}}.',
+    image: '',
   },
   {
     id: 'winback',
@@ -166,11 +434,14 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
   const [cmpImage, setCmpImage] = useState<string>(CAMPAIGN_TEMPLATES[0].image);
   const [cmpEstimate, setCmpEstimate] = useState<{
     recipientCount: number;
+    unitsPerGuest?: number;
     totalUnits: number;
     remainingQuota: number;
     wouldExceedCap: boolean;
     maxSendableGuests: number;
     isExpired: boolean;
+    smsAnalysis?: { encoding: string; length: number; credits: number };
+    promoWindow?: { allowed: boolean; istHour: number; message?: string };
   } | null>(null);
   const [campaigns, setCampaigns] = useState<
     Array<{
@@ -187,8 +458,44 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
   >([]);
   const [sendingCmp, setSendingCmp] = useState(false);
   const [uploadingFlyer, setUploadingFlyer] = useState(false);
+  const [uploadingOfferBanner, setUploadingOfferBanner] = useState(false);
 
   const cafeName = overview?.cafe.name || 'Your Cafe';
+
+  const applyOfferTemplate = (tpl: (typeof OFFER_TEMPLATES)[number]) => {
+    setDiscountType(tpl.discountType);
+    setDiscountValue(tpl.discountValue);
+    if (tpl.customLabel) setCustomLabel(tpl.customLabel);
+    setMinBill(tpl.minBill);
+    setValidDays(tpl.validDays);
+    setAudience(tpl.audience);
+    if (tpl.stampEnabled !== undefined) setStampEnabled(tpl.stampEnabled);
+    if (tpl.stampTarget !== undefined) setStampTarget(tpl.stampTarget);
+    if (tpl.stampReward !== undefined) setStampReward(tpl.stampReward);
+    setGuestForm((prev) => ({
+      ...prev,
+      passTheme: tpl.theme,
+      offerBadge: tpl.badge,
+      offerFinePrint: tpl.finePrint,
+    }));
+    onFlash(`Applied "${tpl.label}" template — click Save below to publish.`);
+  };
+
+  const handleOfferBannerUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingOfferBanner(true);
+    try {
+      const dataUrl = await compressImageFile(file, { maxWidth: 1080, maxHeight: 600, quality: 0.82, mimeType: 'image/jpeg' });
+      setGuestForm((prev) => ({ ...prev, offerBannerUrl: dataUrl }));
+      onFlash('Offer banner photo ready — click Save below to publish.');
+    } catch (err) {
+      onFlash(err instanceof Error ? err.message : 'Banner upload failed.', 'err');
+    } finally {
+      setUploadingOfferBanner(false);
+      e.target.value = '';
+    }
+  };
 
   const loadAll = async () => {
     try {
@@ -288,6 +595,14 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
     e.preventDefault();
     if (discountType === 'percent' && (discountValue < 1 || discountValue > 100)) {
       onFlash('Percentage discount must be between 1% and 100%.', 'err');
+      return;
+    }
+    if (discountType === 'free_item' && customLabel.trim().length < 2) {
+      onFlash('Enter a short headline for your free item reward (e.g. Free brownie with any coffee).', 'err');
+      return;
+    }
+    if (!guestForm.showPhone && !guestForm.showEmail && !(guestForm.showWaJoin && waCommunityUrl.trim())) {
+      onFlash('Turn on at least one guest requirement: Mobile, Email/Gmail, or WhatsApp Channel (with a valid WhatsApp link).', 'err');
       return;
     }
     setSavingOffer(true);
@@ -469,8 +784,33 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
       {sub === 'offers' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <form data-tour="offer-editor" onSubmit={handleSaveOffer} className="tb-card space-y-6 p-6 lg:col-span-7">
-            <div className="space-y-4">
-              <h2 className="font-display text-lg font-semibold text-[#1F1A17]">1. Welcome QR Reward</h2>
+            {/* 1-Click Ready-Made Offer Templates */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-lg font-semibold text-[#1F1A17]">1. Pick a 1-Click Offer Template</h2>
+                  <p className="text-xs text-[#6B6056]">Start with a proven cafe offer and customize anything below.</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {OFFER_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => applyOfferTemplate(tpl)}
+                    className="flex flex-col items-start rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-2.5 text-left transition hover:border-[#B58A42] hover:bg-[#F7F1E3]/70"
+                  >
+                    <span className="rounded-full bg-white px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#966F2F]">
+                      {tpl.tag}
+                    </span>
+                    <span className="mt-1.5 text-xs font-semibold leading-snug text-[#1F1A17]">{tpl.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-4 border-t border-[#E6DFD3] pt-5">
+              <h2 className="font-display text-lg font-semibold text-[#1F1A17]">2. Customize Offer &amp; Visual Design</h2>
               <div className="grid grid-cols-3 gap-2">
                 {[
                   { id: 'percent', label: '% Off Bill' },
@@ -552,6 +892,114 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                   options={AUDIENCE_OFFER_OPTIONS}
                 />
               </div>
+
+              {/* Offer Card Visual Theme Picker */}
+              <div className="space-y-2 pt-1">
+                <span className="block text-xs font-medium text-[#6B6056]">Offer Card Design Theme</span>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {PASS_THEMES.map((t) => {
+                    const active = guestForm.passTheme === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setGuestForm((prev) => ({ ...prev, passTheme: t.id }))}
+                        className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition ${
+                          active
+                            ? 'border-[#B58A42] bg-[#F7F1E3]/70 ring-2 ring-[#B58A42]/30'
+                            : 'border-[#E6DFD3] bg-white hover:border-[#B58A42]/60'
+                        }`}
+                      >
+                        <span
+                          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-black/10"
+                          style={{ backgroundColor: t.swatchBg }}
+                        >
+                          <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: t.swatchAccent }} />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-xs font-semibold text-[#1F1A17]">{t.name}</span>
+                          <span className="block text-[10px] text-[#6B6056]">{t.tag}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Offer Badge + Fine Print */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <span className="mb-1 block text-xs font-medium text-[#6B6056]">Offer badge label</span>
+                  <input
+                    className="tb-input text-xs"
+                    maxLength={40}
+                    value={guestForm.offerBadge}
+                    onChange={(e) => setGuestForm((prev) => ({ ...prev, offerBadge: e.target.value }))}
+                    placeholder="Welcome reward"
+                  />
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {OFFER_BADGE_PRESETS.map((b) => (
+                      <button
+                        key={b}
+                        type="button"
+                        onClick={() => setGuestForm((prev) => ({ ...prev, offerBadge: b }))}
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                          guestForm.offerBadge === b ? 'bg-[#1F1A17] text-white' : 'bg-[#F3EEE5] text-[#6B6056]'
+                        }`}
+                      >
+                        {b}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <label className="block">
+                  <span className="mb-1 block text-xs font-medium text-[#6B6056]">Terms / Fine print (optional)</span>
+                  <input
+                    className="tb-input text-xs"
+                    maxLength={160}
+                    value={guestForm.offerFinePrint}
+                    onChange={(e) => setGuestForm((prev) => ({ ...prev, offerFinePrint: e.target.value }))}
+                    placeholder="e.g. Dine-in only · Not valid with combos"
+                  />
+                </label>
+              </div>
+
+              {/* Offer Banner Photo Upload / Presets */}
+              <div className="space-y-2">
+                <span className="block text-xs font-medium text-[#6B6056]">
+                  Offer Design / Banner Image (optional — overrides cafe cover on this offer)
+                </span>
+                {guestForm.offerBannerUrl ? (
+                  <div className="relative overflow-hidden rounded-xl border border-[#E6DFD3]">
+                    <img src={guestForm.offerBannerUrl} alt="Offer banner" className="h-28 w-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setGuestForm((prev) => ({ ...prev, offerBannerUrl: '' }))}
+                      className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[#1F1A17]/80 px-2.5 py-1 text-[11px] font-semibold text-white"
+                    >
+                      <X className="h-3 w-3" /> Remove
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-dashed border-[#D8CEBF] bg-[#FAF7F2] px-3.5 py-2 text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]">
+                      <ImagePlus className="h-3.5 w-3.5 text-[#B58A42]" />
+                      {uploadingOfferBanner ? 'Uploading…' : 'Upload Offer Photo'}
+                      <input type="file" accept="image/*" onChange={handleOfferBannerUpload} className="hidden" />
+                    </label>
+                    {OFFER_BANNER_PRESETS.map((p) => (
+                      <button
+                        key={p.label}
+                        type="button"
+                        onClick={() => setGuestForm((prev) => ({ ...prev, offerBannerUrl: p.url }))}
+                        className="rounded-xl border border-[#E6DFD3] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#6B6056] hover:border-[#B58A42] hover:text-[#1F1A17]"
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* Stamp Card Section */}
@@ -560,7 +1008,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                 <div>
                   <h2 className="font-display flex items-center gap-2 text-lg font-semibold text-[#1F1A17]">
                     <Award className="h-4 w-4 text-[#B58A42]" strokeWidth={1.75} />
-                    2. Digital Visit Stamp Card
+                    3. Digital Visit Stamp Card
                   </h2>
                   <p className="text-xs text-[#6B6056]">
                     Reward loyal regulars after every N counter visits.
@@ -600,84 +1048,102 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
               )}
             </div>
 
-            {/* Guest Claim Card Builder */}
+            {/* Guest Claim Card Builder — 1-Click Modes + Per-Field Toggles */}
             <div className="space-y-4 border-t border-[#E6DFD3] pt-5">
               <div>
                 <h2 className="font-display flex items-center gap-2 text-lg font-semibold text-[#1F1A17]">
                   <Sparkles className="h-4 w-4 text-[#B58A42]" strokeWidth={1.75} />
-                  3. Customize Guest Claim Card
+                  4. Customize What Guests See on QR Scan
                 </h2>
                 <p className="text-xs text-[#6B6056]">
-                  Choose which details guests fill in after scanning your QR code.
+                  Ask only for what you need — Phone only, Gmail only, WhatsApp Channel join only, or a full VIP profile.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-3">
-                  <p className="mb-2 text-xs font-semibold text-[#1F1A17]">Birthday field</p>
-                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#E6DFD3]/60 p-0.5 text-[11px] font-semibold">
-                    {(
-                      [
-                        { id: 'hidden', label: 'Hidden', show: false, req: false },
-                        { id: 'opt', label: 'Optional', show: true, req: false },
-                        { id: 'req', label: 'Required', show: true, req: true },
-                      ] as const
-                    ).map((m) => {
-                      const active = guestForm.showBirthday === m.show && (!m.show || guestForm.requireBirthday === m.req);
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => setGuestForm((prev) => ({ ...prev, showBirthday: m.show, requireBirthday: m.req }))}
-                          className={`rounded-md py-1.5 transition ${active ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'}`}
-                        >
-                          {m.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-3">
-                  <p className="mb-2 text-xs font-semibold text-[#1F1A17]">Email / Gmail field</p>
-                  <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#E6DFD3]/60 p-0.5 text-[11px] font-semibold">
-                    {(
-                      [
-                        { id: 'hidden', label: 'Hidden', show: false, req: false },
-                        { id: 'opt', label: 'Optional', show: true, req: false },
-                        { id: 'req', label: 'Required', show: true, req: true },
-                      ] as const
-                    ).map((m) => {
-                      const active = guestForm.showEmail === m.show && (!m.show || guestForm.requireEmail === m.req);
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => setGuestForm((prev) => ({ ...prev, showEmail: m.show, requireEmail: m.req }))}
-                          className={`rounded-md py-1.5 transition ${active ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'}`}
-                        >
-                          {m.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+              {/* 1-Click Form Presets */}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                {GUEST_FORM_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      setGuestForm((prev) => ({ ...prev, ...preset.patch }));
+                      if (preset.id === 'wa_only' && !waCommunityUrl.trim()) {
+                        onFlash('Paste your WhatsApp Channel link below so guests can tap Join!', 'err');
+                      } else {
+                        onFlash(`Applied "${preset.label}" QR scan mode.`);
+                      }
+                    }}
+                    className="flex flex-col items-start rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-2.5 text-left transition hover:border-[#B58A42] hover:bg-[#F7F1E3]/70"
+                  >
+                    <span className="text-[11px] font-semibold text-[#1F1A17]">{preset.label}</span>
+                    <span className="mt-0.5 text-[10px] text-[#6B6056]">{preset.desc}</span>
+                  </button>
+                ))}
               </div>
 
-              <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#E6DFD3] bg-white px-4 py-3 text-xs">
-                <span>
-                  <strong className="text-[#1F1A17]">Mobile OTP Verification</strong>
-                  <span className="block text-[#6B6056]">
-                    Verifies guest phone via SMS → WhatsApp → Email fallback (gracefully skips if unconfigured).
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {(
+                  [
+                    { label: 'Guest Name', showKey: 'showName', reqKey: 'requireName' },
+                    { label: 'Mobile Number (+91)', showKey: 'showPhone', reqKey: 'requirePhone' },
+                    { label: 'Email / Gmail', showKey: 'showEmail', reqKey: 'requireEmail' },
+                    { label: 'Birthday', showKey: 'showBirthday', reqKey: 'requireBirthday' },
+                  ] as const
+                ).map((field) => (
+                  <div key={field.showKey} className="rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-3">
+                    <p className="mb-2 text-xs font-semibold text-[#1F1A17]">{field.label}</p>
+                    <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#E6DFD3]/60 p-0.5 text-[11px] font-semibold">
+                      {(
+                        [
+                          { id: 'hidden', label: 'Hidden', show: false, req: false },
+                          { id: 'opt', label: 'Optional', show: true, req: false },
+                          { id: 'req', label: 'Required', show: true, req: true },
+                        ] as const
+                      ).map((m) => {
+                        const active =
+                          guestForm[field.showKey] === m.show && (!m.show || guestForm[field.reqKey] === m.req);
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() =>
+                              setGuestForm((prev) => ({
+                                ...prev,
+                                [field.showKey]: m.show,
+                                [field.reqKey]: m.req,
+                                ...(field.showKey === 'showPhone' && !m.show ? { requirePhoneOtp: false } : {}),
+                              }))
+                            }
+                            className={`rounded-md py-1.5 transition ${
+                              active ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {guestForm.showPhone && (
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#E6DFD3] bg-white px-4 py-3 text-xs">
+                  <span>
+                    <strong className="text-[#1F1A17]">Mobile OTP Verification</strong>
+                    <span className="block text-[#6B6056]">
+                      Verifies guest phone via SMS → WhatsApp → Email fallback (gracefully skips if unconfigured).
+                    </span>
                   </span>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={guestForm.requirePhoneOtp}
-                  onChange={(e) => setGuestForm((prev) => ({ ...prev, requirePhoneOtp: e.target.checked }))}
-                  className="h-4 w-4 shrink-0 accent-[#B58A42]"
-                />
-              </label>
+                  <input
+                    type="checkbox"
+                    checked={guestForm.requirePhoneOtp}
+                    onChange={(e) => setGuestForm((prev) => ({ ...prev, requirePhoneOtp: e.target.checked }))}
+                    className="h-4 w-4 shrink-0 accent-[#B58A42]"
+                  />
+                </label>
+              )}
 
               <div className="space-y-3 rounded-xl border border-[#25D366]/30 bg-[#F2FBF5] p-3.5">
                 <label className="block">
@@ -714,6 +1180,34 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                 </div>
               </div>
 
+              {/* Optional Google Review / Instagram Follow Action */}
+              <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-3.5 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1 block text-xs font-medium text-[#6B6056]">
+                    Bonus Follow / Review button label (optional)
+                  </span>
+                  <input
+                    className="tb-input text-xs"
+                    maxLength={50}
+                    value={guestForm.socialLabel}
+                    onChange={(e) => setGuestForm((prev) => ({ ...prev, socialLabel: e.target.value }))}
+                    placeholder="e.g. Rate us on Google / Follow Instagram"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-xs font-medium text-[#6B6056]">
+                    Google Review or Instagram URL
+                  </span>
+                  <input
+                    className="tb-input text-xs"
+                    maxLength={300}
+                    value={guestForm.socialUrl}
+                    onChange={(e) => setGuestForm((prev) => ({ ...prev, socialUrl: e.target.value }))}
+                    placeholder="https://instagram.com/... or https://g.page/..."
+                  />
+                </label>
+              </div>
+
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
                 <label className="block sm:col-span-9">
                   <span className="mb-1 block text-xs font-medium text-[#6B6056]">
@@ -747,33 +1241,45 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
 
           {/* Live Guest Pass Ticket Preview */}
           <div className="lg:col-span-5">
+            {(() => {
+              const pt = getPassTheme(guestForm.passTheme);
+              const previewBanner = guestForm.offerBannerUrl || overview?.cafe.coverImageUrl || '';
+              return (
             <div className="sticky top-6 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-[#6B6056]">
-                Live guest ticket preview
+                Live guest ticket preview ({pt.name})
               </p>
-              <div className="ticket-pass overflow-hidden">
-                {overview?.cafe.coverImageUrl && (
+              <div className={`ticket-pass overflow-hidden ${pt.headerBorder}`}>
+                {previewBanner && (
                   <div className="h-24 w-full overflow-hidden">
-                    <img src={overview.cafe.coverImageUrl} alt="" className="h-full w-full object-cover" />
+                    <img src={previewBanner} alt="" className="h-full w-full object-cover" />
                   </div>
                 )}
-                <div className="bg-[#F7F1E3] px-5 py-4">
-                  <div className="flex items-center gap-2.5">
-                    {overview?.cafe.logoUrl ? (
-                      <img src={overview.cafe.logoUrl} alt="" className="h-8 w-8 rounded-lg border border-[#E6DFD3] object-cover" />
-                    ) : (
-                      <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1F1A17] font-display text-xs font-semibold text-white">
-                        {overview?.cafe.logoInitials || cafeName.slice(0, 2).toUpperCase()}
-                      </span>
-                    )}
-                    <p className="text-xs font-semibold text-[#966F2F]">{cafeName}</p>
+                <div className={`${pt.headerBg} px-5 py-4`}>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      {overview?.cafe.logoUrl ? (
+                        <img src={overview.cafe.logoUrl} alt="" className="h-8 w-8 rounded-lg border border-[#E6DFD3] object-cover" />
+                      ) : (
+                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1F1A17] font-display text-xs font-semibold text-white">
+                          {overview?.cafe.logoInitials || cafeName.slice(0, 2).toUpperCase()}
+                        </span>
+                      )}
+                      <p className={`text-xs font-semibold ${pt.badgeClass}`}>{cafeName}</p>
+                    </div>
+                    <span className={`rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-semibold ${pt.badgeClass}`}>
+                      {guestForm.offerBadge || 'Welcome reward'}
+                    </span>
                   </div>
-                  <p className="font-display mt-2.5 text-2xl font-semibold leading-tight text-[#1F1A17]">
+                  <p className={`font-display mt-2.5 text-2xl font-semibold leading-tight ${pt.titleClass}`}>
                     {offerPreview}
                   </p>
-                  <p className="mt-1 text-xs text-[#6B6056]">
+                  <p className={`mt-1 text-xs ${pt.subTextClass}`}>
                     {minBill > 0 ? `Min bill ${formatInr(minBill)} · ` : ''}Valid for {validDays} days
                   </p>
+                  {guestForm.offerFinePrint.trim() && (
+                    <p className={`mt-1 text-[11px] opacity-85 ${pt.subTextClass}`}>{guestForm.offerFinePrint}</p>
+                  )}
                 </div>
                 <div className="ticket-perforation px-5 py-5">
                   <div className="rounded-xl bg-[#FAF7F2] px-4 py-3 text-center">
@@ -805,13 +1311,19 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
               {/* Compact Live Claim Form Preview */}
               <div className="tb-card space-y-2.5 p-4 text-xs">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#966F2F]">
-                  Claim form fields shown to guests
+                  Fields shown when guest scans QR
                 </p>
                 <div className="flex flex-wrap gap-1.5">
-                  <span className="rounded-full bg-[#F3EEE5] px-2.5 py-1 font-medium text-[#1F1A17]">Name *</span>
-                  <span className="rounded-full bg-[#F3EEE5] px-2.5 py-1 font-medium text-[#1F1A17]">
-                    Mobile * {guestForm.requirePhoneOtp ? '+ OTP' : ''}
-                  </span>
+                  {guestForm.showName && (
+                    <span className="rounded-full bg-[#F3EEE5] px-2.5 py-1 font-medium text-[#1F1A17]">
+                      Name{guestForm.requireName ? ' *' : ' (opt)'}
+                    </span>
+                  )}
+                  {guestForm.showPhone && (
+                    <span className="rounded-full bg-[#F3EEE5] px-2.5 py-1 font-medium text-[#1F1A17]">
+                      Mobile{guestForm.requirePhone ? ' *' : ' (opt)'} {guestForm.requirePhoneOtp ? '+ OTP' : ''}
+                    </span>
+                  )}
                   {guestForm.showBirthday && (
                     <span className="rounded-full bg-[#F7F1E3] px-2.5 py-1 font-medium text-[#966F2F]">
                       Birthday{guestForm.requireBirthday ? ' *' : ' (opt)'}
@@ -833,9 +1345,16 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                       WhatsApp Join{guestForm.requireWaJoin ? ' *' : ''}
                     </span>
                   )}
+                  {guestForm.socialUrl.trim() && (
+                    <span className="rounded-full bg-[#F7F1E3] px-2.5 py-1 font-medium text-[#966F2F]">
+                      {guestForm.socialLabel.trim() || 'Follow / Review'}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -955,6 +1474,13 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                       <strong>{cmpEstimate.remainingQuota}</strong>
                     </span>
                   </div>
+                  {cmpChannel === 'sms' && cmpEstimate.smsAnalysis && (
+                    <p className="mt-1.5 text-[11px] text-[#6B6056]">
+                      SMS encoding: <strong>{cmpEstimate.smsAnalysis.encoding}</strong> ({cmpEstimate.smsAnalysis.length} chars ·{' '}
+                      {cmpEstimate.smsAnalysis.credits} credit{cmpEstimate.smsAnalysis.credits === 1 ? '' : 's'}/guest)
+                      {cmpEstimate.promoWindow && !cmpEstimate.promoWindow.allowed ? ' · Note: Outside TRAI 9 AM–9 PM IST promo window.' : ''}
+                    </p>
+                  )}
                   {cmpEstimate.isExpired && (
                     <p className="mt-1 font-semibold text-[#B24334]">Plan expired — renew in Billing to send.</p>
                   )}

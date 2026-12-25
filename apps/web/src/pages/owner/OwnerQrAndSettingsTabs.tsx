@@ -22,8 +22,21 @@ import {
 import { apiFetch, ApiError, formatInr, formatShortDate, setToken } from '../../lib/api';
 import { compressImageFile } from '../../lib/images';
 import { CityAutocompleteInput } from '../../components/CityAutocompleteInput';
+import {
+  exportStandeePng,
+  QrStandeePoster,
+  STANDEE_THEMES,
+  type StandeeThemeId,
+} from '../../components/QrStandeeStudio';
 import { openRazorpayCheckout } from '../../lib/razorpay';
 import type { OverviewResponse, OutboxRow, PaymentRow, PlanConfig, TopUpPack } from './types';
+
+const STANDEE_HEADLINE_PRESETS = [
+  'Scan to unlock',
+  'Scan for a free treat',
+  'Join our VIP club',
+  'Scan & earn rewards',
+];
 
 /* ==================== TABLES & PRINTABLE QR STANDEE STUDIO ==================== */
 export const OwnerQrStudioTab: React.FC<{
@@ -32,6 +45,12 @@ export const OwnerQrStudioTab: React.FC<{
 }> = ({ overview, onFlash }) => {
   const [tables, setTables] = useState<Array<{ id: string; code: string; label: string; scanCount: number }>>([]);
   const [selectedCode, setSelectedCode] = useState<string>('COUNTER');
+  const [standeeTheme, setStandeeTheme] = useState<StandeeThemeId>(
+    (overview?.cafe.standeeTheme as StandeeThemeId) || 'cute_crew'
+  );
+  const [standeeHeadline, setStandeeHeadline] = useState('Scan to unlock');
+  const [showCoverOnStandee, setShowCoverOnStandee] = useState(false);
+  const [savingTheme, setSavingTheme] = useState(false);
   const [newCode, setNewCode] = useState('');
   const [newLabel, setNewLabel] = useState('');
   const [busy, setBusy] = useState(false);
@@ -44,6 +63,29 @@ export const OwnerQrStudioTab: React.FC<{
   const [editLabel, setEditLabel] = useState('');
   const [downloadingPng, setDownloadingPng] = useState(false);
   const qrWrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const saved = overview?.cafe.standeeTheme as StandeeThemeId | undefined;
+    if (saved && STANDEE_THEMES.some((t) => t.id === saved)) {
+      setStandeeTheme(saved);
+    }
+  }, [overview?.cafe.standeeTheme]);
+
+  const selectStandeeTheme = async (themeId: StandeeThemeId) => {
+    setStandeeTheme(themeId);
+    setSavingTheme(true);
+    try {
+      await apiFetch('/api/owner/settings', {
+        method: 'PATCH',
+        scope: 'owner',
+        body: JSON.stringify({ standeeTheme: themeId }),
+      });
+    } catch {
+      // keep visual preview even if offline
+    } finally {
+      setSavingTheme(false);
+    }
+  };
 
   const loadTables = async () => {
     try {
@@ -140,98 +182,23 @@ export const OwnerQrStudioTab: React.FC<{
     }
     setDownloadingPng(true);
     try {
-      const w = 1000;
-      const h = 1350;
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Canvas unavailable');
-
-      // Background
-      ctx.fillStyle = '#FAF7F2';
-      ctx.fillRect(0, 0, w, h);
-
-      // Card body
-      ctx.fillStyle = '#FFFFFF';
-      ctx.strokeStyle = '#E6DFD3';
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.roundRect(60, 60, w - 120, h - 120, 44);
-      ctx.fill();
-      ctx.stroke();
-
-      // Top accent bar
-      ctx.fillStyle = overview?.cafe.accentColor || '#B58A42';
-      ctx.beginPath();
-      ctx.roundRect(60, 60, w - 120, 36, [44, 44, 0, 0]);
-      ctx.fill();
-
-      // Cafe Name & City
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#1F1A17';
-      ctx.font = '700 54px Georgia, serif';
-      ctx.fillText(overview?.cafe.name || 'Your Cafe', w / 2, 200, w - 200);
-      ctx.fillStyle = '#6B6056';
-      ctx.font = '500 26px system-ui, sans-serif';
-      ctx.fillText(overview?.cafe.city || '', w / 2, 248, w - 200);
-
-      // Offer Highlight Pill
-      ctx.fillStyle = '#F7F1E3';
-      ctx.beginPath();
-      ctx.roundRect(140, 295, w - 280, 175, 28);
-      ctx.fill();
-      ctx.fillStyle = '#966F2F';
-      ctx.font = '700 22px system-ui, sans-serif';
-      ctx.fillText('SCAN TO UNLOCK', w / 2, 355);
-      ctx.fillStyle = '#1F1A17';
-      ctx.font = '700 44px Georgia, serif';
-      ctx.fillText(overview?.cafe.welcome_offer_title || '20% OFF your next visit', w / 2, 420, w - 340);
-
-      // QR frame
-      ctx.fillStyle = '#FFFFFF';
-      ctx.strokeStyle = '#1F1A17';
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.roundRect(w / 2 - 260, 535, 520, 520, 32);
-      ctx.fill();
-      ctx.stroke();
-
-      // Draw serialized SVG QR onto canvas
-      const svgXml = new XMLSerializer().serializeToString(svgEl);
-      const svgBlob = new Blob([svgXml], { type: 'image/svg+xml;charset=utf-8' });
-      const svgUrl = URL.createObjectURL(svgBlob);
-      const qrImg = await new Promise<HTMLImageElement>((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => resolve(img);
-        img.onerror = reject;
-        img.src = svgUrl;
+      const pngUrl = await exportStandeePng({
+        svgEl,
+        themeId: standeeTheme,
+        cafeName: overview?.cafe.name || 'Your Cafe',
+        city: overview?.cafe.city || '',
+        accentColor: overview?.cafe.accentColor || '#B58A42',
+        offerTitle: overview?.cafe.welcome_offer_title || '20% OFF your next visit',
+        headline: standeeHeadline,
+        logoUrl: overview?.cafe.logoUrl || null,
+        tableLabel: activeTable?.label,
+        tableCode: activeTable?.code,
       });
-      ctx.drawImage(qrImg, w / 2 - 220, 575, 440, 440);
-      URL.revokeObjectURL(svgUrl);
-
-      // Table label badge
-      if (activeTable) {
-        ctx.fillStyle = '#FAF7F2';
-        ctx.beginPath();
-        ctx.roundRect(w / 2 - 190, 1085, 380, 56, 28);
-        ctx.fill();
-        ctx.fillStyle = '#1F1A17';
-        ctx.font = '600 24px system-ui, sans-serif';
-        ctx.fillText(`${activeTable.label} · ${activeTable.code}`, w / 2, 1122, 340);
-      }
-
-      // Footer copy
-      ctx.fillStyle = '#6B6056';
-      ctx.font = '500 24px system-ui, sans-serif';
-      ctx.fillText('Point your phone camera · Instant reward pass · No app download', w / 2, 1210, w - 200);
-
-      const pngUrl = canvas.toDataURL('image/png');
       const a = document.createElement('a');
       a.href = pngUrl;
-      a.download = `tableback-standee-${activeTable?.code || 'QR'}.png`;
+      a.download = `tableback-standee-${standeeTheme}-${activeTable?.code || 'QR'}.png`;
       a.click();
-      onFlash(`Downloaded standee PNG for ${activeTable?.code || 'QR'}.`);
+      onFlash(`Downloaded "${STANDEE_THEMES.find((t) => t.id === standeeTheme)?.name || 'QR'}" standee PNG for ${activeTable?.code || 'QR'}.`);
     } catch {
       onFlash('Could not generate standee PNG.', 'err');
     } finally {
@@ -426,86 +393,141 @@ export const OwnerQrStudioTab: React.FC<{
           </div>
         </div>
 
-        {/* Printable Standee Poster Preview */}
-        <div className="lg:col-span-6">
-          <div className="print-only-card mx-auto max-w-md overflow-hidden rounded-3xl border border-[#E6DFD3] bg-white shadow-sm">
-            {overview?.cafe.coverImageUrl ? (
-              <div className="h-36 w-full overflow-hidden">
-                <img src={overview.cafe.coverImageUrl} alt="" className="h-full w-full object-cover" />
+        {/* Printable Standee Poster Preview + Background Design Studio */}
+        <div className="space-y-4 lg:col-span-6">
+          {/* Background Design Selector */}
+          <div className="no-print tb-card space-y-4 p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display flex items-center gap-2 text-base font-semibold text-[#1F1A17]">
+                  <Palette className="h-4 w-4 text-[#B58A42]" strokeWidth={1.75} />
+                  QR Standee Background Design
+                </h2>
+                <p className="text-[11px] text-[#6B6056]">
+                  Choose a cute, classic, luxury, botanical, or festive poster design — prints &amp; downloads identically.
+                </p>
               </div>
-            ) : (
-              <div className="h-4 w-full" style={{ backgroundColor: overview?.cafe.accentColor || '#B58A42' }} />
-            )}
+              {savingTheme && (
+                <span className="text-[11px] font-medium text-[#966F2F]">Saving…</span>
+              )}
+            </div>
 
-            <div className="px-7 pb-8 pt-6 text-center">
-              <div className="mx-auto flex items-center justify-center gap-2.5">
-                {overview?.cafe.logoUrl ? (
-                  <img
-                    src={overview.cafe.logoUrl}
-                    alt={overview.cafe.name}
-                    className="h-11 w-11 rounded-xl border border-[#E6DFD3] object-cover"
-                  />
-                ) : (
-                  <div
-                    className="flex h-11 w-11 items-center justify-center rounded-xl font-display text-sm font-semibold text-white"
-                    style={{ backgroundColor: overview?.cafe.accentColor || '#1F1A17' }}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {STANDEE_THEMES.map((t) => {
+                const active = standeeTheme === t.id;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => selectStandeeTheme(t.id)}
+                    className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition ${
+                      active
+                        ? 'border-[#B58A42] bg-[#F7F1E3]/70 ring-2 ring-[#B58A42]/30'
+                        : 'border-[#E6DFD3] bg-white hover:border-[#B58A42]/60'
+                    }`}
                   >
-                    {overview?.cafe.logoInitials || 'TB'}
-                  </div>
-                )}
-                <div className="text-left">
-                  <p className="font-display text-xl font-semibold text-[#1F1A17]">{overview?.cafe.name}</p>
-                  <p className="text-xs text-[#6B6056]">{overview?.cafe.city}</p>
+                    <div className="mb-2 flex w-full items-center justify-between">
+                      <span
+                        className="flex h-6 w-10 items-center justify-center rounded-md border border-black/10"
+                        style={{ backgroundColor: t.swatchBg }}
+                      >
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: t.swatchAccent }}
+                        />
+                      </span>
+                      <span className="rounded-full bg-[#FAF7F2] px-1.5 py-0.5 text-[9px] font-semibold uppercase text-[#6B6056]">
+                        {t.tag}
+                      </span>
+                    </div>
+                    <span className="text-xs font-semibold text-[#1F1A17]">{t.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Standee CTA Headline + Cover Toggle */}
+            <div className="grid grid-cols-1 gap-3 border-t border-[#E6DFD3] pt-3.5 sm:grid-cols-12 sm:items-end">
+              <div className="sm:col-span-8">
+                <span className="mb-1 block text-[11px] font-medium text-[#6B6056]">Standee call-to-action</span>
+                <input
+                  className="tb-input py-1.5 text-xs"
+                  maxLength={40}
+                  value={standeeHeadline}
+                  onChange={(e) => setStandeeHeadline(e.target.value)}
+                  placeholder="Scan to unlock"
+                />
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {STANDEE_HEADLINE_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setStandeeHeadline(preset)}
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition ${
+                        standeeHeadline === preset
+                          ? 'bg-[#1F1A17] text-white'
+                          : 'bg-[#F3EEE5] text-[#6B6056] hover:text-[#1F1A17]'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
                 </div>
               </div>
-
-              <div className="mt-5 rounded-2xl bg-[#F7F1E3] px-5 py-4">
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-[#966F2F]">
-                  Scan to unlock
-                </p>
-                <p className="font-display mt-1 text-2xl font-semibold text-[#1F1A17]">
-                  {overview?.cafe.welcome_offer_title || '20% OFF your next visit'}
-                </p>
-              </div>
-
-              <div ref={qrWrapRef} className="mt-6 inline-flex flex-col items-center rounded-2xl border-2 border-[#1F1A17] bg-white p-4">
-                {qrUrl && <QRCodeSVG value={qrUrl} size={184} fgColor="#1F1A17" bgColor="#FFFFFF" level="M" />}
-                {activeTable && (
-                  <span className="mt-2.5 rounded-full bg-[#FAF7F2] px-3 py-0.5 text-[11px] font-semibold text-[#6B6056]">
-                    {activeTable.label} · {activeTable.code}
-                  </span>
-                )}
-              </div>
-
-              <p className="mt-4 text-xs text-[#6B6056]">
-                Point your phone camera · Instant reward pass · No app download
-              </p>
-
-              <div className="no-print mt-5 flex gap-2 border-t border-[#E6DFD3] pt-4">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (!qrUrl) return;
-                    await navigator.clipboard.writeText(qrUrl).catch(() => {});
-                    setCopied(true);
-                    setTimeout(() => setCopied(false), 1800);
-                  }}
-                  className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] py-2.5 text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]"
-                >
-                  {copied ? <Check className="h-3.5 w-3.5 text-[#2D6A4F]" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copied ? 'Copied' : 'Copy QR Link'}
-                </button>
-                <a
-                  href={qrUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-white px-4 py-2.5 text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]"
-                >
-                  Test Scan
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
-              </div>
+              {overview?.cafe.coverImageUrl && (
+                <label className="flex cursor-pointer items-center gap-2 pb-1 text-xs font-medium text-[#1F1A17] sm:col-span-4">
+                  <input
+                    type="checkbox"
+                    checked={showCoverOnStandee}
+                    onChange={(e) => setShowCoverOnStandee(e.target.checked)}
+                    className="h-4 w-4 accent-[#B58A42]"
+                  />
+                  Show cover photo
+                </label>
+              )}
             </div>
+          </div>
+
+          <QrStandeePoster
+            themeId={standeeTheme}
+            cafeName={overview?.cafe.name || 'Your Cafe'}
+            city={overview?.cafe.city || ''}
+            accentColor={overview?.cafe.accentColor || '#B58A42'}
+            logoInitials={overview?.cafe.logoInitials || 'TB'}
+            logoUrl={overview?.cafe.logoUrl || null}
+            coverImageUrl={overview?.cafe.coverImageUrl || null}
+            offerTitle={overview?.cafe.welcome_offer_title || '20% OFF your next visit'}
+            headline={standeeHeadline}
+            qrUrl={qrUrl}
+            tableLabel={activeTable?.label}
+            tableCode={activeTable?.code}
+            showCover={showCoverOnStandee}
+            qrWrapRef={qrWrapRef}
+          />
+
+          <div className="no-print mx-auto flex max-w-md gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                if (!qrUrl) return;
+                await navigator.clipboard.writeText(qrUrl).catch(() => {});
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1800);
+              }}
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-white py-2.5 text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]"
+            >
+              {copied ? <Check className="h-3.5 w-3.5 text-[#2D6A4F]" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied ? 'Copied' : 'Copy QR Link'}
+            </button>
+            <a
+              href={qrUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-white px-4 py-2.5 text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]"
+            >
+              Test Scan
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
           </div>
         </div>
       </div>
@@ -551,7 +573,16 @@ export const OwnerSettingsAndBillingTab: React.FC<{
     setWaCommunityUrl(overview.cafe.waCommunityUrl || '');
     setLogoUrl(overview.cafe.logoUrl || null);
     setCoverImageUrl(overview.cafe.coverImageUrl || null);
-  }, [overview?.cafe.id, overview?.cafe.name, overview?.cafe.logoUrl, overview?.cafe.coverImageUrl]);
+  }, [
+    overview?.cafe.id,
+    overview?.cafe.name,
+    overview?.cafe.tagline,
+    overview?.cafe.city,
+    overview?.cafe.accentColor,
+    overview?.cafe.waCommunityUrl,
+    overview?.cafe.logoUrl,
+    overview?.cafe.coverImageUrl,
+  ]);
 
   // --- Security / Staff state ---
   const [security, setSecurity] = useState<{

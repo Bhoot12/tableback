@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { AppDb } from '../db/client.js';
 import { apiError, requireRole, SESSION_COOKIE_NAME, signSession } from '../lib/auth.js';
-import { encryptSecret, hashPin, maskSecret, newId } from '../lib/crypto.js';
+import { encryptSecret, hashPin, maskSecret, newId, verifyPin } from '../lib/crypto.js';
+import { clearLoginLockout } from '../lib/securityHelpers.js';
 import { listPlanConfigs, PLANS, TOPUP_PACKS, updatePlanConfig, type PlanTier, type TopUpPackId } from '../services/plans.js';
 import { getCurrentMonthKey, getQuotaSnapshot } from '../services/quota.js';
 import { addTopUpCredits, ensureTenantQuota, refillTenantQuotaForPlan } from '../services/creditGate.js';
@@ -118,8 +119,8 @@ export function createAdminRouter(db: AppDb): Router {
         slug: z.string().trim().min(2).max(40).regex(/^[a-z0-9-]+$/),
         city: z.string().trim().min(2).max(60).default('Bengaluru'),
         planTier: z.enum(['test', 'starter', 'growth', 'pro']).default('starter'),
-        ownerPin: z.string().min(4).max(8).default('1234'),
-        cashierPin: z.string().min(4).max(8).default('0000'),
+        ownerPin: z.string().trim().regex(/^\d{4,8}$/, 'Owner PIN must be 4 to 8 digits').default('1234'),
+        cashierPin: z.string().trim().regex(/^\d{4,8}$/, 'Staff PIN must be 4 to 8 digits').default('0000'),
         welcomeOfferTitle: z.string().min(2).max(80).default('20% OFF your next visit'),
       })
       .safeParse(req.body);
@@ -128,6 +129,10 @@ export function createAdminRouter(db: AppDb): Router {
       return;
     }
     const d = parsed.data;
+    if (d.ownerPin === d.cashierPin) {
+      apiError(res, 422, 'SAME_PIN', 'Owner PIN and Staff PIN must be different.');
+      return;
+    }
     const exists = db.prepare('SELECT 1 FROM cafes WHERE slug = ?').get(d.slug);
     if (exists) {
       apiError(res, 409, 'SLUG_TAKEN', `Slug '${d.slug}' is already in use`);
@@ -255,14 +260,29 @@ export function createAdminRouter(db: AppDb): Router {
   });
 
   router.post('/payments/:id/reject', (req, res) => {
-    const note = typeof req.body?.adminNote === 'string' ? req.body.adminNote : 'UTR could not be verified';
-    const info = db
-      .prepare("UPDATE payments SET status = 'REJECTED', admin_note = ?, verified_at = ? WHERE id = ?")
-      .run(note, new Date().toISOString(), req.params.id);
-    if (info.changes === 0) {
+    const note = typeof req.body?.adminNote === 'string' && req.body.adminNote.trim()
+      ? req.body.adminNote.trim().slice(0, 200)
+      : 'UTR could not be verified';
+    const existing = db.prepare('SELECT id, cafe_id, status FROM payments WHERE id = ?').get(req.params.id) as
+      | { id: string; cafe_id: string; status: string }
+      | undefined;
+    if (!existing) {
       apiError(res, 404, 'PAYMENT_NOT_FOUND', 'Payment not found');
       return;
     }
+    if (existing.status !== 'PENDING_VERIFICATION') {
+      apiError(res, 409, 'ALREADY_PROCESSED', `Payment is already ${existing.status} and cannot be rejected.`);
+      return;
+    }
+    const now = new Date().toISOString();
+    db.prepare("UPDATE payments SET status = 'REJECTED', admin_note = ?, verified_at = ? WHERE id = ?").run(
+      note,
+      now,
+      req.params.id
+    );
+    db.prepare(
+      "INSERT INTO audit_logs (id, cafe_id, actor_role, action, details_json, created_at) VALUES (?, ?, 'admin', 'PAYMENT_REJECTED', ?, ?)"
+    ).run(newId('aud'), existing.cafe_id, JSON.stringify({ paymentId: existing.id, note }), now);
     res.json({ ok: true });
   });
 
@@ -320,11 +340,19 @@ export function createAdminRouter(db: AppDb): Router {
       apiError(res, 422, 'SAME_PIN', 'Owner PIN and Staff PIN must be different.');
       return;
     }
-    const existing = db.prepare('SELECT id, plan_tier FROM cafes WHERE id = ?').get(cafeId) as
-      | { id: string; plan_tier: PlanTier }
+    const existing = db.prepare('SELECT id, slug, plan_tier, owner_pin_hash, cashier_pin_hash FROM cafes WHERE id = ?').get(cafeId) as
+      | { id: string; slug: string; plan_tier: PlanTier; owner_pin_hash: string; cashier_pin_hash: string }
       | undefined;
     if (!existing) {
       apiError(res, 404, 'CAFE_NOT_FOUND', 'Cafe not found');
+      return;
+    }
+    if (d.ownerPin && !d.cashierPin && verifyPin(d.ownerPin, existing.cashier_pin_hash)) {
+      apiError(res, 422, 'SAME_PIN', 'Owner PIN cannot match the current Staff PIN.');
+      return;
+    }
+    if (d.cashierPin && !d.ownerPin && verifyPin(d.cashierPin, existing.owner_pin_hash)) {
+      apiError(res, 422, 'SAME_PIN', 'Staff PIN cannot match the current Owner PIN.');
       return;
     }
 
@@ -339,8 +367,11 @@ export function createAdminRouter(db: AppDb): Router {
     }
     if (d.ownerPin) {
       const ownerHash = hashPin(d.ownerPin);
-      db.prepare('UPDATE cafes SET owner_pin_hash = ? WHERE id = ?').run(ownerHash, cafeId);
+      db.prepare(
+        'UPDATE cafes SET owner_pin_hash = ?, owner_pin_version = COALESCE(owner_pin_version, 1) + 1 WHERE id = ?'
+      ).run(ownerHash, cafeId);
       db.prepare("UPDATE users SET pin_hash = ? WHERE cafe_id = ? AND role = 'cafe_owner'").run(ownerHash, cafeId);
+      clearLoginLockout(`cafe:${existing.slug}:owner`);
     }
     if (d.cashierPin) {
       const cashierHash = hashPin(d.cashierPin);
@@ -348,6 +379,7 @@ export function createAdminRouter(db: AppDb): Router {
         'UPDATE cafes SET cashier_pin_hash = ?, staff_pin_version = COALESCE(staff_pin_version, 1) + 1 WHERE id = ?'
       ).run(cashierHash, cafeId);
       db.prepare("UPDATE users SET pin_hash = ? WHERE cafe_id = ? AND role = 'cashier'").run(cashierHash, cafeId);
+      clearLoginLockout(`cafe:${existing.slug}:cashier`);
     }
 
     db.prepare("INSERT INTO audit_logs (id, cafe_id, actor_role, action, details_json, created_at) VALUES (?, ?, 'admin', 'ADMIN_UPDATE_CAFE', ?, ?)").run(
@@ -407,7 +439,15 @@ export function createAdminRouter(db: AppDb): Router {
         ORDER BY m.created_at DESC LIMIT 40
       `)
       .all();
-    res.json({ auditLogs, messageLogs });
+    const webhookEvents = db
+      .prepare(`
+        SELECT id, provider, event_id as eventId, event_type as eventType,
+               signature_valid as signatureValid, processed_at as processedAt, created_at as createdAt
+        FROM webhook_events
+        ORDER BY created_at DESC LIMIT 40
+      `)
+      .all();
+    res.json({ auditLogs, messageLogs, webhookEvents });
   });
 
   // --- LIVE CHANNEL DIAGNOSTICS (MASTER SERVER .ENV) ---

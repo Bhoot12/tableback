@@ -1,4 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
+import {
+  computeBlinkAmount,
+  drawHeart,
+  drawLivingMascot,
+  drawMusicNote,
+  drawRoundedRectPath,
+  drawSparkleStar,
+  drawSpeechPill,
+  drawSweatDrop,
+  getCachedSprite,
+  MASCOT_RIGS,
+  preloadMascotSprites,
+} from '../lib/livingMascot';
 
 export interface CuteCrewPullAnimationProps {
   cafeName?: string;
@@ -6,9 +19,8 @@ export interface CuteCrewPullAnimationProps {
   stampStatus?: string;
   codePreview?: string;
   compact?: boolean;
-  /** Auto-replays continuously (default true). Set false for one-shot reveal after QR claim. */
+  /** Auto-replays continuously (default true). Set false for one-shot reveal. */
   autoLoop?: boolean;
-  /** Kept optional for API compatibility */
   showReplay?: boolean;
   replayToken?: number;
   onComplete?: () => void;
@@ -16,95 +28,90 @@ export interface CuteCrewPullAnimationProps {
   renderLottie?: (data: unknown, onDone: () => void) => React.ReactNode;
 }
 
-interface CrewMemberSpec {
+interface CrewSpec {
   id: 'bear' | 'cat' | 'dog' | 'duck';
   name: string;
-  x: number;
-  pullSrc: string;
-  joySrc: string;
+  pullKey: string;
+  joyKey: string;
+  curiousKey: string;
+  homeX: number;
   pullHeight: number;
   joyHeight: number;
   stridePhase: number;
-  celebrateDelay: number;
-  /** Offset from (x, groundY) where the rope passes while pulling */
+  blinkOffset: number;
   ropeOffsetX: number;
   ropeOffsetY: number;
+  cheerWord: string;
+  /** Subtle huddle offset toward neighbor during celebration so they feel connected */
+  huddleDx: number;
 }
 
-const CREW: CrewMemberSpec[] = [
+const CREW: CrewSpec[] = [
   {
     id: 'bear',
     name: 'Teddy Cub',
-    x: 368,
-    pullSrc: '/mascot/bear-pull.webp',
-    joySrc: '/mascot/bear-joy.webp',
+    pullKey: 'bear-pull',
+    joyKey: 'bear-joy',
+    curiousKey: 'bear-curious',
+    homeX: 382,
     pullHeight: 132,
-    joyHeight: 134,
+    joyHeight: 136,
     stridePhase: 0.0,
-    celebrateDelay: 0.24,
-    ropeOffsetX: 28,
+    blinkOffset: 0.4,
+    ropeOffsetX: 24,
     ropeOffsetY: -66,
+    cheerWord: 'Yay!',
+    huddleDx: 14, // leans warmly toward Tabby Kitten for a cozy buddy huddle
   },
   {
     id: 'cat',
     name: 'Tabby Kitten',
-    x: 478,
-    pullSrc: '/mascot/cat-pull.webp',
-    joySrc: '/mascot/cat-joy.webp',
+    pullKey: 'cat-pull',
+    joyKey: 'cat-joy',
+    curiousKey: 'cat-curious',
+    homeX: 486,
     pullHeight: 122,
-    joyHeight: 126,
-    stridePhase: 0.9,
-    celebrateDelay: 0.16,
-    ropeOffsetX: 28,
-    ropeOffsetY: -62,
+    joyHeight: 128,
+    stridePhase: 0.75,
+    blinkOffset: 1.5,
+    ropeOffsetX: 24,
+    ropeOffsetY: -61,
+    cheerWord: 'Purr!',
+    huddleDx: -12, // meets Teddy Cub for a paw-bump high-five!
   },
   {
     id: 'dog',
     name: 'Golden Pup',
-    x: 600,
-    pullSrc: '/mascot/dog-pull.webp',
-    joySrc: '/mascot/dog-joy.webp',
+    pullKey: 'dog-pull',
+    joyKey: 'dog-joy',
+    curiousKey: 'dog-joy',
+    homeX: 602,
     pullHeight: 112,
     joyHeight: 128,
-    stridePhase: 1.7,
-    celebrateDelay: 0.08,
+    stridePhase: 1.55,
+    blinkOffset: 2.3,
     ropeOffsetX: 46,
-    ropeOffsetY: -51,
+    ropeOffsetY: -50,
+    cheerWord: 'Woof!',
+    huddleDx: -6,
   },
   {
     id: 'duck',
     name: 'Baby Duckling',
-    x: 716,
-    pullSrc: '/mascot/duck-pull.webp',
-    joySrc: '/mascot/duck-joy.webp',
+    pullKey: 'duck-pull',
+    joyKey: 'duck-joy',
+    curiousKey: 'duck-joy',
+    homeX: 710,
     pullHeight: 102,
-    joyHeight: 108,
-    stridePhase: 2.5,
-    celebrateDelay: 0.0,
-    ropeOffsetX: -14,
+    joyHeight: 110,
+    stridePhase: 2.25,
+    blinkOffset: 3.1,
+    ropeOffsetX: -12,
     ropeOffsetY: -40,
+    cheerWord: 'Quack!',
+    huddleDx: -10,
   },
 ];
-
-// Shared image cache so replays & route changes render instantly with zero flicker
-const spriteCache = new Map<string, HTMLImageElement>();
-
-function loadSprite(src: string): Promise<HTMLImageElement> {
-  const existing = spriteCache.get(src);
-  if (existing && existing.complete && existing.naturalWidth > 0) {
-    return Promise.resolve(existing);
-  }
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.decoding = 'async';
-    img.onload = () => {
-      spriteCache.set(src, img);
-      resolve(img);
-    };
-    img.onerror = reject;
-    img.src = src;
-  });
-}
 
 interface DustPuff {
   x: number;
@@ -117,7 +124,7 @@ interface DustPuff {
 }
 
 interface EmoteParticle {
-  kind: 'heart' | 'star' | 'sweat';
+  kind: 'heart' | 'star' | 'sweat' | 'note';
   x: number;
   y: number;
   vx: number;
@@ -146,94 +153,67 @@ interface ConfettiPiece {
   maxLife: number;
 }
 
-function drawRoundedRectPath(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-) {
-  const radius = Math.min(r, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.arcTo(x + w, y, x + w, y + h, radius);
-  ctx.arcTo(x + w, y + h, x, y + h, radius);
-  ctx.arcTo(x, y + h, x, y, radius);
-  ctx.arcTo(x, y, x + w, y, radius);
-  ctx.closePath();
-}
-
-function drawHeart(ctx: CanvasRenderingContext2D, size: number, color: string) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  const s = size * 0.55;
-  ctx.moveTo(0, s * 0.85);
-  ctx.bezierCurveTo(-s * 1.35, s * 0.05, -s * 1.15, -s * 1.05, 0, -s * 0.35);
-  ctx.bezierCurveTo(s * 1.15, -s * 1.05, s * 1.35, s * 0.05, 0, s * 0.85);
-  ctx.fill();
-}
-
-function drawSparkleStar(ctx: CanvasRenderingContext2D, size: number, color: string) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  const outer = size;
-  const inner = size * 0.32;
-  for (let i = 0; i < 8; i++) {
-    const rad = i % 2 === 0 ? outer : inner;
-    const ang = (i * Math.PI) / 4;
-    const px = Math.cos(ang) * rad;
-    const py = Math.sin(ang) * rad;
-    if (i === 0) ctx.moveTo(px, py);
-    else ctx.lineTo(px, py);
+/**
+ * Connected 3-count tug curve (0 -> 1) over the pulling phase:
+ *   0.00..0.28 : Tug #1 (test pull — card budges 22%, tiny pause)
+ *   0.28..0.64 : Tug #2 (big heave — card slides to 64%, deep breath)
+ *   0.64..1.00 : Tug #3 (breakaway pop — zips into center with juicy elastic overshoot!)
+ */
+function connectedTugCurve(p: number): { progress: number; effort: number; beat: 1 | 2 | 3 } {
+  const c = Math.max(0, Math.min(1, p));
+  if (c < 0.28) {
+    const u = c / 0.28;
+    const ease = 1 - Math.pow(1 - u, 3);
+    return { progress: ease * 0.22, effort: Math.sin(u * Math.PI), beat: 1 };
   }
-  ctx.closePath();
-  ctx.fill();
-}
-
-function drawSweatDrop(ctx: CanvasRenderingContext2D, size: number, color: string) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(0, -size);
-  ctx.quadraticCurveTo(size * 0.72, size * 0.15, 0, size * 0.65);
-  ctx.quadraticCurveTo(-size * 0.72, size * 0.15, 0, -size);
-  ctx.fill();
-}
-
-/** Organic 3-heave pulling curve: 0 -> 1 with gentle tug surges that feel weighty & alive */
-function heavePullEase(p: number): number {
-  const clamped = Math.max(0, Math.min(1, p));
-  const smooth = 1 - Math.pow(1 - clamped, 2.55);
-  // Subtle rhythmic 3-surge pull modulation that fades out cleanly at p=0 and p=1
-  const envelope = Math.sin(clamped * Math.PI);
-  const heaveRipple = Math.sin(clamped * Math.PI * 5.2) * 0.022 * envelope;
-  return Math.max(0, Math.min(1, smooth + heaveRipple));
+  if (c < 0.64) {
+    const u = (c - 0.28) / 0.36;
+    // Brief brace (0..0.18), then strong heave (0.18..1)
+    if (u < 0.18) {
+      const b = u / 0.18;
+      return { progress: 0.22 - Math.sin(b * Math.PI) * 0.018, effort: -0.45 * Math.sin(b * Math.PI), beat: 2 };
+    }
+    const h = (u - 0.18) / 0.82;
+    const ease = 1 - Math.pow(1 - h, 2.6);
+    return { progress: 0.22 + ease * 0.42, effort: Math.sin(h * Math.PI) * 1.15, beat: 2 };
+  }
+  const u = (c - 0.64) / 0.36;
+  if (u < 0.16) {
+    const b = u / 0.16;
+    return { progress: 0.64 - Math.sin(b * Math.PI) * 0.025, effort: -0.65 * Math.sin(b * Math.PI), beat: 3 };
+  }
+  const h = (u - 0.16) / 0.84;
+  // Elastic breakaway pop (overshoots to 1.035 then settles cleanly at 1.0)
+  const overshoot = h < 0.72
+    ? (1 - Math.pow(1 - h / 0.72, 2.4)) * 1.035
+    : 1.035 - 0.035 * ((h - 0.72) / 0.28);
+  return { progress: 0.64 + overshoot * 0.36, effort: h < 0.6 ? 1.35 : (1 - h) * 0.5, beat: 3 };
 }
 
 function drawBraidedRope(
   ctx: CanvasRenderingContext2D,
   points: Array<{ x: number; y: number }>,
   sagAmount: number,
-  tensionPulse: number
+  twangWave: number
 ) {
   if (points.length < 2) return;
-
-  // Build smooth sampled points along rope segments
   const sampled: Array<{ x: number; y: number }> = [];
   const segSamples = 14;
   for (let i = 0; i < points.length - 1; i++) {
     const a = points[i];
     const b = points[i + 1];
     const midX = (a.x + b.x) * 0.5;
-    const baseSag = i === 0 ? sagAmount * 1.15 : sagAmount;
-    const midY = (a.y + b.y) * 0.5 + baseSag + Math.sin(tensionPulse + i * 1.4) * (sagAmount < 8 ? 1.4 : 0.6);
+    const baseSag = i === 0 ? sagAmount * 1.2 : sagAmount;
+    const vib = Math.sin(twangWave + i * 1.7) * (sagAmount < 5 ? 2.4 : 0.7);
+    const midY = (a.y + b.y) * 0.5 + baseSag + vib;
     for (let s = 0; s <= segSamples; s++) {
       if (i > 0 && s === 0) continue;
       const u = s / segSamples;
       const inv = 1 - u;
-      const px = inv * inv * a.x + 2 * inv * u * midX + u * u * b.x;
-      const py = inv * inv * a.y + 2 * inv * u * midY + u * u * b.y;
-      sampled.push({ x: px, y: py });
+      sampled.push({
+        x: inv * inv * a.x + 2 * inv * u * midX + u * u * b.x,
+        y: inv * inv * a.y + 2 * inv * u * midY + u * u * b.y,
+      });
     }
   }
 
@@ -241,39 +221,33 @@ function drawBraidedRope(
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Soft rope drop shadow
+  // Soft floor shadow
   ctx.beginPath();
-  sampled.forEach((pt, idx) => {
-    if (idx === 0) ctx.moveTo(pt.x, pt.y + 3.5);
-    else ctx.lineTo(pt.x, pt.y + 3.5);
-  });
+  sampled.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y + 3.5) : ctx.lineTo(pt.x, pt.y + 3.5)));
   ctx.strokeStyle = 'rgba(59, 47, 38, 0.14)';
   ctx.lineWidth = 7.5;
   ctx.stroke();
 
-  // Outer warm cocoa rope core
+  // Warm cocoa outer outline
   ctx.beginPath();
-  sampled.forEach((pt, idx) => {
-    if (idx === 0) ctx.moveTo(pt.x, pt.y);
-    else ctx.lineTo(pt.x, pt.y);
-  });
-  ctx.strokeStyle = '#8A6034';
+  sampled.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+  ctx.strokeStyle = '#7E542B';
   ctx.lineWidth = 6.8;
   ctx.stroke();
 
-  // Inner golden hemp body
-  ctx.strokeStyle = '#CFA56E';
+  // Golden hemp core
+  ctx.strokeStyle = '#D2A870';
   ctx.lineWidth = 4.6;
   ctx.stroke();
 
-  // Twisted diagonal hemp braid dashes
-  ctx.strokeStyle = '#F0D9B5';
-  ctx.lineWidth = 2.1;
+  // Braided twist highlights
+  ctx.strokeStyle = '#F3DFBE';
+  ctx.lineWidth = 2.0;
   ctx.setLineDash([5, 6]);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(110, 72, 34, 0.52)';
-  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = 'rgba(102, 65, 29, 0.52)';
+  ctx.lineWidth = 1.5;
   ctx.lineDashOffset = 5.5;
   ctx.setLineDash([3.5, 7.5]);
   ctx.stroke();
@@ -288,39 +262,53 @@ function drawRewardCard(
     cy: number;
     tilt: number;
     recoilY: number;
+    scale: number;
     cafeName: string;
     offerLabel: string;
     codePreview: string;
     stampStatus: string;
-    stampProgress: number; // 0 = hidden, 0..1 = slamming in, 1 = settled
-    sheenProgress: number; // -1..2 diagonal light sweep
+    stampProgress: number;
+    sheenProgress: number;
+    tensionGlint: number;
   }
 ) {
-  const { cx, cy, tilt, recoilY, cafeName, offerLabel, codePreview, stampStatus, stampProgress, sheenProgress } = opts;
+  const {
+    cx,
+    cy,
+    tilt,
+    recoilY,
+    scale,
+    cafeName,
+    offerLabel,
+    codePreview,
+    stampStatus,
+    stampProgress,
+    sheenProgress,
+    tensionGlint,
+  } = opts;
   const w = 248;
   const h = 148;
 
   ctx.save();
   ctx.translate(cx, cy + recoilY);
   ctx.rotate(tilt);
+  ctx.scale(scale, scale);
 
-  // Soft layered studio card shadow
+  // Layered warm shadow
   ctx.save();
-  ctx.shadowColor = 'rgba(31, 26, 23, 0.16)';
-  ctx.shadowBlur = 18;
-  ctx.shadowOffsetX = 0;
+  ctx.shadowColor = 'rgba(31, 26, 23, 0.17)';
+  ctx.shadowBlur = 20;
   ctx.shadowOffsetY = 9;
   drawRoundedRectPath(ctx, -w / 2, -h / 2, w, h, 14);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
   ctx.restore();
 
-  // Clip interior of ticket
   ctx.save();
   drawRoundedRectPath(ctx, -w / 2, -h / 2, w, h, 14);
   ctx.clip();
 
-  // Warm gold header band
+  // Header band
   ctx.fillStyle = '#F7F1E3';
   ctx.fillRect(-w / 2, -h / 2, w, 36);
   ctx.strokeStyle = '#E6DFD3';
@@ -330,13 +318,11 @@ function drawRewardCard(
   ctx.lineTo(w / 2, -h / 2 + 36);
   ctx.stroke();
 
-  // Subtle champagne gold inner border
   drawRoundedRectPath(ctx, -w / 2 + 5, -h / 2 + 5, w - 10, h - 10, 10);
-  ctx.strokeStyle = 'rgba(181, 138, 66, 0.34)';
+  ctx.strokeStyle = 'rgba(181, 138, 66, 0.36)';
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  // Cafe Name
   ctx.fillStyle = '#6B6056';
   ctx.font = '700 10.5px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.textBaseline = 'middle';
@@ -344,7 +330,6 @@ function drawRewardCard(
   const cleanCafe = cafeName.length > 20 ? `${cafeName.slice(0, 19)}…` : cafeName;
   ctx.fillText(cleanCafe, -w / 2 + 14, -h / 2 + 19);
 
-  // Top-right "REWARD PASS" pill
   drawRoundedRectPath(ctx, w / 2 - 74, -h / 2 + 10, 62, 17, 5);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
@@ -356,14 +341,12 @@ function drawRewardCard(
   ctx.textAlign = 'center';
   ctx.fillText('REWARD PASS', w / 2 - 43, -h / 2 + 19);
 
-  // Offer Headline
   ctx.textAlign = 'left';
   ctx.fillStyle = '#1F1A17';
   ctx.font = '700 26px "Fraunces", Georgia, serif';
   ctx.fillText(offerLabel.slice(0, 12), -w / 2 + 14, -h / 2 + 64);
 
-  // Code Pill
-  drawRoundedRectPath(ctx, -w / 2 + 14, -h / 2 + 84, 70, 19, 6);
+  drawRoundedRectPath(ctx, -w / 2 + 14, -h / 2 + 84, 72, 19, 6);
   ctx.fillStyle = '#FAF7F2';
   ctx.fill();
   ctx.strokeStyle = '#E6DFD3';
@@ -373,7 +356,7 @@ function drawRewardCard(
   ctx.font = '700 9.2px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText(codePreview, -w / 2 + 21, -h / 2 + 94);
 
-  // Perforation tear line
+  // Perforation
   ctx.strokeStyle = '#D5CBB9';
   ctx.lineWidth = 1.3;
   ctx.setLineDash([4.5, 4]);
@@ -383,12 +366,11 @@ function drawRewardCard(
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Footer caption
   ctx.fillStyle = '#7A6E63';
   ctx.font = '600 7.2px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText('SHOW AT BILLING COUNTER · TABLEBACK', -w / 2 + 14, h / 2 - 15);
 
-  // Crisp QR box on right
+  // Crisp QR code
   const qx = w / 2 - 66;
   const qy = -h / 2 + 45;
   const qs = 54;
@@ -422,26 +404,26 @@ function drawRewardCard(
   ];
   dots.forEach(([dx, dy]) => ctx.fillRect(ox + dx * cell, oy + dy * cell, cell - 0.6, cell - 0.6));
 
-  // Diagonal warm gold specular sheen sweep on arrival
+  // Diagonal warm gold specular sheen sweep
   if (sheenProgress > 0 && sheenProgress < 1) {
     const sx = -w * 0.8 + sheenProgress * w * 1.8;
-    const grad = ctx.createLinearGradient(sx - 35, -h / 2, sx + 35, h / 2);
+    const grad = ctx.createLinearGradient(sx - 38, -h / 2, sx + 38, h / 2);
     grad.addColorStop(0, 'rgba(255, 248, 232, 0)');
-    grad.addColorStop(0.5, 'rgba(255, 248, 232, 0.52)');
+    grad.addColorStop(0.5, 'rgba(255, 245, 214, 0.65)');
     grad.addColorStop(1, 'rgba(255, 248, 232, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(-w / 2, -h / 2, w, h);
   }
 
-  ctx.restore(); // end clip
+  ctx.restore();
 
-  // Outer crisp dark espresso border
+  // Crisp ink border
   drawRoundedRectPath(ctx, -w / 2, -h / 2, w, h, 14);
   ctx.strokeStyle = '#251D18';
   ctx.lineWidth = 2.4;
   ctx.stroke();
 
-  // Ticket side notches
+  // Side perforation notches
   ctx.fillStyle = '#FAF7F2';
   ctx.beginPath();
   ctx.arc(-w / 2, h / 2 - 31, 6.5, -Math.PI / 2, Math.PI / 2);
@@ -450,7 +432,7 @@ function drawRewardCard(
   ctx.arc(w / 2, h / 2 - 31, 6.5, Math.PI / 2, Math.PI * 1.5);
   ctx.fill();
 
-  // Antique brass grommet eyelet on right edge where the rope attaches
+  // Antique brass grommet eyelet + comic tension ticks during heavy pulls
   ctx.save();
   ctx.translate(w / 2 + 1, 8);
   ctx.beginPath();
@@ -464,27 +446,50 @@ function drawRewardCard(
   ctx.arc(0, 0, 3.4, 0, Math.PI * 2);
   ctx.fillStyle = '#FAF7F2';
   ctx.fill();
+
+  if (tensionGlint > 0.35) {
+    ctx.strokeStyle = `rgba(181, 138, 66, ${tensionGlint * 0.75})`;
+    ctx.lineWidth = 1.7;
+    ctx.lineCap = 'round';
+    [-0.55, 0, 0.55].forEach((ang) => {
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ang) * 11, Math.sin(ang) * 11);
+      ctx.lineTo(Math.cos(ang) * 17, Math.sin(ang) * 17);
+      ctx.stroke();
+    });
+  }
   ctx.restore();
 
-  // Sage & Gold Stamp Badge (lands cleanly in lower-center clear zone!)
+  // Rubber Stamp Badge + expanding golden shockwave ring
   if (stampProgress > 0) {
     const sp = Math.min(1, stampProgress);
-    // Elastic stamp overshoot scale
+    if (sp < 0.75) {
+      const rp = sp / 0.75;
+      ctx.save();
+      ctx.translate(20, 22);
+      ctx.strokeStyle = `rgba(181, 138, 66, ${(1 - rp) * 0.55})`;
+      ctx.lineWidth = 2.4 * (1 - rp) + 0.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, 16 + rp * 48, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     const stampScale =
-      sp < 0.72
-        ? 2.05 - (sp / 0.72) * 1.15
-        : 0.9 + Math.sin(((sp - 0.72) / 0.28) * Math.PI) * 0.12 + ((sp - 0.72) / 0.28) * 0.1;
+      sp < 0.66
+        ? 2.1 - (sp / 0.66) * 1.22
+        : 0.88 + Math.sin(((sp - 0.66) / 0.34) * Math.PI) * 0.14 + ((sp - 0.66) / 0.34) * 0.12;
 
     ctx.save();
-    ctx.translate(22, 22);
+    ctx.translate(20, 22);
     ctx.rotate(-0.08);
     ctx.scale(stampScale, stampScale);
-    ctx.globalAlpha = Math.min(1, sp * 1.85);
+    ctx.globalAlpha = Math.min(1, sp * 2.1);
 
     const sw = 94;
     const sh = 34;
     drawRoundedRectPath(ctx, -sw / 2, -sh / 2, sw, sh, 7);
-    ctx.fillStyle = 'rgba(250, 247, 242, 0.97)';
+    ctx.fillStyle = 'rgba(250, 247, 242, 0.98)';
     ctx.fill();
     ctx.lineWidth = 2.6;
     ctx.strokeStyle = '#2D6A4F';
@@ -528,14 +533,16 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
   onCompleteRef.current = onComplete;
   const [spritesReady, setSpritesReady] = useState(false);
 
-  // Interactive tap bounce state per crew member (0..1 decaying timer)
+  // Connected chain-reaction tap bounce per character + speech word timer
   const tapPopRef = useRef<number[]>([0, 0, 0, 0]);
-  const tapSpawnQueueRef = useRef<Array<{ x: number; y: number }>>([]);
+  const tapDelayRef = useRef<number[]>([0, 0, 0, 0]);
+  const speechRef = useRef<{ idx: number; text: string; ttl: number } | null>(null);
+  const pointerNormRef = useRef<{ x: number; active: boolean }>({ x: 0, active: false });
 
   useEffect(() => {
     let alive = true;
-    const urls = CREW.flatMap((c) => [c.pullSrc, c.joySrc]);
-    Promise.all(urls.map((u) => loadSprite(u).catch(() => null))).then(() => {
+    const urls = Object.values(MASCOT_RIGS).map((r) => r.src);
+    preloadMascotSprites(urls).then(() => {
       if (alive) setSpritesReady(true);
     });
     return () => {
@@ -547,7 +554,6 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
     const canvas = canvasRef.current;
     const host = hostRef.current;
     if (!canvas || !host || !spritesReady) return;
-
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -556,8 +562,8 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     const VIRTUAL_W = 780;
-    const VIRTUAL_H = 265;
-    const GROUND_Y = 232;
+    const VIRTUAL_H = 270;
+    const GROUND_Y = 236;
 
     let cssW = host.clientWidth || 640;
     let cssH = host.clientHeight || 240;
@@ -583,6 +589,7 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
     let lastNow = startTime;
     let firedComplete = false;
     let confettiFired = false;
+    let huddleHeartFired = false;
     let lastDustAt = 0;
     let lastEmoteAt = 0;
     const celebratedFlags = [false, false, false, false];
@@ -590,6 +597,7 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
     const resetCycle = (now: number) => {
       startTime = now;
       confettiFired = false;
+      huddleHeartFired = false;
       lastDustAt = 0;
       lastEmoteAt = 0;
       celebratedFlags.fill(false);
@@ -598,19 +606,26 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
       confetti.length = 0;
     };
 
-    const spawnBurstHearts = (x: number, y: number, count: number) => {
+    const spawnEmoteBurst = (x: number, y: number, count: number, includeNotes = false) => {
       for (let i = 0; i < count; i++) {
-        const isHeart = i % 2 === 0;
+        const pick = includeNotes && i % 3 === 2 ? 'note' : i % 2 === 0 ? 'heart' : 'star';
         emotes.push({
-          kind: isHeart ? 'heart' : 'star',
-          x: x + (Math.random() - 0.5) * 34,
-          y: y - 10 + (Math.random() - 0.5) * 16,
-          vx: (Math.random() - 0.5) * 46,
-          vy: -42 - Math.random() * 44,
-          size: isHeart ? 7.5 + Math.random() * 4 : 5.5 + Math.random() * 3.5,
-          rot: (Math.random() - 0.5) * 0.5,
-          vRot: (Math.random() - 0.5) * 2.2,
-          color: isHeart ? (Math.random() > 0.4 ? '#D66D5E' : '#E58A7E') : '#C89A4A',
+          kind: pick,
+          x: x + (Math.random() - 0.5) * 32,
+          y: y - 8 + (Math.random() - 0.5) * 14,
+          vx: (Math.random() - 0.5) * 44,
+          vy: -44 - Math.random() * 44,
+          size: pick === 'heart' ? 8 + Math.random() * 4 : 6.5 + Math.random() * 3.5,
+          rot: (Math.random() - 0.5) * 0.45,
+          vRot: (Math.random() - 0.5) * 2.1,
+          color:
+            pick === 'heart'
+              ? Math.random() > 0.45
+                ? '#D66D5E'
+                : '#E78C80'
+              : pick === 'note'
+                ? '#2D6A4F'
+                : '#C89A4A',
           life: 0,
           maxLife: 1.05 + Math.random() * 0.55,
         });
@@ -621,7 +636,12 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
       const dt = Math.min(0.05, Math.max(0.001, (now - lastNow) / 1000));
       lastNow = now;
 
-      const cycleLen = autoLoop ? 6.6 : 4.0;
+      // Full rich 7.4s story loop:
+      // 0.00 -> 2.55s : Connected 3-count "1.. 2.. HEAVE!" tug-of-war (card already peeking on frame 0!)
+      // 2.55 -> 2.95s : Breakaway elastic pop + Duckling leaps to STAMP + domino recoil across friends!
+      // 2.95 -> 6.45s : Connected buddy huddle (Teddy & Kitten paw-bump with heart between them, Pup play-bows, Duck cheers!)
+      // 6.45 -> 7.40s : Joyful exit wave & smooth loop reset
+      const cycleLen = autoLoop ? 7.4 : 4.6;
       let t = (now - startTime) / 1000;
 
       if (autoLoop && t >= cycleLen) {
@@ -635,24 +655,28 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
         }
       }
 
-      // Process any user click-to-giggle bursts
-      while (tapSpawnQueueRef.current.length > 0) {
-        const pos = tapSpawnQueueRef.current.shift()!;
-        spawnBurstHearts(pos.x, pos.y, 6);
-      }
-
-      // Decay interactive tap pops
+      // Advance delayed chain-reaction tap ripples across connected crew
       for (let i = 0; i < 4; i++) {
-        if (tapPopRef.current[i] > 0) {
-          tapPopRef.current[i] = Math.max(0, tapPopRef.current[i] - dt * 2.4);
+        if (tapDelayRef.current[i] > 0) {
+          tapDelayRef.current[i] = Math.max(0, tapDelayRef.current[i] - dt);
+          if (tapDelayRef.current[i] === 0) {
+            tapPopRef.current[i] = 1;
+            spawnEmoteBurst(CREW[i].homeX, GROUND_Y - CREW[i].joyHeight, 3, true);
+          }
         }
+        if (tapPopRef.current[i] > 0) {
+          tapPopRef.current[i] = Math.max(0, tapPopRef.current[i] - dt * 2.2);
+        }
+      }
+      if (speechRef.current) {
+        speechRef.current.ttl -= dt;
+        if (speechRef.current.ttl <= 0) speechRef.current = null;
       }
 
       const dpr = canvas.width / Math.max(1, cssW);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, cssW, cssH);
 
-      // Fit virtual 780x265 stage proportionally and centered inside host box
       const scale = Math.min(cssW / VIRTUAL_W, cssH / VIRTUAL_H);
       const offsetX = (cssW - VIRTUAL_W * scale) * 0.5;
       const offsetY = (cssH - VIRTUAL_H * scale) * 0.5;
@@ -661,76 +685,75 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
       ctx.translate(offsetX, offsetY);
       ctx.scale(scale, scale);
 
-      // Subtle warm editorial ground horizon baseline
-      const floorGrad = ctx.createLinearGradient(30, GROUND_Y, VIRTUAL_W - 30, GROUND_Y);
+      // Warm subtle ground horizon line
+      const floorGrad = ctx.createLinearGradient(24, GROUND_Y, VIRTUAL_W - 24, GROUND_Y);
       floorGrad.addColorStop(0, 'rgba(181, 138, 66, 0)');
-      floorGrad.addColorStop(0.18, 'rgba(181, 138, 66, 0.22)');
-      floorGrad.addColorStop(0.82, 'rgba(181, 138, 66, 0.22)');
+      floorGrad.addColorStop(0.15, 'rgba(181, 138, 66, 0.24)');
+      floorGrad.addColorStop(0.85, 'rgba(181, 138, 66, 0.24)');
       floorGrad.addColorStop(1, 'rgba(181, 138, 66, 0)');
       ctx.strokeStyle = floorGrad;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(28, GROUND_Y + 2);
-      ctx.lineTo(VIRTUAL_W - 28, GROUND_Y + 2);
+      ctx.moveTo(24, GROUND_Y + 2);
+      ctx.lineTo(VIRTUAL_W - 24, GROUND_Y + 2);
       ctx.stroke();
 
-      // Phase timings:
-      // 0.00 -> 2.38s : Determined "heave-ho" pull from left into hero frame
-      // 2.38 -> 5.65s : Stamp slam, staggered celebration wave (pull -> joy!), confetti & floating hearts
-      // 5.65 -> 6.60s : Smooth joyful exit right (if autoLoop)
-      let paradeX = 0;
+      const PULL_END = 2.55;
+      const EXIT_START = 6.45;
       let isPulling = false;
       let isExiting = false;
-      let pullProgress = 1;
+      let tugState = { progress: 1, effort: 0, beat: 3 as 1 | 2 | 3 };
+      let exitOffset = 0;
 
-      if (reducedMotion) {
-        paradeX = 0;
-        isPulling = false;
-        pullProgress = 1;
-      } else if (t < 2.38) {
-        pullProgress = t / 2.38;
-        const eased = heavePullEase(pullProgress);
-        paradeX = -760 + 760 * eased;
-        isPulling = true;
-      } else if (autoLoop && t > 5.65) {
-        const ep = (t - 5.65) / 0.95;
-        paradeX = 820 * (ep * ep);
-        isExiting = true;
+      if (!reducedMotion) {
+        if (t < PULL_END) {
+          isPulling = true;
+          tugState = connectedTugCurve(t / PULL_END);
+        } else if (autoLoop && t > EXIT_START) {
+          isExiting = true;
+          const ep = (t - EXIT_START) / (cycleLen - EXIT_START);
+          exitOffset = 840 * ep * ep;
+        }
       }
 
-      // Compute card kinematics
-      const cardCenterX = 152 + paradeX;
-      const cardCenterY = 140;
-      const heaveSurge = isPulling ? Math.sin(pullProgress * Math.PI * 5.2) : 0;
+      // Card starts ALREADY peeking at x=-42 (never a blank frame!), slides smoothly to x=150
+      const startShift = -192;
+      const slideX = reducedMotion ? 0 : isPulling ? startShift * (1 - tugState.progress) : exitOffset;
+      const cardCenterX = 152 + slideX;
+      const cardCenterY = 142;
+
+      const stampStart = PULL_END + 0.06;
+      const stampProgress = reducedMotion ? 1 : t >= stampStart ? Math.min(1, (t - stampStart) / 0.36) : 0;
+      const stampRecoilY =
+        t >= stampStart && t < stampStart + 0.26
+          ? Math.sin(((t - stampStart) / 0.26) * Math.PI) * 5.2
+          : 0;
+      const cardScale =
+        t >= stampStart && t < stampStart + 0.26
+          ? 1 + Math.sin(((t - stampStart) / 0.26) * Math.PI) * 0.025
+          : 1;
       const cardTilt = isPulling
-        ? -0.045 + heaveSurge * 0.025
+        ? -0.055 * Math.max(0, tugState.effort) + (tugState.effort < 0 ? 0.02 : 0)
         : isExiting
           ? 0.03
-          : Math.sin(t * 2.1) * 0.008;
+          : Math.sin(t * 2.2) * 0.008;
+      const sheenProgress = t >= PULL_END - 0.1 && t <= PULL_END + 0.78 ? (t - (PULL_END - 0.1)) / 0.88 : -1;
 
-      const stampStart = 2.42;
-      const stampProgress = reducedMotion ? 1 : t >= stampStart ? Math.min(1, (t - stampStart) / 0.34) : 0;
-      const stampRecoilY =
-        t >= stampStart && t < stampStart + 0.24
-          ? Math.sin(((t - stampStart) / 0.24) * Math.PI) * 4.5
-          : 0;
-      const sheenProgress = t >= 2.28 && t <= 3.05 ? (t - 2.28) / 0.77 : -1;
-
-      // Launch editorial confetti burst right when stamp slams
-      if (!reducedMotion && t >= stampStart + 0.06 && !confettiFired) {
+      // Confetti & stamp shockwave burst
+      if (!reducedMotion && t >= stampStart + 0.05 && !confettiFired) {
         confettiFired = true;
-        for (let i = 0; i < 32; i++) {
-          const angle = -Math.PI * 0.85 + Math.random() * Math.PI * 0.7;
-          const speed = 135 + Math.random() * 195;
+        for (let i = 0; i < 36; i++) {
+          const angle = -Math.PI * 0.9 + Math.random() * Math.PI * 0.8;
+          const speed = 135 + Math.random() * 210;
           confetti.push({
-            x: 164 + (Math.random() - 0.5) * 40,
-            y: 138 + (Math.random() - 0.5) * 20,
-            vx: Math.cos(angle) * speed + (Math.random() - 0.5) * 70,
-            vy: Math.sin(angle) * speed - 40,
+            x: 168 + (Math.random() - 0.5) * 44,
+            y: 136 + (Math.random() - 0.5) * 20,
+            vx: Math.cos(angle) * speed + (Math.random() - 0.5) * 60,
+            vy: Math.sin(angle) * speed - 48,
             w: 6.5 + Math.random() * 5,
             h: 3.8 + Math.random() * 2.8,
             rot: Math.random() * Math.PI * 2,
-            vRot: (Math.random() - 0.5) * 9.5,
+            vRot: (Math.random() - 0.5) * 10,
             flip: Math.random() * Math.PI * 2,
             vFlip: 5 + Math.random() * 7,
             color: confettiPalette[i % confettiPalette.length],
@@ -740,152 +763,207 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
         }
       }
 
-      // Spawn warm dust puffs & subtle effort glints while pulling
-      if (isPulling && !reducedMotion && t - lastDustAt > 0.14) {
+      // Connected buddy paw-bump heart between Teddy Cub and Tabby Kitten!
+      if (!reducedMotion && t >= PULL_END + 0.62 && !huddleHeartFired) {
+        huddleHeartFired = true;
+        const midX = (CREW[0].homeX + CREW[1].homeX) * 0.5;
+        spawnEmoteBurst(midX, GROUND_Y - 128, 5, true);
+      }
+
+      // Dust puffs & effort glints during active heaves
+      if (isPulling && !reducedMotion && tugState.effort > 0.25 && t - lastDustAt > 0.12) {
         lastDustAt = t;
-        CREW.forEach((member) => {
-          if (Math.random() > 0.45) {
+        CREW.forEach((m, idx) => {
+          if (Math.random() > 0.42) {
             dust.push({
-              x: member.x + paradeX - 24 + (Math.random() - 0.5) * 14,
-              y: GROUND_Y - 4 - Math.random() * 6,
-              vx: -28 - Math.random() * 35,
-              vy: -14 - Math.random() * 22,
-              r: 4.5 + Math.random() * 5.5,
+              x: m.homeX + slideX * (0.55 + idx * 0.04) - 22,
+              y: GROUND_Y - 4 - Math.random() * 5,
+              vx: -32 - Math.random() * 38,
+              vy: -16 - Math.random() * 22,
+              r: 4.5 + Math.random() * 5.2,
               life: 0,
-              maxLife: 0.48 + Math.random() * 0.22,
+              maxLife: 0.46 + Math.random() * 0.22,
             });
           }
         });
-        // Subtle determination effort sparkle near Bear / Cat during heavy tug
-        if (Math.random() > 0.55 && pullProgress > 0.15 && pullProgress < 0.9) {
-          const target = Math.random() > 0.5 ? CREW[0] : CREW[1];
+        if (Math.random() > 0.58) {
+          const sweaty = tugState.beat === 2 ? CREW[0] : CREW[1];
           emotes.push({
             kind: 'sweat',
-            x: target.x + paradeX - 28,
-            y: GROUND_Y - target.pullHeight + 18,
-            vx: -26 - Math.random() * 14,
-            vy: -24 - Math.random() * 16,
+            x: sweaty.homeX + slideX * 0.58 - 26,
+            y: GROUND_Y - sweaty.pullHeight + 16,
+            vx: -28 - Math.random() * 14,
+            vy: -26 - Math.random() * 16,
             size: 5.5,
             rot: -0.45,
             vRot: -0.5,
             color: '#9EC5E5',
             life: 0,
-            maxLife: 0.52,
+            maxLife: 0.5,
           });
         }
       }
 
-      // Gentle ambient celebration hearts & sparkles while cheering
-      if (!isPulling && !isExiting && !reducedMotion && t > 2.75 && t - lastEmoteAt > 0.48) {
+      // Ambient cozy music notes & hearts while cheering together
+      if (!isPulling && !isExiting && !reducedMotion && t > PULL_END + 0.9 && t - lastEmoteAt > 0.55) {
         lastEmoteAt = t;
         const m = CREW[Math.floor(Math.random() * CREW.length)];
-        spawnBurstHearts(m.x + paradeX, GROUND_Y - m.joyHeight - 6, 1);
+        spawnEmoteBurst(m.homeX + m.huddleDx, GROUND_Y - m.joyHeight - 6, 1, true);
       }
 
-      // Compute per-character animated pose state (squash/stretch, hop, lean, emotion swap)
-      const crewPoses = CREW.map((member, idx) => {
-        const cx = member.x + paradeX;
-        const celebAt = 2.40 + member.celebrateDelay;
-        const isJoyState = reducedMotion || t >= celebAt;
+      // Compute connected pose kinematics per crew member
+      const pointerLean = pointerNormRef.current.active ? pointerNormRef.current.x * 7 : 0;
 
-        // Fire one-time celebration sparkle/heart burst when this specific animal flips to Joy!
-        if (!reducedMotion && isJoyState && !celebratedFlags[idx]) {
+      const crewPoses = CREW.map((member, idx) => {
+        // Domino cascade when the card pops free: Bear -> Cat -> Dog -> Duck react in sequence!
+        const celebAt = PULL_END + idx * 0.11;
+        const isJoy = reducedMotion || t >= celebAt;
+
+        if (!reducedMotion && isJoy && !celebratedFlags[idx]) {
           celebratedFlags[idx] = true;
-          spawnBurstHearts(cx, GROUND_Y - member.joyHeight - 4, 3);
+          spawnEmoteBurst(member.homeX, GROUND_Y - member.joyHeight - 4, 3, idx % 2 === 1);
         }
+
+        // Smooth huddle shift after celebrating so Teddy & Kitten snuggle close & crew clusters naturally
+        const huddleEase = reducedMotion
+          ? 1
+          : t >= celebAt + 0.25 && !isExiting
+            ? Math.min(1, (t - (celebAt + 0.25)) / 0.45)
+            : 0;
+        const smoothHuddle = 1 - Math.pow(1 - huddleEase, 3);
+
+        // During tug, crew moves right in sync with slight elastic lead so rope stays visibly taut
+        const pullWalkX = isPulling ? slideX * 0.52 + Math.max(0, tugState.effort) * 6 : exitOffset;
+        const cx = member.homeX + pullWalkX + member.huddleDx * smoothHuddle;
 
         let hopY = 0;
         let scaleX = 1;
         let scaleY = 1;
         let rot = 0;
+        let spineBend = 0;
+        let breathe = 0;
+        let happySquint = 0;
 
         if (!reducedMotion) {
           if (isPulling) {
-            // Weighty Disney walk-tug stride with forward lean & footstep squash/stretch
-            const stride = t * 11.5 + member.stridePhase;
-            const bounce = Math.abs(Math.sin(stride));
-            hopY = bounce * 10.5;
-            const squash = Math.sin(stride * 2) * 0.042;
-            scaleX = 1 + squash;
-            scaleY = 1 - squash;
-            // Forward leaning effort that intensifies on each heave surge
-            rot = 0.055 + heaveSurge * 0.045 + Math.sin(stride) * 0.032;
+            const stride = t * 12.2 + member.stridePhase;
+            if (tugState.effort < 0) {
+              // Deep crouch anticipation brace before heave!
+              const brace = Math.abs(tugState.effort);
+              scaleX = 1 + brace * 0.11;
+              scaleY = 1 - brace * 0.13;
+              spineBend = -9 * brace;
+              rot = -0.04 * brace;
+            } else {
+              // Weighty pulling heave: upper body bends strongly forward into the pull!
+              const bounce = Math.abs(Math.sin(stride));
+              hopY = bounce * (7 + tugState.effort * 4.5);
+              const squash = Math.sin(stride * 2) * 0.04;
+              scaleX = 1 + squash;
+              scaleY = 1 - squash;
+              spineBend = 6 + tugState.effort * 12 + Math.sin(stride) * 3.5;
+              rot = 0.045 + tugState.effort * 0.055 + Math.sin(stride) * 0.025;
+            }
           } else if (isExiting) {
-            const stride = t * 14 + member.stridePhase;
-            hopY = Math.abs(Math.sin(stride)) * 14;
-            rot = 0.05 + Math.sin(stride) * 0.04;
+            const stride = t * 14.5 + member.stridePhase;
+            hopY = Math.abs(Math.sin(stride)) * 15;
+            spineBend = 8 + Math.sin(stride) * 4;
+            rot = 0.05 + Math.sin(stride) * 0.035;
           } else {
-            // Transition pop (crouch -> joy leap -> elastic settle) + alive cheerful celebration idle!
             const sinceCeleb = t - celebAt;
-            if (sinceCeleb < 0 && sinceCeleb > -0.1) {
-              // Brief anticipation crouch right before flipping into Joy!
-              const cp = (sinceCeleb + 0.1) / 0.1;
-              scaleX = 1 + cp * 0.11;
-              scaleY = 1 - cp * 0.13;
-              hopY = 0;
-            } else if (sinceCeleb >= 0 && sinceCeleb < 0.44) {
-              // Explosive joy leap & elastic landing!
-              const jp = sinceCeleb / 0.44;
-              if (jp < 0.65) {
-                const arc = Math.sin((jp / 0.65) * Math.PI);
-                hopY = arc * 26;
-                scaleX = 1 - arc * 0.08;
-                scaleY = 1 + arc * 0.11;
-                rot = Math.sin(jp * Math.PI * 2) * 0.05;
+            if (sinceCeleb < 0 && sinceCeleb > -0.11) {
+              // Domino crouch right before popping into Joy!
+              const cp = (sinceCeleb + 0.11) / 0.11;
+              scaleX = 1 + cp * 0.13;
+              scaleY = 1 - cp * 0.15;
+              spineBend = -5 * cp;
+            } else if (sinceCeleb >= 0 && sinceCeleb < 0.48) {
+              // Joyful celebratory leap with happy eye squint!
+              const jp = sinceCeleb / 0.48;
+              happySquint = Math.sin(jp * Math.PI) * 0.9;
+              if (jp < 0.64) {
+                const arc = Math.sin((jp / 0.64) * Math.PI);
+                hopY = arc * (idx === 3 ? 34 : 28);
+                scaleX = 1 - arc * 0.09;
+                scaleY = 1 + arc * 0.12;
+                spineBend = Math.sin(jp * Math.PI * 2) * 8;
+                rot = (idx % 2 === 0 ? 1 : -1) * arc * 0.07;
               } else {
-                const lp = (jp - 0.65) / 0.35;
-                const landSquash = Math.sin(lp * Math.PI) * 0.1;
-                scaleX = 1 + landSquash;
-                scaleY = 1 - landSquash;
-                hopY = 0;
+                const lp = (jp - 0.64) / 0.36;
+                const land = Math.sin(lp * Math.PI) * 0.11;
+                scaleX = 1 + land;
+                scaleY = 1 - land;
               }
             } else {
-              // Alive, heartwarming happy celebration bounce + breathing + gentle sway
-              const joyT = Math.max(0, sinceCeleb - 0.44);
-              const happyWave = Math.abs(Math.sin(joyT * 4.4 + member.stridePhase));
-              const breathe = Math.sin(joyT * 3.1 + idx) * 0.018;
-              hopY = happyWave * 8.5;
-              scaleX = 1 - happyWave * 0.025 + breathe;
-              scaleY = 1 + happyWave * 0.032 - breathe;
-              rot = Math.sin(joyT * 4.4 + member.stridePhase) * 0.042;
+              // Living, connected idle: rhythmic buddy sway toward each other + warm breathing!
+              const jt = Math.max(0, sinceCeleb - 0.48);
+              const wave = Math.sin(jt * 3.8 + member.stridePhase);
+              const hop = Math.max(0, Math.sin(jt * 3.8 + member.stridePhase));
+              breathe = Math.sin(jt * 2.9 + idx * 0.8) * 0.026;
+              hopY = hop * (idx === 2 ? 10 : 7.5);
+              scaleX = 1 - hop * 0.025 + breathe * 0.6;
+              scaleY = 1 + hop * 0.032 - breathe * 0.4;
+              // Teddy & Kitten sway gently toward each other like best friends!
+              const buddyLean = idx === 0 ? 4.5 : idx === 1 ? -4.5 : 0;
+              spineBend = buddyLean + wave * 6.5 + pointerLean;
+              rot = wave * 0.035;
+              // Periodic cute happy eye squint during peak bounce
+              happySquint = hop > 0.88 ? (hop - 0.88) / 0.12 * 0.75 : 0;
             }
           }
 
-          // Add extra joyful giggle-hop if user clicked/tapped this animal!
+          // Interactive chain-reaction giggle hop!
           const tap = tapPopRef.current[idx];
           if (tap > 0) {
             const arc = Math.sin(tap * Math.PI);
-            hopY += arc * 24;
-            scaleX -= arc * 0.07;
-            scaleY += arc * 0.09;
-            rot += Math.sin(tap * Math.PI * 3) * 0.08;
+            hopY += arc * 30;
+            scaleX -= arc * 0.08;
+            scaleY += arc * 0.11;
+            spineBend += Math.sin(tap * Math.PI * 3) * 11;
+            rot += Math.sin(tap * Math.PI * 3) * 0.09;
+            happySquint = Math.max(happySquint, arc);
           }
         }
 
-        const sprite = spriteCache.get(isJoyState ? member.joySrc : member.pullSrc);
-        const targetH = isJoyState ? member.joyHeight : member.pullHeight;
-        return { member, cx, isJoyState, hopY, scaleX, scaleY, rot, sprite, targetH };
+        const rigKey = isJoy ? member.joyKey : member.pullKey;
+        const targetH = isJoy ? member.joyHeight : member.pullHeight;
+        const blink = reducedMotion ? 0 : computeBlinkAmount(t, member.blinkOffset, 3.2 + idx * 0.35);
+
+        return {
+          member,
+          idx,
+          cx,
+          isJoy,
+          hopY,
+          scaleX,
+          scaleY,
+          rot,
+          spineBend,
+          breathe,
+          blink,
+          happySquint,
+          rigKey,
+          targetH,
+        };
       });
 
-      // 1. Draw soft warm ground contact shadows (Card + all 4 animals)
+      // 1. Ground contact shadows
       ctx.save();
       ctx.fillStyle = 'rgba(59, 47, 38, 0.12)';
-      // Card ground shadow
       ctx.beginPath();
       ctx.ellipse(cardCenterX, GROUND_Y + 1, 114, 7.5, 0, 0, Math.PI * 2);
       ctx.fill();
-      // Animal ground shadows (shrink & soften naturally as they jump!)
-      crewPoses.forEach(({ cx, hopY, isJoyState, member }) => {
-        const shadowScale = Math.max(0.55, 1 - hopY / 58);
-        const rx = (member.id === 'dog' && !isJoyState ? 64 : member.id === 'duck' ? 32 : 44) * shadowScale;
-        ctx.fillStyle = `rgba(59, 47, 38, ${0.15 * shadowScale})`;
+      crewPoses.forEach(({ cx, hopY, isJoy, member }) => {
+        const s = Math.max(0.5, 1 - hopY / 62);
+        const rx = (member.id === 'dog' && !isJoy ? 64 : member.id === 'duck' ? 32 : 44) * s;
+        ctx.fillStyle = `rgba(59, 47, 38, ${0.15 * s})`;
         ctx.beginPath();
-        ctx.ellipse(cx, GROUND_Y + 1, rx, 6.5 * shadowScale, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, GROUND_Y + 1, rx, 6.5 * s, 0, 0, Math.PI * 2);
         ctx.fill();
       });
       ctx.restore();
 
-      // 2. Update & draw dust puffs behind paws
+      // 2. Dust puffs
       for (let i = dust.length - 1; i >= 0; i--) {
         const p = dust[i];
         p.life += dt;
@@ -895,103 +973,141 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
         }
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        p.vx *= 0.94;
-        const progress = p.life / p.maxLife;
-        const alpha = (1 - progress) * 0.42;
-        ctx.fillStyle = `rgba(214, 198, 174, ${alpha})`;
+        p.vx *= 0.93;
+        const pr = p.life / p.maxLife;
+        ctx.fillStyle = `rgba(214, 198, 174, ${(1 - pr) * 0.44})`;
         ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r * (0.7 + progress * 1.15), 0, Math.PI * 2);
+        ctx.arc(p.x, p.y, p.r * (0.7 + pr * 1.15), 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // 3. Draw Braided Hemp Rope (taut during tug -> gracefully slackens to floor during joy celebration!)
-      const slackFactor = reducedMotion ? 1 : t < 2.38 ? 0 : Math.min(1, (t - 2.38) / 0.32);
+      // 3. Elastic braided rope points
+      const slackFactor = reducedMotion ? 1 : t < PULL_END ? 0 : Math.min(1, (t - PULL_END) / 0.3);
       const cardEyeletX = cardCenterX + 125;
       const cardEyeletY = cardCenterY + 8 + stampRecoilY;
       const ropePts: Array<{ x: number; y: number }> = [{ x: cardEyeletX, y: cardEyeletY }];
 
-      // Transform each animal's exact local grip/mouth point through its live squash/rotate/hop matrix
-      crewPoses.forEach(({ member, cx, hopY, scaleX, scaleY, rot }) => {
-        const lx = member.ropeOffsetX * scaleX;
+      crewPoses.forEach(({ member, cx, hopY, scaleX, scaleY, rot, spineBend }) => {
+        const lx = member.ropeOffsetX * scaleX + spineBend * 0.45;
         const ly = member.ropeOffsetY * scaleY;
         const cosR = Math.cos(rot);
         const sinR = Math.sin(rot);
         const tautX = cx + lx * cosR - ly * sinR;
         const tautY = GROUND_Y - hopY + lx * sinR + ly * cosR;
-        const slackX = cx + member.ropeOffsetX * 0.35;
-        const slackY = GROUND_Y - 5;
+        const slackX = cx + member.ropeOffsetX * 0.3;
+        const slackY = GROUND_Y - 4;
         ropePts.push({
           x: tautX + (slackX - tautX) * slackFactor,
           y: tautY + (slackY - tautY) * slackFactor,
         });
       });
 
-      // Draw slack rope behind cheering crew so it never crosses their tummies; taut rope right at paw/mouth depth
-      if (slackFactor > 0.35) {
-        drawBraidedRope(ctx, ropePts, 14 * slackFactor, t * 8);
+      if (slackFactor > 0.32) {
+        drawBraidedRope(ctx, ropePts, 15 * slackFactor, t * 7);
       }
 
-      // 4. Draw Reward Pass Card
+      // 4. Reward Pass Card
       drawRewardCard(ctx, {
         cx: cardCenterX,
         cy: cardCenterY,
         tilt: cardTilt,
         recoilY: stampRecoilY,
+        scale: cardScale,
         cafeName,
         offerLabel,
         codePreview,
         stampStatus,
         stampProgress,
         sheenProgress,
+        tensionGlint: isPulling ? Math.max(0, tugState.effort) : 0,
       });
 
-      // 5. Draw the 4 Pixar-grade characters with Disney squash-and-stretch
-      crewPoses.forEach(({ cx, hopY, scaleX, scaleY, rot, sprite, targetH }) => {
-        if (!sprite || !sprite.naturalWidth) return;
-        const aspect = sprite.naturalWidth / sprite.naturalHeight;
-        const drawH = targetH;
-        const drawW = drawH * aspect;
-
-        ctx.save();
-        ctx.translate(cx, GROUND_Y - hopY);
-        ctx.rotate(rot);
-        ctx.scale(scaleX, scaleY);
-        ctx.drawImage(sprite, -drawW * 0.5, -drawH, drawW, drawH);
-        ctx.restore();
+      // 5. Draw all 4 living, blinking, spine-articulated characters!
+      crewPoses.forEach((p) => {
+        drawLivingMascot(ctx, p.rigKey, {
+          x: p.cx,
+          y: GROUND_Y - p.hopY,
+          height: p.targetH,
+          scaleX: p.scaleX,
+          scaleY: p.scaleY,
+          rot: p.rot,
+          spineBend: p.spineBend,
+          breathe: p.breathe,
+          blink: p.blink,
+          happySquint: p.happySquint,
+        });
       });
 
-      // Draw taut rope cleanly across paw-grip & puppy-mouth depth while actively pulling!
-      if (slackFactor <= 0.35) {
-        const sag = 3.2 + (1 - Math.abs(heaveSurge)) * 3.6 + slackFactor * 14;
-        drawBraidedRope(ctx, ropePts, sag, t * 18);
+      // Taut rope over paw-grip depth while pulling + Golden Pup snout occlusion
+      if (slackFactor <= 0.32) {
+        const sag = Math.max(1.2, 6.2 - Math.max(0, tugState.effort) * 4.4) + slackFactor * 14;
+        drawBraidedRope(ctx, ropePts, sag, t * 24);
 
-        // Foreground upper-snout occlusion slice for the Golden Pup so the rope sits PHYSICALLY INSIDE his mouth!
         const dogPose = crewPoses[2];
-        if (dogPose && !dogPose.isJoyState && dogPose.sprite && dogPose.sprite.naturalWidth > 0) {
-          const sp = dogPose.sprite;
-          const aspect = sp.naturalWidth / sp.naturalHeight;
+        const dogSprite = getCachedSprite(MASCOT_RIGS['dog-pull'].src);
+        if (dogPose && !dogPose.isJoy && dogSprite) {
+          const aspect = dogSprite.naturalWidth / dogSprite.naturalHeight;
           const drawH = dogPose.targetH;
           const drawW = drawH * aspect;
-          // Crop upper snout, nose & upper lip (x: 72%..94%, y: 40%..54.8%) cleanly over the rope
-          const sx = sp.naturalWidth * 0.72;
-          const sy = sp.naturalHeight * 0.40;
-          const sw = sp.naturalWidth * 0.22;
-          const sh = sp.naturalHeight * 0.148;
-          const dx = -drawW * 0.5 + drawW * 0.72;
-          const dy = -drawH + drawH * 0.40;
-          const dw = drawW * 0.22;
-          const dh = drawH * 0.148;
-
           ctx.save();
-          ctx.translate(dogPose.cx, GROUND_Y - dogPose.hopY);
+          ctx.translate(dogPose.cx + dogPose.spineBend * 0.42, GROUND_Y - dogPose.hopY);
           ctx.rotate(dogPose.rot);
           ctx.scale(dogPose.scaleX, dogPose.scaleY);
-          ctx.drawImage(sp, sx, sy, sw, sh, dx, dy, dw, dh);
+          ctx.drawImage(
+            dogSprite,
+            dogSprite.naturalWidth * 0.72,
+            dogSprite.naturalHeight * 0.40,
+            dogSprite.naturalWidth * 0.22,
+            dogSprite.naturalHeight * 0.148,
+            -drawW * 0.5 + drawW * 0.72,
+            -drawH + drawH * 0.40,
+            drawW * 0.22,
+            drawH * 0.148
+          );
           ctx.restore();
         }
       }
 
-      // 6. Update & draw emotional particles (floating hearts, golden sparkles, effort sweat drops)
+      // 6. Cute connected speech cues during tug ("1.. 2.. HEAVE!") and on tap!
+      if (!reducedMotion && !isExiting) {
+        if (isPulling) {
+          const duckPose = crewPoses[3];
+          const label = tugState.beat === 1 ? 'Ready…' : tugState.beat === 2 ? 'Pull!' : 'Heave-ho!';
+          const cueAlpha = tugState.effort > 0.15 ? Math.min(1, tugState.effort * 1.4) : 0;
+          if (cueAlpha > 0.05) {
+            drawSpeechPill(ctx, duckPose.cx - 8, GROUND_Y - duckPose.targetH - 18, label, {
+              bg: tugState.beat === 3 ? '#F7F1E3' : '#FFFFFF',
+              color: tugState.beat === 3 ? '#966F2F' : '#1F1A17',
+              border: tugState.beat === 3 ? '#B58A42' : '#E6DFD3',
+              alpha: cueAlpha,
+              scale: 0.9 + cueAlpha * 0.1,
+            });
+          }
+        } else if (speechRef.current) {
+          const sp = speechRef.current;
+          const targetPose = crewPoses[sp.idx];
+          const alpha = Math.min(1, sp.ttl * 2.4);
+          drawSpeechPill(ctx, targetPose.cx, GROUND_Y - targetPose.targetH - 22, sp.text, {
+            bg: '#FFFFFF',
+            color: '#2D6A4F',
+            border: '#B58A42',
+            alpha,
+            scale: 0.92 + alpha * 0.08,
+          });
+        } else if (t >= PULL_END + 0.55 && t <= PULL_END + 2.15) {
+          const midX = (crewPoses[0].cx + crewPoses[1].cx) * 0.5;
+          const fade = Math.min(1, (t - (PULL_END + 0.55)) * 4, (PULL_END + 2.15 - t) * 2.5);
+          drawSpeechPill(ctx, midX, GROUND_Y - 152, 'Pass ready!', {
+            bg: '#EAF3EE',
+            color: '#2D6A4F',
+            border: 'rgba(45,106,79,0.35)',
+            alpha: Math.max(0, fade),
+            scale: 0.92 + Math.max(0, fade) * 0.08,
+          });
+        }
+      }
+
+      // 7. Floating hearts, sparkles, music notes & effort glints
       for (let i = emotes.length - 1; i >= 0; i--) {
         const p = emotes[i];
         p.life += dt;
@@ -1002,28 +1118,29 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         if (p.kind === 'sweat') {
-          p.vy += 120 * dt;
+          p.vy += 125 * dt;
         } else {
-          p.vx *= 0.96;
+          p.vx *= 0.95;
           p.x += Math.sin(p.life * 6.5 + i) * 14 * dt;
         }
         p.rot += p.vRot * dt;
-        const progress = p.life / p.maxLife;
-        const popIn = Math.min(1, progress * 5);
-        const fadeOut = progress > 0.6 ? 1 - (progress - 0.6) / 0.4 : 1;
+        const pr = p.life / p.maxLife;
+        const pop = Math.min(1, pr * 5.2);
+        const fade = pr > 0.62 ? 1 - (pr - 0.62) / 0.38 : 1;
 
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.rot);
-        ctx.scale(popIn, popIn);
-        ctx.globalAlpha = Math.max(0, fadeOut);
+        ctx.scale(pop, pop);
+        ctx.globalAlpha = Math.max(0, fade);
         if (p.kind === 'heart') drawHeart(ctx, p.size, p.color);
         else if (p.kind === 'star') drawSparkleStar(ctx, p.size, p.color);
+        else if (p.kind === 'note') drawMusicNote(ctx, p.size, p.color);
         else drawSweatDrop(ctx, p.size, p.color);
         ctx.restore();
       }
 
-      // 7. Update & draw tumbling editorial confetti
+      // 8. Tumbling warm confetti
       for (let i = confetti.length - 1; i >= 0; i--) {
         const c = confetti[i];
         c.life += dt;
@@ -1064,42 +1181,57 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
     };
   }, [spritesReady, cafeName, offerLabel, stampStatus, codePreview, autoLoop, replayToken]);
 
-  // Interactive delight: clicking any character triggers a happy giggle-hop + hearts!
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    const rect = hostRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+    const norm = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+    pointerNormRef.current = { x: Math.max(-1, Math.min(1, norm)), active: true };
+  };
+
+  const handlePointerLeave = () => {
+    pointerNormRef.current = { x: 0, active: false };
+  };
+
+  // Interactive connected giggle wave: tap any animal and the joy ripples to its neighbors!
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     const host = hostRef.current;
     if (!host) return;
     const rect = host.getBoundingClientRect();
-    const scale = Math.min(rect.width / 780, rect.height / 265);
+    const scale = Math.min(rect.width / 780, rect.height / 270);
     const offsetX = (rect.width - 780 * scale) * 0.5;
     const vx = (e.clientX - rect.left - offsetX) / scale;
 
-    // Pick closest animal within 70 virtual px
-    let closestIdx = -1;
-    let bestDist = 72;
+    let closestIdx = 0;
+    let bestDist = Infinity;
     CREW.forEach((m, idx) => {
-      const d = Math.abs(vx - m.x);
+      const d = Math.abs(vx - m.homeX);
       if (d < bestDist) {
         bestDist = d;
         closestIdx = idx;
       }
     });
-    if (closestIdx >= 0) {
-      tapPopRef.current[closestIdx] = 1;
-      tapSpawnQueueRef.current.push({
-        x: CREW[closestIdx].x,
-        y: 232 - CREW[closestIdx].joyHeight,
-      });
-    }
+
+    tapPopRef.current[closestIdx] = 1;
+    speechRef.current = { idx: closestIdx, text: CREW[closestIdx].cheerWord, ttl: 1.25 };
+    // Ripple chain-reaction hop outward to connected buddies (95ms per hop!)
+    CREW.forEach((_, idx) => {
+      if (idx !== closestIdx) {
+        tapDelayRef.current[idx] = Math.abs(idx - closestIdx) * 0.095;
+      }
+    });
   };
 
   return (
     <div
       ref={hostRef}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
       onPointerDown={handlePointerDown}
       className={`relative w-full cursor-pointer select-none overflow-hidden ${
-        compact ? 'h-[195px] sm:h-[235px]' : 'h-[235px] sm:h-[300px]'
+        compact ? 'h-[200px] sm:h-[240px]' : 'h-[240px] sm:h-[305px]'
       }`}
-      aria-label={`Animated teddy cub, tabby kitten, golden puppy, and baby duckling pulling and celebrating your ${offerLabel} pass from ${cafeName}`}
+      aria-label={`Animated teddy cub, tabby kitten, golden pup, and baby duckling working together to pull and celebrate your ${offerLabel} pass from ${cafeName}`}
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
       {!spritesReady && (

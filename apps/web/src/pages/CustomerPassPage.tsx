@@ -20,7 +20,8 @@ import {
 } from 'lucide-react';
 import { apiFetch, ApiError, formatInr, formatShortDate } from '../lib/api';
 import { getPassTheme } from '../lib/passThemes';
-import { RandomCuteFriend3D } from '../components/RandomCuteFriend3D';
+import { GuestPassRevealCeremony } from '../components/GuestPassRevealCeremony';
+import { PeekingCardBuddy, type PeekingMood } from '../components/PeekingCardBuddy';
 import { PremiumSelect } from '../components/PremiumSelect';
 
 interface GuestFormConfig {
@@ -245,6 +246,11 @@ export const CustomerPassPage: React.FC = () => {
   const [formError, setFormError] = useState('');
   const [savingPassImg, setSavingPassImg] = useState(false);
   const passQrRef = React.useRef<HTMLDivElement | null>(null);
+
+  // Connected peeking buddy reaction & 3D tactile QR pass tilt state
+  const [passBuddyBurst, setPassBuddyBurst] = useState(0);
+  const [passBuddyMsg, setPassBuddyMsg] = useState('Tap me!');
+  const [cardTilt, setCardTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
 
   // WhatsApp Join interactive animation state
   const [joinedWa, setJoinedWa] = useState(false);
@@ -651,6 +657,49 @@ export const CustomerPassPage: React.FC = () => {
   const stampRewardReady = Boolean(pass && pass.stampCardEnabled && pass.stampsCount >= pass.stampTarget);
   const useEmailFind = !formCfg.showPhone && formCfg.showEmail;
 
+  // Compute live connected form buddy mood & warm reaction bubble as guest types
+  const firstNameTyped = name.trim().split(/\s+/)[0] || '';
+  const formBuddyMood: PeekingMood = submitting
+    ? 'excited'
+    : bdayMonth && bdayDay
+      ? 'happy'
+      : phoneValid
+        ? 'happy'
+        : name.trim().length > 0 || phoneDigits.length > 0
+          ? 'typing'
+          : 'idle';
+  const formBuddyBubble = submitting
+    ? 'Unsealing pass…'
+    : formMode === 'find'
+      ? 'Welcome back!'
+      : bdayMonth && bdayDay
+        ? 'Birthday treat!'
+        : phoneValid
+          ? firstNameTyped
+            ? `Ready, ${firstNameTyped}!`
+            : 'Number verified!'
+          : firstNameTyped.length >= 2
+            ? `Hi, ${firstNameTyped}!`
+            : '';
+
+  const handlePassPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const px = (e.clientX - rect.left) / rect.width;
+    const py = (e.clientY - rect.top) / rect.height;
+    setCardTilt({
+      rx: (0.5 - py) * 5.5,
+      ry: (px - 0.5) * 6.5,
+      gx: px * 100,
+      gy: py * 100,
+      active: true,
+    });
+  };
+
+  const resetPassTilt = () => setCardTilt({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
+
   return (
     <div className="paper-grain min-h-screen bg-[#FAF7F2] px-4 py-6 text-[#1F1A17] sm:py-10">
       <div className="mx-auto w-full max-w-[420px]">
@@ -683,7 +732,15 @@ export const CustomerPassPage: React.FC = () => {
 
         {/* STAGE 1: 1-Screen Mobile Claim Form / Find Existing Pass */}
         {stage === 'form' && (
-          <div className={`ticket-pass overflow-hidden ${passTheme.headerBorder}`}>
+          <div>
+            <PeekingCardBuddy
+              character="bear"
+              mood={formBuddyMood}
+              bubbleText={formBuddyBubble}
+              burstKey={phoneValid ? 1 : 0}
+              className="h-[104px]"
+            />
+            <div className={`ticket-pass relative overflow-hidden ${passTheme.headerBorder}`}>
             {activeBanner && (
               <div className="relative h-36 w-full overflow-hidden">
                 <img src={activeBanner} alt={cafe.name} className="h-full w-full object-cover" />
@@ -1134,32 +1191,35 @@ export const CustomerPassPage: React.FC = () => {
                 </form>
               )}
             </div>
+            </div>
           </div>
         )}
 
-        {/* STAGE 2: Front-Facing 3D Celebration Friend */}
+        {/* STAGE 2: Wax-Sealed Cafe Envelope & Connected 4-Friend QR Pass Unboxing Ceremony */}
         {stage === 'animating' && pass && (
-          <div className="tb-card p-6 text-center">
-            <p className="font-display text-2xl font-semibold text-[#1F1A17]">Your pass is ready!</p>
-            <p className="mt-1 text-xs text-[#6B6056]">
-              {stampText} at {cafe.name}
-            </p>
-            <div className="mt-2">
-              <RandomCuteFriend3D key={replayToken} loop={false} onComplete={handleAnimDone} />
-            </div>
+          <div className="tb-card tb-pass-enter overflow-hidden px-4 pb-5 pt-4 text-center">
+            <GuestPassRevealCeremony
+              key={replayToken}
+              cafeName={cafe.name}
+              guestName={pass.name}
+              offerLabel={stampText}
+              couponCode={pass.couponCode}
+              loop={false}
+              onComplete={handleAnimDone}
+            />
             <button
               type="button"
               onClick={() => setStage('pass')}
               className="mx-auto mt-1 block text-xs font-medium text-[#6B6056] underline-offset-4 hover:text-[#1F1A17] hover:underline"
             >
-              Skip to pass
+              Open pass now
             </button>
           </div>
         )}
 
-        {/* STAGE 3: Perforated Reward Pass Ticket */}
+        {/* STAGE 3: Living Interactive Perforated QR Reward Pass Ticket */}
         {stage === 'pass' && pass && (
-          <div className="space-y-4">
+          <div className="tb-pass-enter space-y-4">
             {duplicateNote && (
               <div className="rounded-xl border border-[#B58A42]/30 bg-[#F7F1E3] px-4 py-2.5 text-center text-xs font-medium text-[#966F2F]">
                 {duplicateNote}
@@ -1180,7 +1240,37 @@ export const CustomerPassPage: React.FC = () => {
               </div>
             )}
 
-            <div className={`ticket-pass overflow-hidden ${passTheme.headerBorder}`}>
+            <div>
+              <PeekingCardBuddy
+                character={stampRewardReady ? 'duck' : 'cat'}
+                mood={stampRewardReady ? 'excited' : 'happy'}
+                bubbleText={passBuddyMsg}
+                burstKey={passBuddyBurst}
+                className="h-[104px]"
+              />
+
+              <div
+                onPointerMove={handlePassPointerMove}
+                onPointerLeave={resetPassTilt}
+                style={{
+                  transform: cardTilt.active
+                    ? `perspective(920px) rotateX(${cardTilt.rx.toFixed(2)}deg) rotateY(${cardTilt.ry.toFixed(2)}deg)`
+                    : 'perspective(920px) rotateX(0deg) rotateY(0deg)',
+                  transition: cardTilt.active
+                    ? 'transform 90ms ease-out'
+                    : 'transform 420ms cubic-bezier(0.23, 1, 0.32, 1)',
+                }}
+                className={`ticket-pass tb-foil-sweep relative overflow-hidden ${passTheme.headerBorder}`}
+              >
+                {/* Live warm specular foil reflection on pointer tilt */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 z-10 transition-opacity duration-300"
+                  style={{
+                    opacity: cardTilt.active ? 0.55 : 0,
+                    background: `radial-gradient(circle at ${cardTilt.gx}% ${cardTilt.gy}%, rgba(255, 244, 212, 0.38), transparent 58%)`,
+                  }}
+                />
               {activeBanner && (
                 <div className="h-24 w-full overflow-hidden">
                   <img src={activeBanner} alt="" className="h-full w-full object-cover" />
@@ -1205,7 +1295,13 @@ export const CustomerPassPage: React.FC = () => {
                     <button
                       type="button"
                       disabled={refreshingPass}
-                      onClick={() => refreshPassByPhone(pass.phone, true, { passToken: pass.passToken, code: pass.couponCode })}
+                      onClick={() => {
+                        setPassBuddyMsg('Refreshing…');
+                        setPassBuddyBurst((n) => n + 1);
+                        refreshPassByPhone(pass.phone, true, { passToken: pass.passToken, code: pass.couponCode }).then(() =>
+                          setPassBuddyMsg('All synced!')
+                        );
+                      }}
                       className="inline-flex items-center gap-1 rounded-full border border-[#E6DFD3] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#1F1A17] transition hover:border-[#B58A42]"
                       title="Refresh stamp & pass status"
                       aria-label="Refresh status"
@@ -1260,7 +1356,7 @@ export const CustomerPassPage: React.FC = () => {
               </div>
 
               <div className="ticket-perforation px-6 py-6 text-center">
-                <div ref={passQrRef} className="mx-auto inline-flex rounded-2xl border border-[#E6DFD3] bg-white p-4">
+                <div ref={passQrRef} className="tb-qr-pop mx-auto inline-flex rounded-2xl border border-[#E6DFD3] bg-white p-4 shadow-[0_12px_28px_-16px_rgba(31,26,23,0.22)]">
                   <QRCodeSVG
                     value={`CODE=${pass.couponCode}&CAFE=${cafe.slug}`}
                     size={168}
@@ -1281,6 +1377,8 @@ export const CustomerPassPage: React.FC = () => {
                       onClick={async () => {
                         await navigator.clipboard.writeText(pass.couponCode).catch(() => {});
                         setCopiedCode(true);
+                        setPassBuddyMsg('Copied!');
+                        setPassBuddyBurst((n) => n + 1);
                         setTimeout(() => setCopiedCode(false), 1800);
                       }}
                       className="rounded-lg border border-[#E6DFD3] bg-[#FAF7F2] p-1.5 text-[#6B6056] hover:border-[#B58A42] hover:text-[#1F1A17]"
@@ -1307,7 +1405,11 @@ export const CustomerPassPage: React.FC = () => {
                   <button
                     type="button"
                     disabled={savingPassImg}
-                    onClick={handleSavePassImage}
+                    onClick={async () => {
+                      await handleSavePassImage();
+                      setPassBuddyMsg('Saved!');
+                      setPassBuddyBurst((n) => n + 1);
+                    }}
                     className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-3.5 py-2 text-xs font-semibold text-[#1F1A17] transition hover:border-[#B58A42]"
                   >
                     <Download className="h-3.5 w-3.5 text-[#966F2F]" strokeWidth={1.85} />
@@ -1330,8 +1432,11 @@ export const CustomerPassPage: React.FC = () => {
                       {Array.from({ length: pass.stampTarget }, (_, idx) => (
                         <span
                           key={idx}
-                          className={`h-2.5 flex-1 rounded-full ${
-                            idx < pass.stampsCount ? 'bg-[#B58A42]' : 'bg-[#E6DFD3]'
+                          style={{ animationDelay: `${160 + idx * 55}ms` }}
+                          className={`tb-stamp-pop h-2.5 flex-1 rounded-full ${
+                            idx < pass.stampsCount
+                              ? 'bg-[#B58A42] shadow-[0_0_0_1px_rgba(181,138,66,0.3)]'
+                              : 'bg-[#E6DFD3]'
                           }`}
                         />
                       ))}
@@ -1421,6 +1526,7 @@ export const CustomerPassPage: React.FC = () => {
                 >
                   Use a different number
                 </button>
+              </div>
               </div>
             </div>
 

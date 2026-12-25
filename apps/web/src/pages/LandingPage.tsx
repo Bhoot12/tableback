@@ -22,6 +22,13 @@ import {
   LandingFooter,
   ProblemSolutionSection,
 } from './landing/LandingSections';
+import { VideoWalkthroughSection } from './landing/VideoWalkthroughSection';
+import { RoiCalculatorSection } from './landing/RoiCalculatorSection';
+import {
+  CampaignSpecimensSection,
+  ComparisonSection,
+  FormatPlaybooksSection,
+} from './landing/PlaybooksAndComparison';
 
 interface PlanRow {
   tier: 'test' | 'starter' | 'growth' | 'pro';
@@ -39,8 +46,15 @@ const FALLBACK_TIERS: PlanRow[] = [
   { tier: 'pro', name: 'Pro', priceMonthlyInr: 2000, waMarketingCap: 1000, waUtilityCap: 1500, emailCap: 3000, smsCap: 0 },
 ];
 
+const PLAN_FOOTFALL_NOTE: Record<string, string> = {
+  starter: 'Best for cozy coffee bars & bakeries under 25 table scans/day',
+  growth: 'Best for busy neighborhood cafes doing 25 to 60 scans/day',
+  pro: 'Best for high-footfall outlets & multi-floor restaurants (60+ scans/day)',
+};
+
 const NAV_LINKS = [
-  { href: '#product', label: 'Product' },
+  { href: '#walkthrough', label: 'Guide' },
+  { href: '#calculator', label: 'ROI' },
   { href: '#how-it-works', label: 'How it works' },
   { href: '#features', label: 'Features' },
   { href: '#plans', label: 'Pricing' },
@@ -48,12 +62,12 @@ const NAV_LINKS = [
 ];
 
 const EVERY_PLAN_INCLUDES = [
-  'Branded QR standee',
-  'Counter Mode & staff PIN',
-  'Birthday & win-back automations',
-  'Guest segments',
-  'Android counter app',
-  'Pay via Razorpay/UPI',
+  'Branded table QR standee studio',
+  '3-second Counter Mode & Staff PIN',
+  'Birthday & 30-day win-back automations',
+  'Smart guest CRM & segments',
+  'Android counter app (.apk)',
+  'Prepaid Razorpay & UPI billing',
 ];
 
 function previewSlug(name: string): string {
@@ -112,7 +126,6 @@ export const LandingPage: React.FC = () => {
       .finally(() => setPlansLoading(false));
   }, []);
 
-  // Close modal cleanly on Escape
   useEffect(() => {
     if (authModal === 'none' && !mobileNav) return;
     const onKey = (e: KeyboardEvent) => {
@@ -208,7 +221,7 @@ export const LandingPage: React.FC = () => {
   return (
     <div className="paper-grain min-h-screen bg-[#FAF7F2] text-[#1F1A17]">
       {/* Sticky Minimal Header */}
-      <header className="sticky top-0 z-30 border-b border-[#E6DFD3]/70 bg-[#FAF7F2]/85 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-[#E6DFD3]/80 bg-[#FAF7F2]/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4 sm:px-8">
           <a href="#product" aria-label="TableBack home" className="shrink-0">
             <BrandLogo size="md" />
@@ -298,9 +311,14 @@ export const LandingPage: React.FC = () => {
       <main>
         <HeroSection onSignup={openSignup} />
         <BuiltForStrip />
+        <VideoWalkthroughSection onSignup={openSignup} />
         <ProblemSolutionSection />
+        <RoiCalculatorSection onSignup={openSignup} />
         <HowItWorksSection />
+        <CampaignSpecimensSection />
         <FeaturesSection />
+        <FormatPlaybooksSection />
+        <ComparisonSection />
         <AudiencesSection />
 
         {/* Transparent Flat Monthly Plans */}
@@ -310,17 +328,17 @@ export const LandingPage: React.FC = () => {
           className="scroll-mt-24 mx-auto max-w-6xl px-6 py-20 sm:px-8 sm:py-24"
         >
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-widest text-[#966F2F]">
-              Pricing
+            <p className="text-sm font-semibold text-[#966F2F]">
+              Simple prepaid pricing
             </p>
             <h2
               id="plans-heading"
               className="font-display mt-2 text-3xl font-semibold tracking-tight text-[#1F1A17] sm:text-4xl"
             >
-              Simple prepaid monthly plans
+              Flat monthly plans with WhatsApp and email credits built in
             </h2>
             <p className="mt-3 text-[15px] leading-relaxed text-[#6B6056]">
-              Pay upfront via Razorpay or UPI. Every WhatsApp and email credit is included — zero hidden Meta or Brevo API bills for cafe owners.
+              Pay upfront via Razorpay or UPI with no annual contracts. Every plan bundles official WhatsApp and Brevo email credits so cafe owners never receive surprise API bills.
             </p>
           </div>
 
@@ -334,6 +352,7 @@ export const LandingPage: React.FC = () => {
             <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
               {displayPlans.map((plan) => {
                 const featured = plan.tier === 'growth';
+                const footfallNote = PLAN_FOOTFALL_NOTE[plan.tier];
                 return (
                   <div
                     key={plan.tier}
@@ -370,9 +389,11 @@ export const LandingPage: React.FC = () => {
                           / month
                         </span>
                       </div>
-                      <p className={`mt-1.5 text-xs ${featured ? 'text-[#D8CEBF]' : 'text-[#6B6056]'}`}>
-                        Prepaid flat fee &middot; zero hidden API bills
-                      </p>
+                      {footfallNote && (
+                        <p className={`mt-2 text-xs leading-relaxed ${featured ? 'text-[#D8CEBF]' : 'text-[#6B6056]'}`}>
+                          {footfallNote}
+                        </p>
+                      )}
 
                       <ul
                         className={`mt-6 space-y-3 border-t pt-6 text-sm ${
@@ -397,7 +418,7 @@ export const LandingPage: React.FC = () => {
                         </li>
                         <li className="flex items-center justify-between gap-2">
                           <span className={featured ? 'text-[#D8CEBF]' : 'text-[#6B6056]'}>
-                            Email Delivery
+                            Brevo Email Delivery
                           </span>
                           <span className="tabular-nums font-semibold">
                             {plan.emailCap.toLocaleString('en-IN')} / mo
@@ -437,8 +458,8 @@ export const LandingPage: React.FC = () => {
 
           {/* Every Plan Includes */}
           <div className="mt-12 border-t border-[#E6DFD3] pt-8 text-center">
-            <p className="text-xs font-semibold uppercase tracking-widest text-[#966F2F]">
-              Every plan includes
+            <p className="text-xs font-semibold text-[#966F2F]">
+              Included across every plan
             </p>
             <ul className="mt-5 flex flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm text-[#1F1A17]">
               {EVERY_PLAN_INCLUDES.map((feature) => (
@@ -573,7 +594,7 @@ export const LandingPage: React.FC = () => {
                       className="tb-input tabular-nums"
                       inputMode="numeric"
                       type={showPin ? 'text' : 'password'}
-                      placeholder="4–8 digits"
+                      placeholder="4 to 8 digits"
                       value={ownerPin}
                       onChange={(e) => setOwnerPin(e.target.value.replace(/\D/g, '').slice(0, 8))}
                       required
@@ -597,7 +618,7 @@ export const LandingPage: React.FC = () => {
                   Show PINs while typing
                 </label>
                 <button type="submit" disabled={authBusy} className="tb-btn-primary w-full py-3 text-sm">
-                  {authBusy ? 'Creating cafe…' : 'Create Cafe & Open Dashboard'}
+                  {authBusy ? 'Creating cafe...' : 'Create Cafe & Open Dashboard'}
                 </button>
               </form>
             ) : (
@@ -657,7 +678,7 @@ export const LandingPage: React.FC = () => {
                   </div>
                 </div>
                 <button type="submit" disabled={authBusy} className="tb-btn-espresso w-full py-3 text-sm">
-                  {authBusy ? 'Signing in…' : 'Sign in'}
+                  {authBusy ? 'Signing in...' : 'Sign in'}
                 </button>
               </form>
             )}

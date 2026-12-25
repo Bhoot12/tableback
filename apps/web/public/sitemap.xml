@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"
+  xmlns:video="http://www.google.com/schemas/sitemap-video/1.1"
+>
+  <url>
+    <loc>https://tableback-cafes.netlify.app/</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://tableback-cafes.netlify.app/images/og-tableback.png</image:loc>
+      <image:title>TableBack QR Loyalty and Digital Stamp Cards for Indian Cafes</image:title>
+      <image:caption>Brushed-brass tabletop QR standee, perforated reward ticket, and latte art</image:caption>
+    </image:image>
+    <image:image>
+      <image:loc>https://tableback-cafes.netlify.app/images/step-qr-standee.jpg</image:loc>
+      <image:title>Branded Tabletop QR Standee and Perforated Loyalty Pass</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://tableback-cafes.netlify.app/images/step-counter-redeem.jpg</image:loc>
+      <image:title>3-Second Counter Mode Redemption for Cafe Baristas</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://tableback-cafes.netlify.app/images/step-friends-return.jpg</image:loc>
+      <image:title>Automated Cafe Birthday Invites and Repeat Visits</image:title>
+    </image:image>
+    <video:video>
+      <video:thumbnail_loc>https://tableback-cafes.netlify.app/videos/tableback-guide-poster.jpg</video:thumbnail_loc>
+      <video:title>TableBack 48-Second Product Walkthrough: QR Loyalty for Indian Cafes</video:title>
+      <video:description>Step-by-step guide showing how Indian cafe guests scan a table QR standee to claim a browser reward pass, how counter staff redeem discounts and digital stamps in 3 seconds, and how automated WhatsApp birthday and win-back campaigns run on flat prepaid plans from ₹500/month.</video:description>
+      <video:content_loc>https://tableback-cafes.netlify.app/videos/tableback-guide.mp4</video:content_loc>
+      <video:duration>48</video:duration>
+      <video:publication_date>2026-12-25T05:30:00+05:30</video:publication_date>
+      <video:family_friendly>yes</video:family_friendly>
+    </video:video>
+  </url>
+  <url>
+    <loc>https://tableback-cafes.netlify.app/preview-animation</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+</urlset>

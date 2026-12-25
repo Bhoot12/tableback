@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Allow: /preview-animation
+Allow: /images/
+Allow: /videos/
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /app
+Disallow: /c/
+Disallow: /q/
+
+Sitemap: https://tableback-cafes.netlify.app/sitemap.xml

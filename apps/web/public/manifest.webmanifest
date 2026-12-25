@@ -1,11 +1,11 @@
 {
-  "name": "TableBack — Shop Loyalty & WhatsApp App",
+  "name": "TableBack — QR Loyalty & WhatsApp Retention for Indian Cafes",
   "short_name": "TableBack",
-  "description": "QR loyalty, flyers, and WhatsApp repeat-customer app for Indian shops.",
-  "start_url": "/app",
+  "description": "Branded QR reward passes, digital stamp cards, 3-second Counter Mode redemption, and automated WhatsApp & email campaigns for Indian cafes and restaurants.",
+  "start_url": "/",
   "display": "standalone",
-  "background_color": "#0B1411",
-  "theme_color": "#0B1411",
+  "background_color": "#FAF7F2",
+  "theme_color": "#FAF7F2",
   "icons": [
     {
       "src": "/icon-192.png",

@@ -1,8 +1,19 @@
-# TableBack
+# TableBack — QR Loyalty, Digital Stamp Cards & WhatsApp Marketing for Indian Cafes
 
-Multi-tenant QR loyalty, repeat-visit automation, and messaging SaaS built for Indian cafes.
+**Live Website:** [https://tableback-cafes.netlify.app](https://tableback-cafes.netlify.app/)  
+**Interactive 3D Reward Pass Preview:** [https://tableback-cafes.netlify.app/preview-animation](https://tableback-cafes.netlify.app/preview-animation)  
+**48-Second Product Walkthrough Video:** [Watch Studio Guide (1080p MP4)](https://tableback-cafes.netlify.app/videos/tableback-guide.mp4)
 
-## Quick Start (Windows / Mac / Linux)
+TableBack turns first-time cafe, bakery, chai bar, and restaurant guests into weekly regulars. Place a branded tabletop QR standee at each table or billing counter: guests claim a browser-based reward pass in 20 seconds (zero app downloads), baristas verify discounts and punch digital stamp cards in 3 seconds with Counter Mode, and automated WhatsApp birthday, Diwali, Holi, and 30-day win-back campaigns run on one flat prepaid monthly plan starting at ₹500/month.
+
+## Why Indian Cafes Choose TableBack
+
+- **Zero App Downloads for Guests:** Browser-based perforated QR reward passes and digital stamp cards open directly from a standard phone camera.
+- **3-Second Counter Mode + Android App:** Separate Staff PIN keeps owner billing, customer lists, and campaign settings private while counter staff verify rewards rapidly alongside Petpooja, Posist, SlickPOS, DotPe, or manual registers.
+- **Bundled WhatsApp & Email Credits:** Flat prepaid monthly plans via Razorpay or UPI (**Starter ₹500/mo**, **Growth ₹1,000/mo**, **Pro ₹2,000/mo**) include official WhatsApp and Brevo email quotas with zero Meta Business API setup for cafe owners.
+- **Automated Repeat-Visit Triggers:** 7-day pre-birthday invitations, birthday-morning reminders, festival menu drops, and 30-day quiet-guest win-back nudges with one-tap opt-out suppression.
+
+## Quick Start (Local Development)
 
 ```bash
 npm install
@@ -14,27 +25,9 @@ Or on Windows, double-click **`start.bat`**.
 - **Web App:** `http://localhost:5173`
 - **API Server:** `http://localhost:4000` (`GET /api/health`)
 
-## Seeded Demo Portals
-
-| Cafe | Slug | Plan | Customer QR | Owner Panel (PIN) | Cashier Mode (PIN) |
-| --- | --- | --- | --- | --- | --- |
-| Brew & Bean Roasters | `brewbean` | Growth ₹1,000/mo | `/c/brewbean?table=T04` | `/c/brewbean/owner` (`1234`) | `/c/brewbean/cashier` (`0000`) |
-| Chai & Samosa Co. | `chaihub` | Starter ₹500/mo | `/c/chaihub?table=T01` | `/c/chaihub/owner` (`2222`) | `/c/chaihub/cashier` (`0000`) |
-| Crumb & Crust Bakehouse | `crumbcrust` | Pro ₹2,000/mo | `/c/crumbcrust?table=T02` | `/c/crumbcrust/owner` (`3333`) | `/c/crumbcrust/cashier` (`0000`) |
-
-- **Super-Admin Command Center:** `/admin`
-  - Email: `admin@tableback.in`
-  - Password: `TableBackAdmin@2026`
-
 ## Scripts
 
 - `npm run dev` — Run API and Vite dev servers together
 - `npm run build` — Build both `apps/api` and `apps/web`
-- `npm test` — Run Vitest verification suite (8+ core invariants)
-- `npm run seed` — Reset/ensure demo seed data in local SQLite
-
-## Architecture Highlights
-
-- **Zero-Compilation Local DB:** Uses Node's built-in `node:sqlite` (`DatabaseSync`) with WAL mode and atomic `BEGIN IMMEDIATE` quota transactions.
-- **Production DB Ready:** See `supabase/schema.sql` for PostgreSQL schema, RLS policies, atomic `consume_quota()` RPC, and `pg_cron` schedule.
-- **Strict Identity & Billing Separation:** Platform owner's number/inbox is never used for cafe messaging. Every cafe connects its own Meta WABA (Embedded Signup v5 / Graph v26.0), Brevo/Gmail SMTP/OAuth, and SIM 1-tap or DLT SMS credentials (encrypted with AES-256-GCM).
+- `npm test` — Run API verification test suite
+- `npm run seed` — Reset or ensure demo seed data in local SQLite

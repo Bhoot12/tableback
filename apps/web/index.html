@@ -1,32 +1,361 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-IN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#FAF7F2" />
+
+    <!-- Primary SEO Meta -->
+    <title>TableBack | QR Loyalty &amp; WhatsApp Retention for Indian Cafes</title>
+    <meta
+      name="description"
+      content="QR loyalty passes, digital stamp cards, 3-second Counter Mode, and automated WhatsApp birthday &amp; win-back campaigns for Indian cafes. Plans from ₹500/month."
+    />
+    <meta
+      name="keywords"
+      content="QR loyalty program for cafes India, cafe loyalty software India, digital stamp card for coffee shops, restaurant customer retention software India, WhatsApp loyalty program for restaurants India, no-app QR reward pass, cafe birthday campaign automation, table QR standee loyalty, Reelo alternative India, affordable cafe loyalty app, bakery loyalty card India, coffee shop repeat customer software"
+    />
+    <meta name="author" content="TableBack" />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    />
+    <meta name="geo.region" content="IN" />
+    <meta name="geo.placename" content="India" />
+
+    <!-- Canonical & Hreflang -->
+    <link rel="canonical" href="https://tableback-cafes.netlify.app/" />
+    <link rel="alternate" hreflang="en-in" href="https://tableback-cafes.netlify.app/" />
+    <link rel="alternate" hreflang="x-default" href="https://tableback-cafes.netlify.app/" />
+
+    <!-- Icons & PWA Manifest -->
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <title>TableBack &mdash; QR Loyalty for Indian Cafes &amp; Restaurants</title>
+
+    <!-- Open Graph / Social Discovery -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TableBack" />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:url" content="https://tableback-cafes.netlify.app/" />
     <meta
-      name="description"
-      content="Turn first-time guests into regulars with branded QR reward passes, digital stamp cards, 3-second Counter Mode redemption, and automated birthday &amp; win-back campaigns via WhatsApp and email on one prepaid monthly plan."
+      property="og:title"
+      content="TableBack | Turn First-Time Cafe Guests into Weekly Regulars"
     />
-    <meta property="og:title" content="TableBack &mdash; QR Loyalty for Indian Cafes &amp; Restaurants" />
     <meta
       property="og:description"
-      content="Branded QR loyalty passes, stamp cards, Counter Mode staff redemption, and automated birthday, festival, and win-back campaigns for Indian cafes, bakeries, and restaurants. Prepaid monthly plans via Razorpay/UPI."
+      content="Branded QR loyalty passes, digital stamp cards, 3-second Counter Mode staff redemption, and automated WhatsApp birthday, festival, and win-back campaigns for Indian cafes and restaurants. Plans from ₹500/month via Razorpay/UPI."
     />
-    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://tableback-cafes.netlify.app/images/og-tableback.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="TableBack brushed-brass tabletop QR standee, perforated cafe loyalty card, and latte art on warm linen"
+    />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="TableBack | QR Loyalty &amp; WhatsApp Retention for Indian Cafes"
+    />
+    <meta
+      name="twitter:description"
+      content="No-app QR reward passes, digital stamp cards, 3-second Counter Mode, and bundled WhatsApp &amp; email campaigns from ₹500/month."
+    />
+    <meta name="twitter:image" content="https://tableback-cafes.netlify.app/images/og-tableback.png" />
+    <meta
+      name="twitter:image:alt"
+      content="TableBack QR Loyalty and Digital Stamp Cards for Indian Cafes"
+    />
+
+    <!-- Performance Preloads -->
+    <link rel="preload" as="image" href="/images/hero-cafe-bg.jpg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+
+    <!-- Structured Data (Google Rich Results: Organization, SoftwareApplication, HowTo, VideoObject, FAQPage) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://tableback-cafes.netlify.app/#organization",
+            "name": "TableBack",
+            "url": "https://tableback-cafes.netlify.app/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://tableback-cafes.netlify.app/icon-512.png",
+              "width": 512,
+              "height": 512
+            },
+            "description": "QR loyalty, digital stamp cards, 3-second Counter Mode redemption, and automated WhatsApp and email repeat-visit campaigns built for independent Indian cafes, bakeries, and restaurants.",
+            "areaServed": {
+              "@type": "Country",
+              "name": "India"
+            },
+            "sameAs": [
+              "https://github.com/Bhoot12/tableback"
+            ]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://tableback-cafes.netlify.app/#website",
+            "url": "https://tableback-cafes.netlify.app/",
+            "name": "TableBack",
+            "inLanguage": "en-IN",
+            "publisher": {
+              "@id": "https://tableback-cafes.netlify.app/#organization"
+            }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://tableback-cafes.netlify.app/#software",
+            "name": "TableBack",
+            "applicationCategory": "BusinessApplication",
+            "applicationSubCategory": "Restaurant and Cafe QR Loyalty & WhatsApp Retention SaaS",
+            "operatingSystem": "Web, Android",
+            "url": "https://tableback-cafes.netlify.app/",
+            "image": "https://tableback-cafes.netlify.app/images/og-tableback.png",
+            "description": "Turn first-time Indian cafe guests into regulars with branded table QR standees, browser-based digital stamp cards, 3-second Counter Mode redemption, and bundled WhatsApp and email campaigns starting at ₹500 per month.",
+            "featureList": [
+              "No-app browser QR reward passes",
+              "Paperless digital stamp cards",
+              "3-second Counter Mode pass scanner with Staff PIN isolation",
+              "Dedicated Android Counter App (.apk)",
+              "Automated 7-day pre-birthday and birthday invitations",
+              "30-day quiet guest win-back nudges",
+              "Bundled official WhatsApp and Brevo email credits",
+              "Table-wise QR standee studio and scan analytics",
+              "Works alongside Petpooja, Posist, or any POS without lock-in"
+            ],
+            "offers": {
+              "@type": "AggregateOffer",
+              "priceCurrency": "INR",
+              "lowPrice": "500",
+              "highPrice": "2000",
+              "offerCount": "3",
+              "offers": [
+                {
+                  "@type": "Offer",
+                  "name": "TableBack Starter Plan",
+                  "price": "500",
+                  "priceCurrency": "INR",
+                  "availability": "https://schema.org/InStock",
+                  "description": "Flat prepaid monthly plan including 200 WhatsApp Marketing Campaigns, 300 WhatsApp Pass Receipts, and 500 Brevo Emails."
+                },
+                {
+                  "@type": "Offer",
+                  "name": "TableBack Growth Plan",
+                  "price": "1000",
+                  "priceCurrency": "INR",
+                  "availability": "https://schema.org/InStock",
+                  "description": "Most popular flat prepaid monthly plan including 450 WhatsApp Marketing Campaigns, 600 WhatsApp Pass Receipts, and 1,500 Brevo Emails."
+                },
+                {
+                  "@type": "Offer",
+                  "name": "TableBack Pro Plan",
+                  "price": "2000",
+                  "priceCurrency": "INR",
+                  "availability": "https://schema.org/InStock",
+                  "description": "High-footfall flat prepaid monthly plan including 1,000 WhatsApp Marketing Campaigns, 1,500 WhatsApp Pass Receipts, and 3,000 Brevo Emails."
+                }
+              ]
+            }
+          },
+          {
+            "@type": "VideoObject",
+            "@id": "https://tableback-cafes.netlify.app/#walkthrough-video",
+            "name": "TableBack 48-Second Product Guide: QR Loyalty for Indian Cafes",
+            "description": "Studio product walkthrough demonstrating how cafe guests scan a tabletop QR standee in 20 seconds, how counter staff redeem discounts and digital stamps in 3 seconds, and how automated WhatsApp birthday, Diwali, and win-back campaigns bring regulars back.",
+            "thumbnailUrl": [
+              "https://tableback-cafes.netlify.app/videos/tableback-guide-poster.jpg"
+            ],
+            "contentUrl": "https://tableback-cafes.netlify.app/videos/tableback-guide.mp4",
+            "embedUrl": "https://tableback-cafes.netlify.app/#walkthrough",
+            "uploadDate": "2026-12-25T05:30:00+05:30",
+            "duration": "PT48S",
+            "inLanguage": "en-IN",
+            "publisher": {
+              "@id": "https://tableback-cafes.netlify.app/#organization"
+            }
+          },
+          {
+            "@type": "HowTo",
+            "@id": "https://tableback-cafes.netlify.app/#howto",
+            "name": "How to set up a QR loyalty program for your Indian cafe in 10 minutes",
+            "description": "Four practical steps to launch table QR standees, digital stamp cards, Counter Mode redemption, and automated WhatsApp repeat-visit campaigns with TableBack.",
+            "totalTime": "PT10M",
+            "step": [
+              {
+                "@type": "HowToStep",
+                "position": 1,
+                "name": "Print your branded table QR standee",
+                "text": "Create your cafe account, add your logo and welcome offer, generate unique QR codes per table, and place printed standees on tables or the billing counter.",
+                "image": "https://tableback-cafes.netlify.app/images/step-qr-standee.jpg"
+              },
+              {
+                "@type": "HowToStep",
+                "position": 2,
+                "name": "Baristas redeem passes in 3 seconds",
+                "text": "Counter staff sign into Counter Mode with their dedicated Staff PIN on any phone or the Android counter app to verify welcome discounts and punch digital visit stamps.",
+                "image": "https://tableback-cafes.netlify.app/images/step-counter-redeem.jpg"
+              },
+              {
+                "@type": "HowToStep",
+                "position": 3,
+                "name": "Birthday and festival invites run on schedule",
+                "text": "TableBack sends automated birthday invites 7 days early and on the day itself, alongside Diwali, Holi, and 30-day quiet guest win-back nudges using bundled WhatsApp and email credits.",
+                "image": "https://tableback-cafes.netlify.app/images/step-friends-return.jpg"
+              },
+              {
+                "@type": "HowToStep",
+                "position": 4,
+                "name": "Measure repeat visits by table and segment",
+                "text": "Track top-scanning tables, verified pass redemptions, and prepaid credit usage from the calm TableBack owner dashboard.",
+                "image": "https://tableback-cafes.netlify.app/images/step-craft-growth.jpg"
+              }
+            ]
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://tableback-cafes.netlify.app/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Do my cafe guests need to download an app to collect loyalty stamps?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Guests scan your tabletop or counter QR standee with their standard smartphone camera and receive a branded reward pass directly in their browser in about 20 seconds. Zero Play Store or App Store downloads are required."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Do I need my own WhatsApp Business API, Meta approval, or Brevo account?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. TableBack bundles official WhatsApp campaign credits, WhatsApp pass receipts, and Brevo email credits directly inside your flat monthly plan. Cafe owners never enter API keys or receive surprise Meta invoices."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does TableBack work alongside Petpooja, Posist, or a manual billing desk?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. TableBack runs independently alongside Petpooja, Posist, SlickPOS, DotPe, or a simple cash register. Staff verify rewards in Counter Mode on any phone or Android tablet in 3 seconds and apply the discount during billing with zero POS lock-in."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How much does TableBack cost compared to other Indian restaurant loyalty software?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "TableBack uses flat prepaid monthly tiers: Starter at ₹500/month, Growth at ₹1,000/month, and Pro at ₹2,000/month via Razorpay or UPI. Unlike enterprise suites charging ₹20,000 to ₹39,000 per year upfront, you can start small and scale month to month."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do counter staff redeem a customer reward pass or add a visit stamp?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Cashiers sign in with their dedicated Staff PIN in Counter Mode, scan the guest's QR pass (or type the short pass code), and confirm redemption in about 3 seconds. Both welcome discounts and digital stamp progress update right away."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can my counter staff see my revenue analytics, customer phone list, or billing settings?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "No. Every cafe sets two separate PINs during signup: an Owner PIN for analytics, guest segments, campaigns, and billing, and a Staff PIN restricted strictly to Counter Mode pass redemption."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "What types of cafe offers and digital stamp cards can I configure?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "You can launch a percentage discount (such as 20% off your next visit), a flat ₹ discount (such as ₹100 off bills over ₹500), or a free signature item. You can also turn on a digital punch card like collect 5 visits for a free iced coffee."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do automated birthday and quiet-guest win-back campaigns work?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "When guests claim their first pass, they pick their birthday day and month. TableBack sends a birthday invite 7 days early and on the day itself, and lets you nudge guests who have been inactive for 30 days or more."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I track which tables in my cafe generate the most QR scans?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Inside the Table QR Studio, you can create individual QR codes for each table, counter, or takeaway bag insert and print matching standees. Your owner overview ranks your top-scanning tables automatically."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How do guests opt out or unsubscribe from WhatsApp and email messages?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Every guest can reply STOP on WhatsApp or tap the unsubscribe link on their pass or email. TableBack immediately moves them into the opted-out suppression list so future promotional broadcasts skip them."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Is Indian DLT SMS supported if I want SMS in addition to WhatsApp and email?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Starter, Growth, and Pro plans focus on high-open-rate WhatsApp and email by default, while Indian DLT-compliant SMS credits are available as an optional add-on when your outlet needs SMS reach."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Is there a dedicated Android app for my billing counter?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. You can download the TableBack Android counter APK directly from this website and install it on your billing desk phone or tablet for one-tap Counter Mode access."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body class="bg-[#FAF7F2] text-[#1F1A17] antialiased selection:bg-[#F7F1E3] selection:text-[#1F1A17]">
-    <div id="root"></div>
+    <div id="root">
+      <!-- Crawl-ready semantic HTML shell (replaced cleanly by React on client load) -->
+      <main style="max-width:72rem;margin:0 auto;padding:3rem 1.5rem;font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#1F1A17;">
+        <p style="font-weight:600;color:#966F2F;">TableBack &middot; QR Loyalty &amp; WhatsApp Retention for Indian Cafes</p>
+        <h1 style="font-family:'Fraunces',Georgia,serif;font-size:2.75rem;line-height:1.1;margin-top:0.75rem;">
+          Turn first-time cafe guests into weekly regulars.
+        </h1>
+        <p style="margin-top:1rem;max-width:44rem;line-height:1.6;color:#6B6056;">
+          Place a branded QR standee on every table or billing counter. Guests unlock a browser reward pass in 20 seconds without installing an app, while TableBack runs digital stamp cards, 3-second Counter Mode staff redemption, automated birthday invitations, festival offers, and 30-day quiet guest win-back campaigns on one flat monthly plan starting at ₹500.
+        </p>
+        <section style="margin-top:2rem;">
+          <h2>Flat Prepaid Monthly Plans for Indian Cafes &amp; Restaurants</h2>
+          <ul>
+            <li><strong>Starter (₹500/month):</strong> 200 WhatsApp Marketing Campaigns, 300 WhatsApp Pass Receipts, 500 Brevo Emails, optional Indian DLT SMS add-on.</li>
+            <li><strong>Growth (₹1,000/month):</strong> 450 WhatsApp Marketing Campaigns, 600 WhatsApp Pass Receipts, 1,500 Brevo Emails, optional Indian DLT SMS add-on.</li>
+            <li><strong>Pro (₹2,000/month):</strong> 1,000 WhatsApp Marketing Campaigns, 1,500 WhatsApp Pass Receipts, 3,000 Brevo Emails, optional Indian DLT SMS add-on.</li>
+          </ul>
+        </section>
+        <section style="margin-top:2rem;">
+          <h2>Built for Specialty Cafes, Bakeries, Chai Bars &amp; Restaurants Across India</h2>
+          <p>
+            Works alongside Petpooja, Posist, SlickPOS, DotPe, or any manual billing register with zero Meta Business API setup. Designed for neighborhood coffee shops and restaurants across Bengaluru, Mumbai, Delhi NCR, Pune, Hyderabad, Chennai, Jaipur, Kolkata, Ahmedabad, and Goa.
+          </p>
+        </section>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

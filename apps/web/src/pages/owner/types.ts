@@ -163,6 +163,23 @@ export interface OutboxRow {
   createdAt: string;
 }
 
+export interface AutomationsConfig {
+  welcomeEnabled: boolean;
+  ownerConsentEnabled: boolean;
+  bday7Enabled: boolean;
+  bday7Template: string;
+  bday7ImageUrl: string | null;
+  bday0Enabled: boolean;
+  bday0Template: string;
+  bday0ImageUrl: string | null;
+  winbackEnabled: boolean;
+  winbackDays: 30 | 45;
+  winbackTemplate: string;
+  winbackImageUrl: string | null;
+  communityPostText: string;
+  communityPostImageUrl: string | null;
+}
+
 export function extractCode(raw: string): string {
   const up = raw.trim().toUpperCase();
   if (up.includes('CODE=')) return up.split('CODE=')[1].split('&')[0].trim();

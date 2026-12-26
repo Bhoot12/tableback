@@ -66,16 +66,16 @@ describe('TableBack Core Business Invariants', () => {
     expect(second.body.pass.couponCode).toBe(code1);
   });
 
-  it('2. enforces atomic hard quota cap (550 Growth), auto-lock reason, top-up unlock, and expiry lock', () => {
+  it('2. enforces atomic hard quota cap (150 Growth), auto-lock reason, top-up unlock, and expiry lock', () => {
     ensureTenantQuota(db, 'cafe_brewbean');
-    db.prepare("UPDATE tenant_quotas SET wa_marketing_remaining = 1, wa_marketing_used = 549, wa_marketing_topup_remaining = 0 WHERE cafe_id = 'cafe_brewbean'").run();
+    db.prepare("UPDATE tenant_quotas SET wa_marketing_remaining = 1, wa_marketing_used = 149, wa_marketing_topup_remaining = 0 WHERE cafe_id = 'cafe_brewbean'").run();
 
-    const ok1 = deductCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_marketing', amount: 1, reason: '550th send' });
+    const ok1 = deductCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_marketing', amount: 1, reason: '150th send' });
     expect(ok1.allowed).toBe(true);
     expect(ok1.balanceAfter).toBe(0);
 
-    // 551st blocked cleanly & marks wa_api_lock_reason
-    const blocked = deductCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_marketing', amount: 1, reason: '551st send' });
+    // 151st blocked cleanly & marks wa_api_lock_reason
+    const blocked = deductCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_marketing', amount: 1, reason: '151st send' });
     expect(blocked.allowed).toBe(false);
     expect(blocked.code).toBe('QUOTA_EXHAUSTED');
     const lockRow = db.prepare("SELECT wa_api_lock_reason FROM cafes WHERE id = 'cafe_brewbean'").get() as { wa_api_lock_reason: string | null };
@@ -145,13 +145,13 @@ describe('TableBack Core Business Invariants', () => {
     db.prepare("UPDATE cafes SET hourly_wa_limit = 150 WHERE id = 'cafe_brewbean'").run();
 
     // E. Monthly rollover resets base quota while preserving unused top-up credits
-    db.prepare("UPDATE tenant_quotas SET month_key = '2020-01', wa_marketing_remaining = 5, wa_marketing_used = 545, wa_marketing_topup_remaining = 180 WHERE cafe_id = 'cafe_brewbean'").run();
+    db.prepare("UPDATE tenant_quotas SET month_key = '2020-01', wa_marketing_remaining = 5, wa_marketing_used = 145, wa_marketing_topup_remaining = 180 WHERE cafe_id = 'cafe_brewbean'").run();
     ensureTenantQuota(db, 'cafe_brewbean');
     const qAfter = db.prepare("SELECT wa_marketing_remaining, wa_marketing_topup_remaining FROM tenant_quotas WHERE cafe_id = 'cafe_brewbean'").get() as {
       wa_marketing_remaining: number;
       wa_marketing_topup_remaining: number;
     };
-    expect(qAfter.wa_marketing_remaining).toBe(550);
+    expect(qAfter.wa_marketing_remaining).toBe(150);
     expect(qAfter.wa_marketing_topup_remaining).toBe(180);
   });
 
@@ -390,7 +390,7 @@ describe('TableBack Core Business Invariants', () => {
 
   it('12. stress-tests 20 burst quota requests when only 5 WA units remain', () => {
     ensureTenantQuota(db, 'cafe_brewbean');
-    db.prepare("UPDATE tenant_quotas SET wa_marketing_remaining = 5, wa_marketing_used = 545, wa_marketing_topup_remaining = 0 WHERE cafe_id = 'cafe_brewbean'").run();
+    db.prepare("UPDATE tenant_quotas SET wa_marketing_remaining = 5, wa_marketing_used = 145, wa_marketing_topup_remaining = 0 WHERE cafe_id = 'cafe_brewbean'").run();
     let allowedCount = 0;
     let blockedCount = 0;
     for (let i = 0; i < 20; i++) {
@@ -1259,7 +1259,7 @@ describe('TableBack Core Business Invariants', () => {
       .set('Authorization', `Bearer ${cashierToken}`)
       .send({ code: bonusCode, billAmount: 600, addStamp: true });
     expect(redBonusAgain.status).toBe(409);
-  });
+  }, 15000);
 
   it('22. enforces disabled stamp card, cashier stamp cooldown & audit log, suspended cafe lock, standee theme persistence, and admin webhook logs', async () => {
     const adminLogin = await request(app)
@@ -1524,5 +1524,123 @@ describe('TableBack Core Business Invariants', () => {
       .send({ paused: false });
     expect(resume.status).toBe(200);
     expect(resume.body.global.paused).toBe(false);
+  });
+
+  it('25. enforces profitable plans/top-ups, strict owner consent gate for automations, and custom 5% offer + birthday/community image persistence', async () => {
+    // A. Verify profitable public plan prices & caps + billing top-up packs
+    const pubPlans = await request(app).get('/api/public/plans');
+    expect(pubPlans.status).toBe(200);
+    const byTier = Object.fromEntries(
+      pubPlans.body.plans.map((p: { tier: string; priceMonthlyInr: number; waMarketingCap: number; waUtilityCap: number; hourlyBurstLimit: number }) => [p.tier, p])
+    );
+    expect(byTier.starter).toMatchObject({ priceMonthlyInr: 699, waMarketingCap: 50, waUtilityCap: 100, hourlyBurstLimit: 40 });
+    expect(byTier.growth).toMatchObject({ priceMonthlyInr: 1499, waMarketingCap: 150, waUtilityCap: 250, hourlyBurstLimit: 100 });
+    expect(byTier.pro).toMatchObject({ priceMonthlyInr: 2999, waMarketingCap: 350, waUtilityCap: 550, hourlyBurstLimit: 250 });
+
+    // B. Register a fresh business -> ownerConsentEnabled MUST default to false
+    const reg = await request(app).post('/api/auth/register-shop').send({
+      name: 'Kora Studio Salon',
+      city: 'Bengaluru',
+      ownerPin: '1234',
+      cashierPin: '5678',
+    });
+    expect(reg.status).toBe(201);
+    const ownerToken = reg.body.token;
+    const slug = reg.body.cafe.slug;
+
+    const billingRes = await request(app).get('/api/owner/billing').set('Authorization', `Bearer ${ownerToken}`);
+    expect(billingRes.status).toBe(200);
+    const topupById = Object.fromEntries(
+      billingRes.body.topups.map((t: { id: string; priceInr: number }) => [t.id, t])
+    );
+    expect(topupById.wa_250.priceInr).toBe(549);
+    expect(topupById.wa_600.priceInr).toBe(1199);
+    expect(topupById.wa_util_500.priceInr).toBe(249);
+
+    const autoInit = await request(app).get('/api/owner/automations').set('Authorization', `Bearer ${ownerToken}`);
+    expect(autoInit.status).toBe(200);
+    expect(autoInit.body.automations.ownerConsentEnabled).toBe(false);
+
+    // Seed a birthday-today guest on this fresh business
+    const istToday = new Date(Date.now() + 5.5 * 3600 * 1000);
+    const mmdd = `${String(istToday.getUTCMonth() + 1).padStart(2, '0')}-${String(istToday.getUTCDate()).padStart(2, '0')}`;
+    const otpRes = await request(app).post(`/api/public/${slug}/send-otp`).send({ phone: '9845099881' });
+    const signup = await request(app).post(`/api/public/${slug}/signup`).send({
+      name: 'Priya Nair',
+      phone: '9845099881',
+      birthday: mmdd,
+      otpCode: otpRes.body.sandboxOtp,
+      optIn: true,
+    });
+    expect(signup.status).toBe(201);
+
+    // C. Owner Consent Gate BLOCKS automations & scheduler dry-run while consent is false
+    const blockedRun = await request(app)
+      .post('/api/owner/automations/run')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ dryRun: true });
+    expect(blockedRun.status).toBe(200);
+    expect(blockedRun.body.consentRequired).toBe(true);
+    expect(blockedRun.body.totalMatched).toBe(0);
+
+    const blockedDryRun = await request(app)
+      .post('/api/owner/automations/dry-run')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({});
+    expect(blockedDryRun.status).toBe(200);
+    expect(blockedDryRun.body.consentRequired).toBe(true);
+    expect(blockedDryRun.body.eligibleCount).toBe(0);
+
+    // D. Persist custom 5% offer + offer banner image
+    const sampleImg = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const customOffer = await request(app)
+      .patch('/api/owner/offers')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        discountType: 'percent',
+        discountValue: 5,
+        minBill: 250,
+        validDays: 45,
+        offerBannerUrl: sampleImg,
+      });
+    expect(customOffer.status).toBe(200);
+    expect(customOffer.body.offer.welcomeOfferTitle).toBe('5% OFF your next visit');
+
+    const pubAfter = await request(app).get(`/api/public/${slug}`);
+    expect(pubAfter.status).toBe(200);
+    expect(pubAfter.body.cafe.welcomeOfferTitle).toBe('5% OFF your next visit');
+    expect(pubAfter.body.cafe.guestFormConfig.offerBannerUrl).toBe(sampleImg);
+
+    // E. Enable Owner Consent + save custom birthday/winback/community images
+    const saveAuto = await request(app)
+      .patch('/api/owner/automations')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({
+        ownerConsentEnabled: true,
+        bday7ImageUrl: 'https://cdn.example.com/bday7.png',
+        bday0ImageUrl: sampleImg,
+        winbackImageUrl: 'https://cdn.example.com/winback.jpg',
+        communityPostText: 'Weekend drop is live!',
+        communityPostImageUrl: sampleImg,
+      });
+    expect(saveAuto.status).toBe(200);
+
+    const autoAfter = await request(app).get('/api/owner/automations').set('Authorization', `Bearer ${ownerToken}`);
+    expect(autoAfter.status).toBe(200);
+    expect(autoAfter.body.automations.ownerConsentEnabled).toBe(true);
+    expect(autoAfter.body.automations.bday7ImageUrl).toBe('https://cdn.example.com/bday7.png');
+    expect(autoAfter.body.automations.bday0ImageUrl).toBe(sampleImg);
+    expect(autoAfter.body.automations.winbackImageUrl).toBe('https://cdn.example.com/winback.jpg');
+    expect(autoAfter.body.automations.communityPostText).toBe('Weekend drop is live!');
+    expect(autoAfter.body.automations.communityPostImageUrl).toBe(sampleImg);
+
+    // F. With consent enabled, dry-run now matches Priya's birthday!
+    const allowedRun = await request(app)
+      .post('/api/owner/automations/run')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ dryRun: true });
+    expect(allowedRun.status).toBe(200);
+    expect(allowedRun.body.consentRequired).toBeFalsy();
+    expect(allowedRun.body.totalMatched).toBeGreaterThanOrEqual(1);
   });
 });

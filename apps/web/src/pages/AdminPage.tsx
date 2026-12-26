@@ -28,9 +28,9 @@ import { apiFetch, ApiError, formatInr, formatShortDate, getToken, setToken } fr
 
 const PLAN_OPTIONS = [
   { value: 'test', label: 'Test Pass (₹5)' },
-  { value: 'starter', label: 'Starter (₹500)' },
-  { value: 'growth', label: 'Growth (₹1,000)' },
-  { value: 'pro', label: 'Pro (₹2,000)' },
+  { value: 'starter', label: 'Starter (₹699)' },
+  { value: 'growth', label: 'Growth (₹1,499)' },
+  { value: 'pro', label: 'Pro (₹2,999)' },
 ];
 
 const WA_MODE_OPTIONS = [
@@ -625,7 +625,7 @@ export const AdminPage: React.FC = () => {
       <div className="flex min-h-screen items-center justify-center bg-[#0D241C] px-5 py-10 text-[#0D241C]">
         <div className="w-full max-w-sm rounded-2xl border border-[#D7DDD5]/20 bg-white p-7 shadow-2xl sm:p-8">
           <BrandLogo size="sm" subtext="Founder Console" />
-          <h1 className="font-display mt-6 text-3xl font-normal text-[#0D241C]">Admin sign in</h1>
+          <h1 className="font-display mt-6 text-3xl font-bold text-[#0D241C]">Admin sign in</h1>
           <p className="mt-1 text-xs text-[#465850]">
             Restricted to TableBack administrators.
           </p>
@@ -775,25 +775,25 @@ export const AdminPage: React.FC = () => {
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                 <div className="tb-card p-5">
                   <p className="text-xs text-[#465850]">Active Cafes</p>
-                  <p className="font-display tabular-nums mt-1 text-3xl font-normal text-[#0D241C]">
+                  <p className="font-display tabular-nums mt-1 text-3xl font-bold text-[#0D241C]">
                     {adminKpis.activeCafes} <span className="font-sans text-sm font-normal text-[#465850]">/ {adminKpis.totalCafes}</span>
                   </p>
                 </div>
                 <div className="tb-card p-5">
                   <p className="text-xs text-[#465850]">Est. Monthly MRR</p>
-                  <p className="font-display tabular-nums mt-1 text-3xl font-normal text-[#146C43]">
+                  <p className="font-display tabular-nums mt-1 text-3xl font-bold text-[#146C43]">
                     {formatInr(adminKpis.mrrInr)}
                   </p>
                 </div>
                 <div className="tb-card p-5">
                   <p className="text-xs text-[#465850]">Pending UPI Approvals</p>
-                  <p className="font-display tabular-nums mt-1 text-3xl font-normal text-[#B45309]">
+                  <p className="font-display tabular-nums mt-1 text-3xl font-bold text-[#B45309]">
                     {adminKpis.pendingUpiCount}
                   </p>
                 </div>
                 <div className="tb-card p-5">
                   <p className="text-xs text-[#465850]">Total Messages Logged</p>
-                  <p className="font-display tabular-nums mt-1 text-3xl font-normal text-[#0D241C]">
+                  <p className="font-display tabular-nums mt-1 text-3xl font-bold text-[#0D241C]">
                     {adminKpis.totalMessages.toLocaleString('en-IN')}
                   </p>
                 </div>
@@ -801,7 +801,7 @@ export const AdminPage: React.FC = () => {
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h1 className="font-display text-2xl font-normal">Cafes ({cafes.length})</h1>
+              <h1 className="font-display text-2xl font-bold">Cafes ({cafes.length})</h1>
               <button
                 type="button"
                 onClick={() => setShowCreate((v) => !v)}
@@ -1000,7 +1000,7 @@ export const AdminPage: React.FC = () => {
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h1 className="font-display text-2xl font-normal">WhatsApp Fleet &amp; 24/7 Guard</h1>
+                <h1 className="font-display text-2xl font-bold">WhatsApp Fleet &amp; 24/7 Guard</h1>
                 <p className="text-xs text-[#465850]">
                   Central kill-switch, platform daily send cap, and per-cafe Meta verification &amp; hard API locks.
                 </p>
@@ -1020,13 +1020,13 @@ export const AdminPage: React.FC = () => {
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               <div className={`tb-card p-5 ${globalWa.paused ? 'border-[#C62828] bg-[#FEECEC]' : ''}`}>
                 <p className="text-xs text-[#465850]">Global Switch</p>
-                <p className={`font-display mt-1 text-2xl font-normal ${globalWa.paused ? 'text-[#C62828]' : 'text-[#146C43]'}`}>
+                <p className={`font-display mt-1 text-2xl font-bold ${globalWa.paused ? 'text-[#C62828]' : 'text-[#146C43]'}`}>
                   {globalWa.paused ? 'PAUSED (LOCKED)' : 'LIVE 24/7'}
                 </p>
               </div>
               <div className="tb-card p-5">
                 <p className="text-xs text-[#465850]">Sent Today vs Daily Cap</p>
-                <p className="font-display tabular-nums mt-1 text-2xl font-normal text-[#0D241C]">
+                <p className="font-display tabular-nums mt-1 text-2xl font-bold text-[#0D241C]">
                   {globalWa.sentToday.toLocaleString('en-IN')} / {globalWa.dailyCap.toLocaleString('en-IN')}
                 </p>
                 <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#EEF1EC]">
@@ -1142,7 +1142,7 @@ export const AdminPage: React.FC = () => {
         {/* PAYMENTS */}
         {tab === 'payments' && (
           <div className="space-y-5">
-            <h1 className="font-display text-2xl font-normal">Manual UPI queue &amp; Razorpay history</h1>
+            <h1 className="font-display text-2xl font-bold">Manual UPI queue &amp; Razorpay history</h1>
             <div className="tb-card overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
@@ -1228,11 +1228,11 @@ export const AdminPage: React.FC = () => {
         {/* PLAN CAPS */}
         {tab === 'plans' && (
           <div className="space-y-5">
-            <h1 className="font-display text-2xl font-normal">Editable plan caps</h1>
+            <h1 className="font-display text-2xl font-bold">Editable plan caps</h1>
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {plans.map((p, idx) => (
                 <div key={p.tier} className="tb-card space-y-3 p-6">
-                  <h2 className="font-display text-xl font-normal text-[#0D241C]">{p.name}</h2>
+                  <h2 className="font-display text-xl font-bold text-[#0D241C]">{p.name}</h2>
                   {(
                     [
                       ['priceMonthlyInr', 'Monthly price (₹)'],
@@ -1273,7 +1273,7 @@ export const AdminPage: React.FC = () => {
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h1 className="font-display text-2xl font-normal">Live Channel Diagnostics</h1>
+                <h1 className="font-display text-2xl font-bold">Live Channel Diagnostics</h1>
                 <p className="text-xs text-[#465850]">
                   Honest server-side checks against master server credentials.
                 </p>
@@ -1325,7 +1325,7 @@ export const AdminPage: React.FC = () => {
             )}
 
             <form onSubmit={sendDiagnosticTest} className="tb-card space-y-4 p-6">
-              <h2 className="font-display text-lg font-normal">Live Meta WhatsApp test send</h2>
+              <h2 className="font-display text-lg font-bold">Live Meta WhatsApp test send</h2>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="tb-input flex items-center text-sm font-semibold text-[#146C43]">
                   Meta WhatsApp Cloud
@@ -1354,7 +1354,7 @@ export const AdminPage: React.FC = () => {
         {tab === 'logs' && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h1 className="font-display text-2xl font-normal">Logs, Credit Ledger &amp; Cron</h1>
+              <h1 className="font-display text-2xl font-bold">Logs, Credit Ledger &amp; Cron</h1>
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -1405,7 +1405,7 @@ export const AdminPage: React.FC = () => {
 
             <div className="tb-card overflow-hidden">
               <div className="border-b border-[#D7DDD5] px-5 py-3.5">
-                <h2 className="font-display text-base font-normal">Message logs ({msgLogs.length})</h2>
+                <h2 className="font-display text-base font-bold">Message logs ({msgLogs.length})</h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[740px] border-collapse text-left text-xs">
@@ -1440,7 +1440,7 @@ export const AdminPage: React.FC = () => {
 
             <div className="tb-card overflow-hidden">
               <div className="border-b border-[#D7DDD5] px-5 py-3.5">
-                <h2 className="font-display text-base font-normal">Prepaid Credit Ledger ({ledger.length})</h2>
+                <h2 className="font-display text-base font-bold">Prepaid Credit Ledger ({ledger.length})</h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[600px] border-collapse text-left text-xs">
@@ -1480,7 +1480,7 @@ export const AdminPage: React.FC = () => {
 
             <div className="tb-card overflow-hidden">
               <div className="border-b border-[#D7DDD5] px-5 py-3.5">
-                <h2 className="font-display text-base font-normal">Inbound Webhook Events ({webhookEvents.length})</h2>
+                <h2 className="font-display text-base font-bold">Inbound Webhook Events ({webhookEvents.length})</h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[600px] border-collapse text-left text-xs">
@@ -1518,7 +1518,7 @@ export const AdminPage: React.FC = () => {
 
             <div className="tb-card overflow-hidden">
               <div className="border-b border-[#D7DDD5] px-5 py-3.5">
-                <h2 className="font-display text-base font-normal">Audit log ({auditLogs.length})</h2>
+                <h2 className="font-display text-base font-bold">Audit log ({auditLogs.length})</h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[600px] border-collapse text-left text-xs">
@@ -1562,7 +1562,7 @@ export const AdminPage: React.FC = () => {
           >
             <div className="flex items-start justify-between gap-3 border-b border-[#D7DDD5] pb-3">
               <div>
-                <h2 className="font-display text-xl font-normal text-[#0D241C]">
+                <h2 className="font-display text-xl font-bold text-[#0D241C]">
                   Edit &amp; PINs — {editCafe.name}
                 </h2>
                 <p className="text-xs text-[#465850]">/q/{editCafe.slug}</p>
@@ -1666,7 +1666,7 @@ export const AdminPage: React.FC = () => {
           >
             <div className="flex items-start justify-between gap-3 border-b border-[#D7DDD5] pb-3">
               <div>
-                <h2 className="font-display text-xl font-normal text-[#0D241C]">
+                <h2 className="font-display text-xl font-bold text-[#0D241C]">
                   Sender &amp; limits — {senderCafe.name}
                 </h2>
                 <p className="text-xs text-[#465850]">

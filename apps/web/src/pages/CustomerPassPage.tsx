@@ -411,7 +411,7 @@ export const CustomerPassPage: React.FC = () => {
       ctx.font = '700 24px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillText(cafe.name, w / 2, 108, w - 140);
       ctx.fillStyle = pt.canvasTitleColor;
-      ctx.font = '400 46px "Instrument Serif", Georgia, serif';
+      ctx.font = '700 44px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillText(pass.offerTitle || cafe.welcomeOfferTitle, w / 2, 178, w - 140);
       ctx.fillStyle = pt.dark ? '#C6D0CA' : '#465850';
       ctx.font = '500 22px "Plus Jakarta Sans", system-ui, sans-serif';
@@ -452,7 +452,7 @@ export const CustomerPassPage: React.FC = () => {
       ctx.font = '500 22px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillText('SHOW THIS CODE AT BILLING', w / 2, 800);
       ctx.fillStyle = '#0D241C';
-      ctx.font = '400 62px "Instrument Serif", Georgia, serif';
+      ctx.font = '700 58px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillText(pass.couponCode, w / 2, 875);
 
       if (pass.expiresAt) {
@@ -613,7 +613,7 @@ export const CustomerPassPage: React.FC = () => {
       <div className="flex min-h-screen items-center justify-center bg-[#F6F8F7] px-5">
         <div className="tb-card w-full max-w-[390px] p-7 text-center">
           <AlertCircle className="mx-auto h-7 w-7 text-[#C62828]" strokeWidth={1.75} />
-          <h1 className="font-display mt-3 text-2xl font-normal text-[#0D241C]">Cafe not found</h1>
+          <h1 className="font-display mt-3 text-2xl font-bold text-[#0D241C]">Cafe not found</h1>
           <p className="mt-2 text-sm text-[#465850]">
             {loadError || 'This QR link does not match an active cafe page.'}
           </p>
@@ -688,14 +688,14 @@ export const CustomerPassPage: React.FC = () => {
             />
           ) : (
             <div
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl font-display text-sm font-normal text-[#F6F8F7]"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl font-display text-sm font-bold text-[#F6F8F7]"
               style={{ backgroundColor: cafe.accentColor || '#0D241C' }}
             >
               {cafe.logoInitials || cafe.name.slice(0, 2).toUpperCase()}
             </div>
           )}
           <div className="min-w-0">
-            <h1 className="font-display truncate text-2xl font-normal leading-tight text-[#0D241C]">
+            <h1 className="font-display truncate text-2xl font-bold leading-tight text-[#0D241C]">
               {cafe.name}
             </h1>
             <p className="truncate text-xs text-[#465850]">
@@ -727,7 +727,7 @@ export const CustomerPassPage: React.FC = () => {
               <p className={`text-xs font-semibold ${passTheme.badgeClass}`}>
                 {formCfg.offerBadge || 'Welcome reward'}
               </p>
-              <p className={`font-display mt-1 text-[28px] font-normal leading-tight ${passTheme.titleClass}`}>
+              <p className={`font-display mt-1 text-[28px] font-bold leading-tight ${passTheme.titleClass}`}>
                 {cafe.welcomeOfferTitle}
               </p>
               {cafe.welcomeOfferDesc && (
@@ -997,29 +997,43 @@ export const CustomerPassPage: React.FC = () => {
                     </div>
                   )}
 
-                  {/* Interactive WhatsApp Join Button with Cute Animation */}
+                  {/* Upgraded WhatsApp Community / Channel Card */}
                   {cafe.waCommunityUrl && formCfg.showWaJoin && (
                     <div
-                      className={`relative rounded-2xl border p-3.5 transition ${
+                      className={`relative rounded-2xl border p-4 transition ${
                         joinedWa
                           ? 'border-[#146C43]/35 bg-[#E8F6EE]'
-                          : 'border-[#25D366]/35 bg-[#F2FBF5]'
+                          : 'border-[#146C43]/25 bg-[#F2FBF5]'
                       }`}
                     >
-                      <div className="mb-2 flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold text-[#0D241C]">
-                          Get secret drops &amp; weekend offers
-                        </span>
+                      <div className="mb-2.5 flex items-start justify-between gap-2.5">
+                        <div className="flex items-start gap-2.5">
+                          <div
+                            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                              joinedWa ? 'bg-[#146C43] text-white' : 'bg-[#E8F6EE] text-[#146C43]'
+                            }`}
+                          >
+                            <MessageCircle className="h-4 w-4" strokeWidth={2} />
+                          </div>
+                          <div>
+                            <p className="text-xs font-bold leading-snug text-[#0D241C]">
+                              Join {cafe.name} on WhatsApp
+                            </p>
+                            <p className="mt-0.5 text-[11px] leading-relaxed text-[#465850]">
+                              Get weekend offers, new launches, and surprise member perks. Free to join, leave anytime.
+                            </p>
+                          </div>
+                        </div>
                         <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                             joinedWa
                               ? 'bg-[#146C43] text-white'
                               : formCfg.requireWaJoin
                                 ? 'bg-[#FEF3C7] text-[#B45309]'
-                                : 'bg-white text-[#146C43]'
+                                : 'border border-[#146C43]/20 bg-white text-[#146C43]'
                           }`}
                         >
-                          {joinedWa ? 'Joined!' : formCfg.requireWaJoin ? 'Required' : 'Recommended'}
+                          {joinedWa ? 'Joined' : formCfg.requireWaJoin ? 'Required' : 'Free'}
                         </span>
                       </div>
 
@@ -1053,22 +1067,22 @@ export const CustomerPassPage: React.FC = () => {
                           key={joinedWa ? `joined-${waBurstKey}` : 'join'}
                           type="button"
                           onClick={handleJoinWhatsApp}
-                          className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-semibold transition ${
+                          className={`inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
                             joinedWa
                               ? 'anim-wa-pop bg-[#146C43] text-white shadow-sm'
-                              : 'bg-[#25D366] text-[#0D241C] shadow-sm hover:bg-[#20BD5A] active:scale-[0.98]'
+                              : 'bg-[#146C43] text-white shadow-sm hover:bg-[#0F5132] active:scale-[0.98]'
                           }`}
                         >
                           {joinedWa ? (
                             <>
                               <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={2.25} />
-                              Joined {cafe.name} on WhatsApp!
+                              Joined {cafe.name} WhatsApp Community
                             </>
                           ) : (
                             <>
-                              <MessageCircle className="h-4 w-4 shrink-0 fill-current/15" strokeWidth={2} />
-                              Join {cafe.name} on WhatsApp
-                              <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-75" />
+                              <MessageCircle className="h-4 w-4 shrink-0" strokeWidth={2} />
+                              Join our WhatsApp Community
+                              <ExternalLink className="h-3.5 w-3.5 shrink-0 opacity-85" />
                             </>
                           )}
                         </button>
@@ -1190,7 +1204,7 @@ export const CustomerPassPage: React.FC = () => {
                     <p className={`text-xs font-semibold ${passTheme.badgeClass}`}>
                       {cafe.name} · {formCfg.offerBadge || 'Welcome reward'}
                     </p>
-                    <h2 className={`font-display mt-1 text-2xl font-normal leading-tight ${passTheme.titleClass}`}>
+                    <h2 className={`font-display mt-1 text-2xl font-bold leading-tight ${passTheme.titleClass}`}>
                       {pass.offerTitle || cafe.welcomeOfferTitle}
                     </h2>
                     <p className={`mt-1 text-xs ${passTheme.subTextClass}`}>
@@ -1276,7 +1290,7 @@ export const CustomerPassPage: React.FC = () => {
                 <div className="mt-4">
                   <p className="text-xs text-[#465850]">Show this code at the billing counter</p>
                   <div className="mt-1.5 flex items-center justify-center gap-2">
-                    <p className="tabular-nums font-display text-3xl font-normal tracking-[0.06em] text-[#0D241C]">
+                    <p className="tabular-nums font-display text-3xl font-bold tracking-[0.06em] text-[#0D241C]">
                       {pass.couponCode}
                     </p>
                     <button
@@ -1355,7 +1369,7 @@ export const CustomerPassPage: React.FC = () => {
                 )}
 
                 {cafe.waCommunityUrl && (
-                  <div className="relative mt-4">
+                  <div className="relative mt-4 rounded-2xl border border-[#146C43]/25 bg-[#F2FBF5] p-4 text-left">
                     {waBurstKey > 0 && (
                       <div key={`pass-burst-${waBurstKey}`} aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
                         {WA_SPARKLES.map((s, idx) => (
@@ -1380,25 +1394,43 @@ export const CustomerPassPage: React.FC = () => {
                         ))}
                       </div>
                     )}
+                    <div className="mb-3 flex items-start justify-between gap-2.5">
+                      <div className="flex items-start gap-2.5">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#E8F6EE] text-[#146C43]">
+                          <MessageCircle className="h-4 w-4" strokeWidth={2} />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-[#0D241C]">
+                            Join our WhatsApp Community
+                          </p>
+                          <p className="mt-0.5 text-[11px] leading-relaxed text-[#465850]">
+                            Member-only drops, festival menus, and surprise perks from {cafe.name}. Free, mute or leave anytime.
+                          </p>
+                        </div>
+                      </div>
+                      <span className="shrink-0 rounded-full border border-[#146C43]/20 bg-white px-2 py-0.5 text-[10px] font-semibold text-[#146C43]">
+                        {joinedWa ? 'Joined' : 'Free'}
+                      </span>
+                    </div>
                     <button
                       type="button"
                       onClick={handleJoinWhatsApp}
-                      className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
+                      className={`inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
                         joinedWa
                           ? 'anim-wa-pop border border-[#146C43]/30 bg-[#E8F6EE] text-[#146C43]'
-                          : 'bg-[#25D366] text-[#0D241C] hover:bg-[#20BD5A]'
+                          : 'bg-[#146C43] text-white hover:bg-[#0F5132] active:scale-[0.98]'
                       }`}
                     >
                       {joinedWa ? (
                         <>
-                          <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2.25} />
-                          Joined {cafe.name} on WhatsApp!
+                          <CheckCircle2 className="h-4 w-4" strokeWidth={2.25} />
+                          Joined {cafe.name} WhatsApp Community
                         </>
                       ) : (
                         <>
-                          <MessageCircle className="h-3.5 w-3.5" strokeWidth={2} />
-                          Join {cafe.name} WhatsApp updates
-                          <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          <MessageCircle className="h-4 w-4" strokeWidth={2} />
+                          Join {cafe.name} Community
+                          <ExternalLink className="h-3.5 w-3.5 opacity-85" strokeWidth={1.75} />
                         </>
                       )}
                     </button>
@@ -1483,7 +1515,7 @@ export const UnsubscribePage: React.FC = () => {
   return (
     <div className="flex min-h-screen items-center justify-center bg-[#F6F8F7] px-5 text-[#0D241C]">
       <div className="tb-card w-full max-w-sm p-7 text-center">
-        <h1 className="font-display text-2xl font-normal">Manage messages</h1>
+        <h1 className="font-display text-2xl font-bold">Manage messages</h1>
         {state === 'done' ? (
           <p className="mt-3 rounded-xl bg-[#E8F6EE] p-3 text-sm text-[#146C43]">{msg}</p>
         ) : state === 'error' ? (

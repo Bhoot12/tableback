@@ -317,16 +317,22 @@ export function initSchema(db: AppDb): void {
       cafe_id TEXT PRIMARY KEY REFERENCES cafes(id) ON DELETE CASCADE,
       welcome_enabled INTEGER NOT NULL DEFAULT 1,
       welcome_channel TEXT NOT NULL DEFAULT 'whatsapp',
+      owner_consent_enabled INTEGER NOT NULL DEFAULT 0,
       bday7_enabled INTEGER NOT NULL DEFAULT 1,
       bday7_channel TEXT NOT NULL DEFAULT 'whatsapp',
       bday7_template TEXT NOT NULL DEFAULT 'Hi {{name}}! Your birthday week starts soon at {{cafe}}. Show {{code}} for a complimentary treat.',
+      bday7_image_url TEXT,
       bday0_enabled INTEGER NOT NULL DEFAULT 1,
       bday0_channel TEXT NOT NULL DEFAULT 'whatsapp',
       bday0_template TEXT NOT NULL DEFAULT 'Happy Birthday {{name}}! Enjoy a warm treat from {{cafe}}. Show code {{code}} at billing.',
+      bday0_image_url TEXT,
       winback_enabled INTEGER NOT NULL DEFAULT 1,
       winback_days INTEGER NOT NULL DEFAULT 30,
       winback_channel TEXT NOT NULL DEFAULT 'whatsapp',
       winback_template TEXT NOT NULL DEFAULT 'Hi {{name}}, we miss seeing you at {{cafe}}! Enjoy 15% OFF your next cup with code {{code}}.',
+      winback_image_url TEXT,
+      community_post_text TEXT,
+      community_post_image_url TEXT,
       updated_at TEXT NOT NULL
     );
 
@@ -427,6 +433,13 @@ export function initSchema(db: AppDb): void {
 
   safeAddColumn('campaigns', 'image_url', 'TEXT');
 
+  safeAddColumn('automations', 'owner_consent_enabled', 'INTEGER NOT NULL DEFAULT 0');
+  safeAddColumn('automations', 'bday7_image_url', 'TEXT');
+  safeAddColumn('automations', 'bday0_image_url', 'TEXT');
+  safeAddColumn('automations', 'winback_image_url', 'TEXT');
+  safeAddColumn('automations', 'community_post_text', 'TEXT');
+  safeAddColumn('automations', 'community_post_image_url', 'TEXT');
+
   safeAddColumn('message_logs', 'provider_message_id', 'TEXT');
   safeAddColumn('message_logs', 'provider_http_status', 'INTEGER');
   safeAddColumn('message_logs', 'provider_error_code', 'TEXT');
@@ -444,23 +457,23 @@ export function initSchema(db: AppDb): void {
     WHERE idempotency_key IS NOT NULL;
   `);
 
-  // Seed default DB-backed WhatsApp-only plan_configs (same prices ₹500/₹1,000/₹2,000, smarter WA quotas)
+  // Seed default DB-backed profitable WhatsApp-only plan_configs (₹699/₹1,499/₹2,999 + ₹5 Test Pass)
   const now = new Date().toISOString();
   const upsertPlan = db.prepare(`
     INSERT OR IGNORE INTO plan_configs (tier, name, price_monthly_inr, wa_marketing_cap, wa_utility_cap, email_cap, sms_cap, hourly_burst_limit, updated_at)
     VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)
   `);
-  upsertPlan.run('test', 'Test Pass', 5, 15, 25, 30, now);
-  upsertPlan.run('starter', 'Starter', 500, 250, 500, 60, now);
-  upsertPlan.run('growth', 'Growth', 1000, 550, 1200, 150, now);
-  upsertPlan.run('pro', 'Pro', 2000, 1200, 2500, 400, now);
+  upsertPlan.run('test', 'Test Pass', 5, 3, 5, 20, now);
+  upsertPlan.run('starter', 'Starter', 699, 50, 100, 40, now);
+  upsertPlan.run('growth', 'Growth', 1499, 150, 250, 100, now);
+  upsertPlan.run('pro', 'Pro', 2999, 350, 550, 250, now);
 
-  // Idempotent pivot migration for pre-existing DBs that still have old multi-channel defaults
+  // Idempotent migrations for pre-existing DBs that still have older unprofitable defaults
   db.prepare(`UPDATE plan_configs SET email_cap = 0, sms_cap = 0, updated_at = ? WHERE email_cap != 0 OR sms_cap != 0`).run(now);
-  db.prepare(`UPDATE plan_configs SET wa_marketing_cap = 15, wa_utility_cap = 25, hourly_burst_limit = 30, updated_at = ? WHERE tier = 'test' AND wa_marketing_cap = 10 AND wa_utility_cap = 10`).run(now);
-  db.prepare(`UPDATE plan_configs SET wa_marketing_cap = 250, wa_utility_cap = 500, hourly_burst_limit = 60, updated_at = ? WHERE tier = 'starter' AND wa_marketing_cap = 200 AND wa_utility_cap = 300`).run(now);
-  db.prepare(`UPDATE plan_configs SET wa_marketing_cap = 550, wa_utility_cap = 1200, hourly_burst_limit = 150, updated_at = ? WHERE tier = 'growth' AND wa_marketing_cap = 450 AND wa_utility_cap = 600`).run(now);
-  db.prepare(`UPDATE plan_configs SET wa_marketing_cap = 1200, wa_utility_cap = 2500, hourly_burst_limit = 400, updated_at = ? WHERE tier = 'pro' AND wa_marketing_cap = 1000 AND wa_utility_cap = 1500`).run(now);
+  db.prepare(`UPDATE plan_configs SET wa_marketing_cap = 3, wa_utility_cap = 5, hourly_burst_limit = 20, updated_at = ? WHERE tier = 'test' AND ((wa_marketing_cap = 10 AND wa_utility_cap = 10) OR (wa_marketing_cap = 15 AND wa_utility_cap = 25))`).run(now);
+  db.prepare(`UPDATE plan_configs SET price_monthly_inr = 699, wa_marketing_cap = 50, wa_utility_cap = 100, hourly_burst_limit = 40, updated_at = ? WHERE tier = 'starter' AND price_monthly_inr = 500 AND (wa_marketing_cap = 200 OR wa_marketing_cap = 250)`).run(now);
+  db.prepare(`UPDATE plan_configs SET price_monthly_inr = 1499, wa_marketing_cap = 150, wa_utility_cap = 250, hourly_burst_limit = 100, updated_at = ? WHERE tier = 'growth' AND price_monthly_inr = 1000 AND (wa_marketing_cap = 450 OR wa_marketing_cap = 550)`).run(now);
+  db.prepare(`UPDATE plan_configs SET price_monthly_inr = 2999, wa_marketing_cap = 350, wa_utility_cap = 550, hourly_burst_limit = 250, updated_at = ? WHERE tier = 'pro' AND price_monthly_inr = 2000 AND (wa_marketing_cap = 1000 OR wa_marketing_cap = 1200)`).run(now);
 
   // Migrate any legacy automation channels to WhatsApp
   db.prepare(`

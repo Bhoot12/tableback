@@ -12,13 +12,14 @@ Unified across Landing (`/`), Guest Pass (`/q/:slug`), Owner Dashboard (`/dashbo
 - **Primary Accent:** `#D94F2A` (Signal Vermilion; hover/text `#BC3F1E`, soft `#FDF0EB`)
 - **Success / WhatsApp / Verified:** `#146C43` (WhatsApp Forest; soft `#E8F6EE`)
 - **Warning:** `#B45309` (soft `#FEF3C7`)
-- **Error / Destructive:** `#C62828` (soft `#FEECEC`)
+- **Error:** `#C62828` (soft `#FEECEC`)
 
 ## Typography
-- **Display Serif:** `Instrument Serif` (weight 400, `letter-spacing: -0.025em`, `line-height: 1.04`)
-- **Body / UI / Tables Sans:** `Plus Jakarta Sans` with `tabular-nums` for figures, codes, and INR amounts
+- **Display / Headings:** `Plus Jakarta Sans` (`font-weight: 700` / `800`, `letter-spacing: -0.025em`, `line-height: 1.08`)
+- **Body / UI / Tables:** `Inter` with `tabular-nums` for figures, codes, and INR amounts
 
 ## Craft Principles
+- Crisp high-contrast geometric typography across desktop and mobile
 - Subtle tactile depth via clean hairline borders (`#D7DDD5`) and spruce-tinted shadows
 - Perforated ticket styling (`ticket-pass` / `ticket-perforation`) for customer reward passes
 - Multi-vertical local business readiness (salons, cafes, spas, boutiques, restaurants, clinics, fitness, pet care)

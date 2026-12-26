@@ -341,6 +341,7 @@ export async function sendWhatsAppMessage(input: {
   templateName?: string;
   languageCode?: string;
   bodyParams?: string[];
+  headerImageUrl?: string | null;
 }): Promise<SendResult> {
   const category: WaTemplateCategory = input.category || 'MARKETING';
 
@@ -396,6 +397,21 @@ export async function sendWhatsAppMessage(input: {
   const templateName =
     input.templateName || (category === 'UTILITY' ? env.utilityTemplate : env.marketingTemplate);
 
+  const components: Array<Record<string, unknown>> = [];
+  const cleanHeaderImg = typeof input.headerImageUrl === 'string' ? input.headerImageUrl.trim() : '';
+  if (cleanHeaderImg && cleanHeaderImg.startsWith('https://')) {
+    components.push({
+      type: 'header',
+      parameters: [{ type: 'image', image: { link: cleanHeaderImg } }],
+    });
+  }
+  if (input.bodyParams && input.bodyParams.length > 0) {
+    components.push({
+      type: 'body',
+      parameters: input.bodyParams.map((text) => ({ type: 'text', text: String(text) })),
+    });
+  }
+
   const payload = {
     messaging_product: 'whatsapp',
     to: waPhone,
@@ -403,15 +419,7 @@ export async function sendWhatsAppMessage(input: {
     template: {
       name: templateName,
       language: { code: input.languageCode || 'en' },
-      components:
-        input.bodyParams && input.bodyParams.length > 0
-          ? [
-              {
-                type: 'body',
-                parameters: input.bodyParams.map((text) => ({ type: 'text', text: String(text) })),
-              },
-            ]
-          : undefined,
+      components: components.length > 0 ? components : undefined,
     },
   };
 

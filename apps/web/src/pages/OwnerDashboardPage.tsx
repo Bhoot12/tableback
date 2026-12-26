@@ -165,7 +165,7 @@ export const OwnerDashboardPage: React.FC = () => {
           <Link to="/">
             <BrandLogo size="sm" subtext="Owner Counter" />
           </Link>
-          <h1 className="font-display mt-6 text-2xl font-normal">
+          <h1 className="font-display mt-6 text-2xl font-bold">
             {loginRole === 'owner' ? 'Owner sign in' : 'Staff counter sign in'}
           </h1>
           <p className="mt-1 text-xs text-[#465850]">

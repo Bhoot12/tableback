@@ -1,8 +1,8 @@
 /**
- * Shared 60fps Canvas 2D character rigging helpers for TableBack's plush mascots.
- * Adds living spine-bend articulation (multi-slice deformation so head/torso sway
- * independently of planted feet), natural blinking fur eyelids, cheek blush pulses,
- * and crisp floating speech/emote bubbles.
+ * Shared 60fps Canvas 2D mascot rendering helpers for TableBack's plush sprites.
+ * Renders each .webp sprite cleanly as a single crisp undistorted image with
+ * smooth rigid-body hop/lean/squash-and-stretch physics and soft contact shadows.
+ * No fake painted eyelids, blush ovals, or horizontal slicing distortion.
  */
 
 export type MascotId = 'bear' | 'cat' | 'dog' | 'duck';
@@ -25,7 +25,7 @@ export interface SpriteRig {
   lashColor: string;
   blushColor: string;
   eyes: [EyeRig, EyeRig];
-  /** Normalized Y below which feet stay firmly grounded during spine bend */
+  /** Normalized Y below which feet stay firmly grounded */
   waistV: number;
 }
 
@@ -169,20 +169,9 @@ export function preloadMascotSprites(srcs: string[]): Promise<void> {
 }
 
 /**
- * Computes a natural organic blink value (0 = open, 1 = fully closed)
- * with occasional cute double-blinks so characters look genuinely alive.
+ * Retained for API compatibility; sprites now render cleanly with their natural artwork eyes.
  */
-export function computeBlinkAmount(t: number, phaseOffset: number, period = 3.4): number {
-  const local = ((t + phaseOffset) % period + period) % period;
-  // Primary quick blink (150ms)
-  if (local < 0.16) {
-    return Math.sin((local / 0.16) * Math.PI);
-  }
-  // Occasional cute double-blink every other cycle
-  const cycleIdx = Math.floor((t + phaseOffset) / period);
-  if (cycleIdx % 2 === 1 && local >= 0.24 && local < 0.38) {
-    return Math.sin(((local - 0.24) / 0.14) * Math.PI);
-  }
+export function computeBlinkAmount(_t: number, _phaseOffset: number, _period = 3.4): number {
   return 0;
 }
 
@@ -200,22 +189,22 @@ export interface DrawLivingMascotOptions {
   rot?: number;
   /** Flip horizontally (-1 to face left!) */
   flipX?: 1 | -1;
-  /** Articulated upper-body spine bend in virtual px (+ bends right, - bends left) */
+  /** Gentle upper-body lean mapped to smooth rigid-body tilt */
   spineBend?: number;
-  /** Subtle chest breathing expansion (0..0.04) */
+  /** Subtle breathing squash-and-stretch pulse (0..0.04) */
   breathe?: number;
-  /** Blink closure amount (0 = open, 1 = closed happy arc) */
+  /** Retained for caller compatibility (unused; no painted eyelids) */
   blink?: number;
-  /** Happy squint (curved joyful eyes during laughs/hugs, 0..1) */
+  /** Retained for caller compatibility (unused; no painted eyelids) */
   happySquint?: number;
   /** Opacity */
   alpha?: number;
 }
 
 /**
- * Draws a plush mascot sprite with 10-strip articulated spine deformation so the
- * upper torso and head sway, nod, and lean with weight while paws stay planted,
- * plus smooth fur eyelid blinks right over the character's eyes!
+ * Draws a plush mascot sprite cleanly as a single crisp undistorted image
+ * with smooth rigid-body lean/tilt, subtle breathing squash-and-stretch, and
+ * a soft contact shadow anchored at the feet. Zero painted eyelids or slicing.
  */
 export function drawLivingMascot(
   ctx: CanvasRenderingContext2D,
@@ -237,8 +226,6 @@ export function drawLivingMascot(
     flipX = 1,
     spineBend = 0,
     breathe = 0,
-    blink = 0,
-    happySquint = 0,
     alpha = 1,
   } = opts;
 
@@ -246,79 +233,28 @@ export function drawLivingMascot(
   const drawH = height;
   const drawW = drawH * aspect;
 
+  // Map legacy spineBend smoothly into a subtle rigid-body lean angle around the feet
+  const leanRad = Math.max(-0.14, Math.min(0.14, spineBend * 0.008));
+  const breatheSX = 1 - breathe * 0.35;
+  const breatheSY = 1 + breathe * 0.6;
+
   ctx.save();
   ctx.globalAlpha *= alpha;
+
+  // Soft elliptical contact shadow grounded beneath feet
+  ctx.save();
+  ctx.translate(x, y + 1);
+  ctx.fillStyle = 'rgba(13, 36, 28, 0.11)';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, Math.max(10, drawW * 0.28 * Math.abs(scaleX)), Math.max(3, drawH * 0.042), 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Single crisp undistorted sprite draw with smooth transform around feet anchor
   ctx.translate(x, y);
-  ctx.rotate(rot);
-  ctx.scale(scaleX * flipX, scaleY);
-
-  // 10-slice articulated spine bend (feet anchored at y=0, head at y=-drawH bends smoothly)
-  const slices = 10;
-  const srcSliceH = sprite.naturalHeight / slices;
-  const dstSliceH = drawH / slices;
-
-  for (let i = 0; i < slices; i++) {
-    // fracFromBottom: 0 at feet -> 1 at top of head
-    const fracFromTop = i / slices;
-    const fracFromBottom = 1 - (i + 0.5) / slices;
-    const bendWeight = Math.pow(Math.max(0, (fracFromBottom - (1 - rig.waistV)) / rig.waistV), 1.55);
-    const dx = spineBend * bendWeight;
-    // Gentle chest breathing pulse strongest near middle torso (fracFromTop ~0.48)
-    const chestBell = Math.exp(-Math.pow((fracFromTop - 0.5) / 0.25, 2));
-    const sliceW = drawW * (1 + breathe * chestBell);
-    // Slight +0.8px overlap prevents sub-pixel hairline seams between slices
-    const overlap = i < slices - 1 ? 0.9 : 0;
-
-    ctx.drawImage(
-      sprite,
-      0,
-      i * srcSliceH,
-      sprite.naturalWidth,
-      srcSliceH + (i < slices - 1 ? 1.2 : 0),
-      -sliceW * 0.5 + dx,
-      -drawH + i * dstSliceH,
-      sliceW,
-      dstSliceH + overlap
-    );
-  }
-
-  // Real-time articulated fur eyelids (blink OR joyful laugh squint!)
-  const lidClose = Math.max(blink, happySquint * 0.92);
-  if (lidClose > 0.08) {
-    rig.eyes.forEach((eye) => {
-      const fracFromBottom = 1 - eye.v;
-      const bendWeight = Math.pow(Math.max(0, (fracFromBottom - (1 - rig.waistV)) / rig.waistV), 1.55);
-      const ex = -drawW * 0.5 + eye.u * drawW + spineBend * bendWeight;
-      const ey = -drawH + eye.v * drawH;
-      const rx = eye.rx * drawW;
-      const ry = eye.ry * drawH;
-
-      ctx.save();
-      ctx.translate(ex, ey);
-      // Soft fur-colored upper eyelid lowering cleanly over the dark iris
-      ctx.fillStyle = rig.furColor;
-      ctx.beginPath();
-      ctx.ellipse(0, -ry * (1 - lidClose) * 0.5, rx * 1.16, ry * Math.min(1.18, lidClose * 1.22), 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Cute curved happy lash arc when eyes close
-      if (lidClose > 0.45) {
-        ctx.strokeStyle = rig.lashColor;
-        ctx.lineWidth = Math.max(1.4, drawH * 0.017);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        if (happySquint > blink) {
-          // Upward happy smile-eye arc (^ ^)
-          ctx.arc(0, ry * 0.35, rx * 0.78, Math.PI * 1.15, Math.PI * 1.85);
-        } else {
-          // Gentle relaxed downward blink curve
-          ctx.arc(0, -ry * 0.12, rx * 0.75, Math.PI * 0.16, Math.PI * 0.84);
-        }
-        ctx.stroke();
-      }
-      ctx.restore();
-    });
-  }
+  ctx.rotate(rot + leanRad * flipX);
+  ctx.scale(scaleX * breatheSX * flipX, scaleY * breatheSY);
+  ctx.drawImage(sprite, -drawW * 0.5, -drawH, drawW, drawH);
 
   ctx.restore();
 }
@@ -348,7 +284,7 @@ export function drawSpeechPill(
   text: string,
   opts?: { bg?: string; color?: string; border?: string; alpha?: number; scale?: number }
 ) {
-  const { bg = '#FFFFFF', color = '#1F1A17', border = '#E6DFD3', alpha = 1, scale = 1 } = opts || {};
+  const { bg = '#FFFFFF', color = '#0D241C', border = '#D7DDD5', alpha = 1, scale = 1 } = opts || {};
   if (alpha <= 0.02 || scale <= 0.05) return;
 
   ctx.save();
@@ -356,12 +292,12 @@ export function drawSpeechPill(
   ctx.translate(x, y);
   ctx.scale(scale, scale);
 
-  ctx.font = '700 10.5px "Plus Jakarta Sans", system-ui, sans-serif';
+  ctx.font = '700 10.5px "Inter", system-ui, sans-serif';
   const tw = ctx.measureText(text).width;
   const pw = tw + 18;
   const ph = 22;
 
-  ctx.shadowColor = 'rgba(31, 26, 23, 0.12)';
+  ctx.shadowColor = 'rgba(13, 36, 28, 0.12)';
   ctx.shadowBlur = 10;
   ctx.shadowOffsetY = 4;
 

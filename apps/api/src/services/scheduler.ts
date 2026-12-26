@@ -54,6 +54,7 @@ export interface ScheduledTaskPreview {
   campaignKey: string;
   idempotencyKey: string;
   message: string;
+  headerImageUrl?: string | null;
 }
 
 export interface ScheduledRunSummary {
@@ -67,6 +68,7 @@ export interface ScheduledRunSummary {
   refundedCount: number;
   skippedDuplicateCount: number;
   quotaExhaustedCount: number;
+  consentRequired?: boolean;
   items: Array<ScheduledTaskPreview & { status: string; error?: string }>;
 }
 
@@ -78,7 +80,7 @@ function collectEligibleForCafe(
     selected_festivals_json: string | null;
   },
   refDate: Date
-): ScheduledTaskPreview[] {
+): { consentRequired: boolean; tasks: ScheduledTaskPreview[] } {
   const sendDateIST = formatISTDate(refDate);
   const plus7 = new Date(refDate.getTime() + 7 * 86400 * 1000);
   const ist = getISTParts(refDate);
@@ -86,15 +88,24 @@ function collectEligibleForCafe(
 
   const auto = db.prepare('SELECT * FROM automations WHERE cafe_id = ?').get(cafe.id) as
     | {
+        owner_consent_enabled?: number;
         bday7_enabled: number;
         bday7_template: string;
+        bday7_image_url?: string | null;
         bday0_enabled: number;
         bday0_template: string;
+        bday0_image_url?: string | null;
         winback_enabled: number;
         winback_days: number;
         winback_template: string;
+        winback_image_url?: string | null;
       }
     | undefined;
+
+  // Strict Owner Consent Gate: scheduled birthday/win-back/festival sends NEVER fire without explicit consent
+  if (!auto || auto.owner_consent_enabled !== 1) {
+    return { consentRequired: true, tasks: [] };
+  }
 
   let selectedFestivals: string[] = [];
   try {
@@ -129,7 +140,7 @@ function collectEligibleForCafe(
   const tasks: ScheduledTaskPreview[] = [];
 
   for (const c of customers) {
-    if (auto?.bday7_enabled && isBirthdayMatch(c.birthday, plus7)) {
+    if (auto.bday7_enabled && isBirthdayMatch(c.birthday, plus7)) {
       const key = 'BDAY_7';
       tasks.push({
         cafeId: cafe.id,
@@ -141,10 +152,11 @@ function collectEligibleForCafe(
         campaignKey: key,
         idempotencyKey: `${cafe.id}:${c.id}:${key}:${sendDateIST}`,
         message: interpolateTemplate(auto.bday7_template, { name: c.name.split(' ')[0], code: c.coupon_code, cafe: cafe.name }),
+        headerImageUrl: auto.bday7_image_url || null,
       });
     }
 
-    if (auto?.bday0_enabled && isBirthdayMatch(c.birthday, refDate)) {
+    if (auto.bday0_enabled && isBirthdayMatch(c.birthday, refDate)) {
       const key = 'BDAY_0';
       tasks.push({
         cafeId: cafe.id,
@@ -156,10 +168,11 @@ function collectEligibleForCafe(
         campaignKey: key,
         idempotencyKey: `${cafe.id}:${c.id}:${key}:${sendDateIST}`,
         message: interpolateTemplate(auto.bday0_template, { name: c.name.split(' ')[0], code: c.coupon_code, cafe: cafe.name }),
+        headerImageUrl: auto.bday0_image_url || null,
       });
     }
 
-    if (auto?.winback_enabled) {
+    if (auto.winback_enabled) {
       const lastVisitMs = new Date(c.last_visit_at || c.created_at).getTime();
       const daysIdle = Math.floor((refDate.getTime() - lastVisitMs) / 86400000);
       const lastWbMs = c.last_winback_at ? new Date(c.last_winback_at).getTime() : 0;
@@ -184,6 +197,7 @@ function collectEligibleForCafe(
             code: c.coupon_code,
             cafe: cafe.name,
           }),
+          headerImageUrl: auto.winback_image_url || null,
         });
       }
     }
@@ -204,7 +218,7 @@ function collectEligibleForCafe(
     }
   }
 
-  return tasks;
+  return { consentRequired: false, tasks };
 }
 
 export function previewScheduledForCafe(db: AppDb, cafeId: string, refDate = new Date()) {
@@ -213,7 +227,7 @@ export function previewScheduledForCafe(db: AppDb, cafeId: string, refDate = new
     .get(cafeId) as { id: string; name: string; selected_festivals_json: string | null } | undefined;
   if (!cafe) throw new Error('Cafe not found');
 
-  const tasks = collectEligibleForCafe(db, cafe, refDate);
+  const { consentRequired, tasks } = collectEligibleForCafe(db, cafe, refDate);
   const estimatedCredits: Record<CreditChannel, number> = {
     wa_marketing: tasks.length,
     wa_utility: 0,
@@ -223,6 +237,7 @@ export function previewScheduledForCafe(db: AppDb, cafeId: string, refDate = new
     dryRun: true,
     sendDateIST: formatISTDate(refDate),
     eligibleCount: tasks.length,
+    consentRequired,
     estimatedCredits,
     items: tasks.slice(0, 100),
   };
@@ -268,8 +283,10 @@ export async function runScheduledJobs(
   let quotaExhaustedCount = 0;
   const items: Array<ScheduledTaskPreview & { status: string; error?: string }> = [];
 
+  let anyConsentRequired = false;
   for (const cafe of cafes) {
-    const tasks = collectEligibleForCafe(db, cafe, refDate);
+    const { consentRequired, tasks } = collectEligibleForCafe(db, cafe, refDate);
+    if (consentRequired) anyConsentRequired = true;
     eligibleCount += tasks.length;
 
     for (const task of tasks) {
@@ -305,6 +322,7 @@ export async function runScheduledJobs(
         body: finalMessage,
         category: 'MARKETING',
         bodyParams: [task.customerName.split(' ')[0], cafe.name, activeVoucherCode],
+        headerImageUrl: task.headerImageUrl || null,
         idempotencyKey: task.idempotencyKey,
         now: refDate,
       });
@@ -350,6 +368,7 @@ export async function runScheduledJobs(
     refundedCount,
     skippedDuplicateCount,
     quotaExhaustedCount,
+    ...(options.cafeId && anyConsentRequired ? { consentRequired: true } : {}),
     items,
   };
 }

@@ -218,7 +218,7 @@ export const OwnerQrStudioTab: React.FC<{
     <div className="space-y-6">
       <div className="no-print flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-normal text-[#0D241C]">Tables &amp; QR Standee Studio</h1>
+          <h1 className="font-display text-3xl font-bold text-[#0D241C]">Tables &amp; QR Standee Studio</h1>
           <p className="mt-1 text-sm text-[#465850]">
             Create table-specific QR codes to track which seats convert best, and print a ready-to-frame cafe standee.
           </p>
@@ -245,11 +245,11 @@ export const OwnerQrStudioTab: React.FC<{
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         {/* Table Manager */}
-        <div className="no-print space-y-5 lg:col-span-6">
+        <div className="no-print space-y-5 lg:sticky lg:top-6 lg:col-span-6">
           <form onSubmit={addTable} className="tb-card space-y-3 p-5">
-            <h2 className="font-display text-lg font-normal text-[#0D241C]">Add a table or counter spot</h2>
+            <h2 className="font-display text-lg font-bold text-[#0D241C]">Add a table or counter spot</h2>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <input
                 className="tb-input uppercase"
@@ -282,7 +282,7 @@ export const OwnerQrStudioTab: React.FC<{
 
           {showBulk && (
             <form onSubmit={bulkCreateTables} className="tb-card space-y-3 border-[#D94F2A]/35 bg-[#FDF0EB]/50 p-5">
-              <h3 className="font-display text-base font-normal text-[#0D241C]">Bulk create numbered tables</h3>
+              <h3 className="font-display text-base font-bold text-[#0D241C]">Bulk create numbered tables</h3>
               <div className="grid grid-cols-3 gap-3">
                 <label className="block text-[11px] font-medium text-[#465850]">
                   Prefix
@@ -305,7 +305,7 @@ export const OwnerQrStudioTab: React.FC<{
 
           <div className="tb-card overflow-hidden">
             <div className="border-b border-[#D7DDD5] px-5 py-3.5">
-              <h2 className="font-display text-base font-normal text-[#0D241C]">
+              <h2 className="font-display text-base font-bold text-[#0D241C]">
                 Tracked QR Spots ({tables.length})
               </h2>
             </div>
@@ -401,7 +401,7 @@ export const OwnerQrStudioTab: React.FC<{
           <div className="no-print tb-card space-y-4 p-5">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="font-display flex items-center gap-2 text-base font-normal text-[#0D241C]">
+                <h2 className="font-display flex items-center gap-2 text-base font-bold text-[#0D241C]">
                   <Palette className="h-4 w-4 text-[#D94F2A]" strokeWidth={1.75} />
                   QR Standee Background Design
                 </h2>
@@ -937,8 +937,8 @@ export const OwnerSettingsAndBillingTab: React.FC<{
   const activeTopup = topups.find((t) => t.id === selectedTopup);
   const baseAmt =
     checkoutKind === 'plan'
-      ? (activePlan?.priceMonthlyInr || 1000) * months
-      : activeTopup?.priceInr || 350;
+      ? (activePlan?.priceMonthlyInr || 1499) * months
+      : activeTopup?.priceInr || 549;
   const setupFee = checkoutKind === 'plan' && months < 3 && selectedTier !== 'test' ? 750 : 0;
   const totalInr = baseAmt + setupFee;
 
@@ -1034,7 +1034,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-normal text-[#0D241C]">Cafe Setup &amp; Billing</h1>
+          <h1 className="font-display text-3xl font-bold text-[#0D241C]">Cafe Setup &amp; Billing</h1>
           <p className="mt-1 text-sm text-[#465850]">
             Upload your cafe logo &amp; photos, manage Staff Counter PINs, and renew plans or top-up credits.
           </p>
@@ -1069,7 +1069,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
       {sub === 'branding' && (
         <form onSubmit={saveBranding} className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <div data-tour="branding-photos" className="tb-card space-y-5 p-6 lg:col-span-7">
-            <h2 className="font-display text-xl font-normal text-[#0D241C]">Cafe Photos &amp; Identity</h2>
+            <h2 className="font-display text-xl font-bold text-[#0D241C]">Cafe Photos &amp; Identity</h2>
             <p className="text-xs text-[#465850]">
               These images appear immediately on your Guest QR Pass page, Counter Standee poster, and Staff Mode.
             </p>
@@ -1080,7 +1080,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
                 <img src={logoUrl} alt="Cafe logo" className="h-16 w-16 rounded-2xl border border-[#D7DDD5] bg-white object-cover" />
               ) : (
                 <div
-                  className="flex h-16 w-16 items-center justify-center rounded-2xl font-display text-xl font-normal text-white"
+                  className="flex h-16 w-16 items-center justify-center rounded-2xl font-display text-xl font-bold text-white"
                   style={{ backgroundColor: accentColor }}
                 >
                   {(name || 'TB').slice(0, 2).toUpperCase()}
@@ -1230,20 +1230,20 @@ export const OwnerSettingsAndBillingTab: React.FC<{
                     <img src={logoUrl} alt="" className="h-12 w-12 rounded-xl border border-[#D7DDD5] object-cover" />
                   ) : (
                     <div
-                      className="flex h-12 w-12 items-center justify-center rounded-xl font-display text-base font-normal text-white"
+                      className="flex h-12 w-12 items-center justify-center rounded-xl font-display text-base font-bold text-white"
                       style={{ backgroundColor: accentColor }}
                     >
                       {(name || 'TB').slice(0, 2).toUpperCase()}
                     </div>
                   )}
                   <div>
-                    <p className="font-display text-xl font-normal text-[#0D241C]">{name || 'Your Cafe'}</p>
+                    <p className="font-display text-xl font-bold text-[#0D241C]">{name || 'Your Cafe'}</p>
                     <p className="text-xs text-[#465850]">{city || 'City'} · {tagline || 'Specialty Coffee'}</p>
                   </div>
                 </div>
                 <div className="mt-4 rounded-xl bg-[#FDF0EB] p-4">
                   <p className="text-[11px] font-semibold text-[#BC3F1E]">Welcome reward</p>
-                  <p className="font-display mt-0.5 text-lg font-normal text-[#0D241C]">
+                  <p className="font-display mt-0.5 text-lg font-bold text-[#0D241C]">
                     {overview?.cafe.welcome_offer_title || '20% OFF your next visit'}
                   </p>
                 </div>
@@ -1259,7 +1259,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
           <div className="tb-card space-y-5 p-6 lg:col-span-7">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="font-display flex items-center gap-2 text-xl font-normal text-[#0D241C]">
+                <h2 className="font-display flex items-center gap-2 text-xl font-bold text-[#0D241C]">
                   <MessageCircle className="h-5 w-5 text-[#146C43]" strokeWidth={1.75} />
                   Meta WhatsApp Cloud API
                 </h2>
@@ -1377,7 +1377,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
           </div>
 
           <div className="tb-card space-y-4 p-6 lg:col-span-5">
-            <h3 className="font-display text-lg font-normal text-[#0D241C]">How strict protection works</h3>
+            <h3 className="font-display text-lg font-bold text-[#0D241C]">How strict protection works</h3>
             <ul className="space-y-3 text-xs leading-relaxed text-[#465850]">
               <li className="rounded-xl border border-[#D7DDD5] bg-[#F6F8F7] p-3">
                 <strong className="text-[#0D241C]">1. Meta Verification First</strong>
@@ -1406,7 +1406,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
           {/* Staff Counter Mode */}
           <div data-tour="staff-counter-card" className="tb-card space-y-5 p-6">
             <div>
-              <h2 className="font-display flex items-center gap-2 text-xl font-normal text-[#0D241C]">
+              <h2 className="font-display flex items-center gap-2 text-xl font-bold text-[#0D241C]">
                 <KeyRound className="h-5 w-5 text-[#D94F2A]" strokeWidth={1.75} />
                 Staff Counter Mode
               </h2>
@@ -1471,7 +1471,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
           {/* Owner Credentials */}
           <form onSubmit={saveOwnerCreds} className="tb-card space-y-4 p-6">
             <div>
-              <h2 className="font-display flex items-center gap-2 text-xl font-normal text-[#0D241C]">
+              <h2 className="font-display flex items-center gap-2 text-xl font-bold text-[#0D241C]">
                 <ShieldCheck className="h-5 w-5 text-[#146C43]" strokeWidth={1.75} />
                 Owner Login &amp; Recovery
               </h2>
@@ -1582,7 +1582,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
             {/* Plan / Top-Up Selector */}
             <div className="tb-card space-y-5 p-6 lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="font-display text-xl font-normal text-[#0D241C]">
+                <h2 className="font-display text-xl font-bold text-[#0D241C]">
                   {checkoutKind === 'plan' ? 'Renew or switch monthly plan' : 'Buy instant credit top-up'}
                 </h2>
                 <div className="flex rounded-xl bg-[#EEF1EC] p-0.5 text-xs font-semibold">
@@ -1614,21 +1614,28 @@ export const OwnerSettingsAndBillingTab: React.FC<{
                         className={`rounded-xl border p-4 text-left transition ${
                           selectedTier === p.tier
                             ? 'border-[#D94F2A] bg-[#FDF0EB]'
-                            : 'border-[#D7DDD5] bg-white hover:border-[#D7DDD5]'
+                            : 'border-[#D7DDD5] bg-white hover:border-[#0D241C]/40'
                         }`}
                       >
                         <p className="text-sm font-semibold text-[#0D241C]">{p.name}</p>
-                        <p className="font-display tabular-nums mt-1 text-2xl font-normal text-[#0D241C]">
+                        <p className="font-display tabular-nums mt-1 text-2xl font-bold text-[#0D241C]">
                           {formatInr(p.priceMonthlyInr)}
                         </p>
                         <p className="tabular-nums mt-1 text-[11px] font-semibold text-[#146C43]">
                           {(p.waMarketingCap + p.waUtilityCap).toLocaleString('en-IN')} WA msgs / mo
                         </p>
                         <p className="tabular-nums mt-0.5 text-[10px] text-[#465850]">
-                          {p.waMarketingCap} Campaigns · {p.waUtilityCap} Receipts · {p.hourlyBurstLimit || 60}/hr shield
+                          {p.waMarketingCap} Campaigns, {p.waUtilityCap} Receipts, {p.hourlyBurstLimit || 40}/hr shield
                         </p>
                       </button>
                     ))}
+                  </div>
+
+                  <div className="flex items-start gap-2.5 rounded-xl border border-[#146C43]/25 bg-[#E8F6EE] px-4 py-3 text-xs text-[#0D241C]">
+                    <MessageCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#146C43]" strokeWidth={2} />
+                    <span>
+                      <strong className="text-[#146C43]">Unlimited free WhatsApp Community &amp; Channel growth (₹0/msg forever)</strong> is included on every plan. Bundled Meta Cloud credits power automated 1-to-1 birthdays, receipts, and win-backs.
+                    </span>
                   </div>
 
                   {testPlan && (
@@ -1690,7 +1697,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
                     >
                       <p className="text-xs font-semibold uppercase text-[#BC3F1E]">{pack.channel}</p>
                       <p className="mt-1 text-sm font-semibold text-[#0D241C]">{pack.label}</p>
-                      <p className="font-display tabular-nums mt-2 text-2xl font-normal text-[#0D241C]">
+                      <p className="font-display tabular-nums mt-2 text-2xl font-bold text-[#0D241C]">
                         {formatInr(pack.priceInr)}
                       </p>
                     </button>
@@ -1702,7 +1709,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
                 <span className="text-[#465850]">
                   Total ({formatInr(baseAmt)} {setupFee > 0 ? `+ ${formatInr(setupFee)} one-time setup` : '· no setup fee'})
                 </span>
-                <span className="font-display tabular-nums text-2xl font-normal text-[#0D241C]">
+                <span className="font-display tabular-nums text-2xl font-bold text-[#0D241C]">
                   {formatInr(totalInr)}
                 </span>
               </div>
@@ -1720,7 +1727,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
             {/* Manual UPI with Live QR */}
             <form onSubmit={submitUpi} className="tb-card flex flex-col justify-between p-6 lg:col-span-5">
               <div>
-                <h2 className="font-display text-xl font-normal text-[#0D241C]">Or pay via UPI</h2>
+                <h2 className="font-display text-xl font-bold text-[#0D241C]">Or pay via UPI</h2>
                 <p className="mt-1 text-xs text-[#465850]">
                   Scan the UPI QR or send <strong>{formatInr(totalInr)}</strong> to <strong>{upiId}</strong>, then enter your 12-digit UTR number.
                 </p>
@@ -1754,7 +1761,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
           {/* Invoice History */}
           <div className="tb-card overflow-hidden">
             <div className="border-b border-[#D7DDD5] px-6 py-4">
-              <h2 className="font-display text-lg font-normal text-[#0D241C]">Invoice &amp; Payment History</h2>
+              <h2 className="font-display text-lg font-bold text-[#0D241C]">Invoice &amp; Payment History</h2>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] border-collapse text-left text-xs">
@@ -1807,7 +1814,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
           {/* Transparent Delivery Log */}
           <div className="tb-card overflow-hidden">
             <div className="border-b border-[#D7DDD5] px-6 py-4">
-              <h2 className="font-display text-lg font-normal text-[#0D241C]">Recent Message Delivery Log</h2>
+              <h2 className="font-display text-lg font-bold text-[#0D241C]">Recent Message Delivery Log</h2>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] border-collapse text-left text-xs">

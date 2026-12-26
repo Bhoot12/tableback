@@ -250,13 +250,13 @@ export const HeroSection: React.FC<SignupProps> = ({ onSignup }) => {
 
             <h1
               id="hero-heading"
-              className="font-editorial mt-4 text-[44px] font-normal leading-[1.03] text-white sm:text-[60px] lg:text-[70px]"
+              className="font-editorial mt-4 text-[38px] font-extrabold leading-[1.06] text-white sm:text-[52px] lg:text-[60px]"
             >
               Turn walk-in UPI customers into regulars who come back.
             </h1>
 
             <p className="mt-5 max-w-xl text-base leading-relaxed text-[#DCE5DF] sm:text-[17px]">
-              Set a QR standee at checkout for your salon, cafe, spa, boutique, restaurant, or clinic. Customers open a browser reward pass in 20 seconds, staff redeem in 3 seconds, and official Meta WhatsApp Cloud sends birthday, festival, and win-back invites from ₹500 a month.
+              Set a QR standee at checkout for your salon, cafe, spa, boutique, restaurant, or clinic. Customers open a browser reward pass in 20 seconds, join your WhatsApp Community or Channel for free forever (₹0/msg), staff redeem in 3 seconds, and Meta WhatsApp Cloud automates birthdays and win-backs from ₹699 a month.
             </p>
 
             <div className="mt-8 flex flex-col gap-3.5 sm:flex-row sm:items-center">
@@ -279,8 +279,8 @@ export const HeroSection: React.FC<SignupProps> = ({ onSignup }) => {
 
             <div className="mt-10 flex flex-wrap gap-x-8 gap-y-2.5 border-t border-white/15 pt-5 text-[13px] font-medium text-[#D6E4DC]">
               <span>Zero app download</span>
+              <span>Unlimited WhatsApp Community growth (₹0/msg)</span>
               <span>Works beside any POS or bill book</span>
-              <span>Official Meta WhatsApp Cloud included</span>
             </div>
           </div>
 
@@ -352,7 +352,7 @@ export const HeroSection: React.FC<SignupProps> = ({ onSignup }) => {
 
                 <div className="mt-4">
                   <p className="text-[12px] font-medium text-[#465850]">Welcome reward</p>
-                  <p className="font-editorial mt-0.5 text-[30px] leading-[1.08] text-[#0D241C] sm:text-[32px]">
+                  <p className="font-editorial mt-0.5 text-[24px] font-bold leading-[1.15] text-[#0D241C] sm:text-[26px]">
                     {active.offer}
                   </p>
                   <p className="mt-1.5 text-[12px] text-[#465850]">
@@ -442,8 +442,12 @@ export const LANDING_FAQS = [
     a: 'Customers pick their birthday day and month when claiming their first pass. TableBack schedules WhatsApp invites 7 days before and on the day itself, supports seasonal festival broadcasts, and helps reach visitors who have been quiet for 30 days.',
   },
   {
+    q: 'How does unlimited free WhatsApp Community and Channel growth work?',
+    a: 'Every customer who claims a pass sees your one-tap WhatsApp Community or Channel invite. Growing that audience and posting announcements costs ₹0 per message forever, while your bundled Meta Cloud credits power automated 1-to-1 birthdays, receipts, and win-backs.',
+  },
+  {
     q: 'How is TableBack priced and how do I pay?',
-    a: 'Plans are flat monthly prepaid via Razorpay or UPI: Starter is ₹500/month (750 WhatsApp msgs), Growth is ₹1,000/month (1,750 WhatsApp msgs), and Pro is ₹2,000/month (3,700 WhatsApp msgs). There is no annual lock-in.',
+    a: 'Plans are flat monthly prepaid via Razorpay or UPI: Starter is ₹699/month (150 WhatsApp msgs), Growth is ₹1,499/month (400 WhatsApp msgs), and Pro is ₹2,999/month (900 WhatsApp msgs). Every plan includes unlimited free QR scans and WhatsApp Community and Channel growth with no annual lock-in.',
   },
   {
     q: 'Can I track which desk, chair, room, or takeaway bag brings the most scans?',
@@ -466,7 +470,7 @@ export const FaqSection: React.FC<SignupProps> = ({ onSignup }) => (
             </p>
             <h2
               id="faq-heading"
-              className="font-editorial mt-2 text-4xl font-normal leading-[1.06] text-[#0D241C] sm:text-[46px]"
+              className="font-editorial mt-2 text-3xl font-extrabold leading-[1.1] text-[#0D241C] sm:text-[40px]"
             >
               Straight answers before you switch.
             </h2>
@@ -545,12 +549,12 @@ export const FinalCtaSection: React.FC<CtaProps> = ({ onSignup, onLogin }) => (
         </p>
         <h2
           id="cta-heading"
-          className="font-editorial mt-3 text-[40px] font-normal leading-[1.04] text-white sm:text-[56px]"
+          className="font-editorial mt-3 text-[34px] font-extrabold leading-[1.08] text-white sm:text-[48px]"
         >
           Put standees on your counter before tomorrow opens.
         </h2>
         <p className="mt-4 max-w-lg text-base leading-relaxed text-[#DCE5DF]">
-          Create your account for a salon, cafe, spa, boutique, restaurant, clinic, pet care center, or fitness studio. Download print-ready QR standees and start retaining walk-in visitors from ₹500 a month.
+          Create your account for a salon, cafe, spa, boutique, restaurant, clinic, pet care center, or fitness studio. Download print-ready QR standees, grow a free WhatsApp Community forever, and start retaining walk-in visitors from ₹699 a month.
         </p>
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
           <button

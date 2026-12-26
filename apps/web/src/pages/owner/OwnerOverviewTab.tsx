@@ -177,7 +177,7 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
               />
             ) : (
               <div
-                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl font-display text-lg font-normal text-white"
+                className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl font-display text-lg font-bold text-white"
                 style={{ backgroundColor: cafe.accentColor || '#0D241C' }}
               >
                 {cafe.logoInitials || cafe.name.slice(0, 2).toUpperCase()}
@@ -185,7 +185,7 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
             )}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display truncate text-2xl font-normal tracking-tight text-[#0D241C] sm:text-3xl">
+                <h1 className="font-display truncate text-2xl font-bold tracking-tight text-[#0D241C] sm:text-3xl">
                   {cafe.name}
                 </h1>
                 <span
@@ -299,7 +299,7 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
               <p className="text-xs font-semibold uppercase tracking-wider text-[#BC3F1E]">
                 Launch Checklist ({setupDoneCount} of 3 ready)
               </p>
-              <h2 className="font-display mt-0.5 text-lg font-normal text-[#0D241C]">
+              <h2 className="font-display mt-0.5 text-lg font-bold text-[#0D241C]">
                 Get your cafe counter running in 2 minutes
               </h2>
             </div>
@@ -361,7 +361,7 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
       <div data-tour="owner-kpis" className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <div className="tb-card p-5">
           <p className="text-xs font-medium text-[#465850]">Today’s QR signups</p>
-          <p className="font-display tabular-nums mt-2 text-3xl font-normal text-[#0D241C] sm:text-4xl">
+          <p className="font-display tabular-nums mt-2 text-3xl font-bold text-[#0D241C] sm:text-4xl">
             {kpis.todayScans.toLocaleString('en-IN')}
           </p>
           <p className="mt-1 text-[11px] text-[#465850]">
@@ -370,7 +370,7 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
         </div>
         <div className="tb-card p-5">
           <p className="text-xs font-medium text-[#465850]">Redeemed this month</p>
-          <p className="font-display tabular-nums mt-2 text-3xl font-normal text-[#0D241C] sm:text-4xl">
+          <p className="font-display tabular-nums mt-2 text-3xl font-bold text-[#0D241C] sm:text-4xl">
             {kpis.redeemedThisMonth.toLocaleString('en-IN')}
           </p>
           <p className="mt-1 text-[11px] text-[#146C43]">
@@ -379,14 +379,14 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
         </div>
         <div className="tb-card p-5">
           <p className="text-xs font-medium text-[#465850]">Tracked repeat revenue</p>
-          <p className="font-display tabular-nums mt-2 text-3xl font-normal text-[#146C43] sm:text-4xl">
+          <p className="font-display tabular-nums mt-2 text-3xl font-bold text-[#146C43] sm:text-4xl">
             {formatInr(kpis.repeatRevenueInr)}
           </p>
           <p className="mt-1 text-[11px] text-[#465850]">From redeemed guest bills</p>
         </div>
         <div className="tb-card p-5">
           <p className="text-xs font-medium text-[#465850]">Opted-in guest list</p>
-          <p className="font-display tabular-nums mt-2 text-3xl font-normal text-[#0D241C] sm:text-4xl">
+          <p className="font-display tabular-nums mt-2 text-3xl font-bold text-[#0D241C] sm:text-4xl">
             {kpis.optedInGuests.toLocaleString('en-IN')}
           </p>
           <p className="mt-1 text-[11px] text-[#465850]">
@@ -407,7 +407,7 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
                 <p className="text-[12px] font-medium text-[#F3B3A1]">
                   This month’s ROI summary ({winReport.month})
                 </p>
-                <p className="font-display mt-0.5 text-xl font-normal text-[#F6F8F7] sm:text-2xl">
+                <p className="font-display mt-0.5 text-xl font-bold text-[#F6F8F7] sm:text-2xl">
                   <span className="tabular-nums">{formatInr(winReport.repeatRevenueInr)}</span> repeat revenue vs{' '}
                   <span className="tabular-nums text-[#D7DDD5]">{formatInr(winReport.planCostInr)}</span> plan cost
                 </p>
@@ -432,7 +432,7 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
         <div className="tb-card p-6 lg:col-span-7">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-display flex items-center gap-2 text-lg font-normal text-[#0D241C]">
+              <h2 className="font-display flex items-center gap-2 text-lg font-bold text-[#0D241C]">
                 <TrendingUp className="h-4 w-4 text-[#D94F2A]" strokeWidth={1.75} />
                 Guest Signups vs Redemptions
               </h2>
@@ -489,7 +489,7 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
         <div className="tb-card flex flex-col justify-between p-6 lg:col-span-5">
           <div>
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-display text-lg font-normal text-[#0D241C]">Meta WhatsApp credits</h2>
+              <h2 className="font-display text-lg font-bold text-[#0D241C]">Meta WhatsApp credits</h2>
               <span className="text-[11px] text-[#465850]">Resets {resetDate}</span>
             </div>
             <div className="mt-4 space-y-4">
@@ -564,7 +564,7 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
         {/* Upcoming Birthdays */}
         <div className="tb-card p-5 lg:col-span-5">
           <div className="flex items-center justify-between">
-            <h3 className="font-display flex items-center gap-2 text-base font-normal text-[#0D241C]">
+            <h3 className="font-display flex items-center gap-2 text-base font-bold text-[#0D241C]">
               <Cake className="h-4 w-4 text-[#D94F2A]" strokeWidth={1.75} />
               Upcoming Birthdays (Next 10 days)
             </h3>
@@ -622,7 +622,7 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
         {/* Recent Counter Redemptions */}
         <div className="tb-card p-5 lg:col-span-4">
           <div className="flex items-center justify-between">
-            <h3 className="font-display flex items-center gap-2 text-base font-normal text-[#0D241C]">
+            <h3 className="font-display flex items-center gap-2 text-base font-bold text-[#0D241C]">
               <Receipt className="h-4 w-4 text-[#146C43]" strokeWidth={1.75} />
               Recent Redemptions
             </h3>
@@ -660,7 +660,7 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
         {/* Quick Shortcuts Card */}
         <div className="tb-card flex flex-col justify-between p-5 lg:col-span-3">
           <div>
-            <h3 className="font-display text-base font-normal text-[#0D241C]">Quick actions</h3>
+            <h3 className="font-display text-base font-bold text-[#0D241C]">Quick actions</h3>
             <div className="mt-3 space-y-2">
               <button
                 type="button"

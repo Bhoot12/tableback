@@ -428,7 +428,7 @@ export const CashierPage: React.FC = () => {
               <KeyRound className="h-5 w-5" strokeWidth={1.75} />
             </div>
             <div>
-              <h1 className="font-display text-3xl font-normal leading-tight text-[#0D241C]">Counter check-in</h1>
+              <h1 className="font-display text-3xl font-bold leading-tight text-[#0D241C]">Counter check-in</h1>
               <p className="text-xs text-[#465850]">
                 {routeSlug ? (
                   <>Cafe: <strong className="font-semibold text-[#0D241C]">{normalizedSlug}</strong></>
@@ -499,7 +499,7 @@ export const CashierPage: React.FC = () => {
               <img src={cafeMeta.logoUrl} alt="" className="h-11 w-11 shrink-0 rounded-xl border border-white/20 object-cover" />
             ) : (
               <div
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/20 font-display text-base font-normal text-white"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/20 font-display text-base font-bold text-white"
                 style={{ backgroundColor: cafeMeta?.accentColor || '#D94F2A' }}
               >
                 {cafeMeta?.logoInitials || normalizedSlug.slice(0, 2).toUpperCase()}
@@ -509,7 +509,7 @@ export const CashierPage: React.FC = () => {
               <p className="text-[11px] font-medium text-[#86EFAC]">
                 Staff Counter Mode
               </p>
-              <h1 className="font-display truncate text-xl font-normal leading-tight text-white">
+              <h1 className="font-display truncate text-xl font-bold leading-tight text-white">
                 {cafeMeta?.name || normalizedSlug}
               </h1>
             </div>
@@ -702,7 +702,7 @@ export const CashierPage: React.FC = () => {
                           ? 'Valid Bonus Voucher'
                           : 'Valid Pass'}
                   </p>
-                  <h2 className="font-display mt-0.5 text-2xl font-normal text-[#0D241C]">
+                  <h2 className="font-display mt-0.5 text-2xl font-bold text-[#0D241C]">
                     {lookup.offerTitle}
                   </h2>
                   <p className="mt-0.5 text-xs text-[#465850]">
@@ -853,7 +853,7 @@ export const CashierPage: React.FC = () => {
         {recent && (
           <section className="tb-card p-5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display flex items-center gap-2 text-lg font-normal text-[#0D241C]">
+              <h2 className="font-display flex items-center gap-2 text-lg font-bold text-[#0D241C]">
                 <Clock className="h-4 w-4 text-[#D94F2A]" strokeWidth={1.75} />
                 Today’s Counter Activity
               </h2>

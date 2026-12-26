@@ -29,7 +29,7 @@
 
 html,
 body {
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
   background-color: var(--bg-canvas);
   color: var(--text-ink);
   margin: 0;
@@ -46,18 +46,13 @@ summary {
 }
 
 .font-display,
-.font-serif-display {
-  font-family: 'Instrument Serif', Georgia, serif;
-  font-optical-sizing: auto;
-  font-weight: 400;
-  letter-spacing: -0.025em;
-}
-
+.font-serif-display,
 .font-editorial {
-  font-family: 'Instrument Serif', Georgia, serif;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   font-optical-sizing: auto;
+  font-weight: 700;
   letter-spacing: -0.025em;
-  line-height: 1.04;
+  line-height: 1.08;
 }
 
 .font-hand {
@@ -87,7 +82,7 @@ summary {
   --home-wa-soft: #E8F6EE;
   --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
 
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
   background-color: var(--home-canvas);
   color: var(--home-ink);
 }

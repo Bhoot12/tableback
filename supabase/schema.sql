@@ -279,16 +279,22 @@ CREATE TABLE IF NOT EXISTS automations (
   cafe_id TEXT PRIMARY KEY REFERENCES cafes(id) ON DELETE CASCADE,
   welcome_enabled BOOLEAN NOT NULL DEFAULT true,
   welcome_channel TEXT NOT NULL DEFAULT 'whatsapp',
+  owner_consent_enabled BOOLEAN NOT NULL DEFAULT false,
   bday7_enabled BOOLEAN NOT NULL DEFAULT true,
   bday7_channel TEXT NOT NULL DEFAULT 'whatsapp',
   bday7_template TEXT NOT NULL,
+  bday7_image_url TEXT,
   bday0_enabled BOOLEAN NOT NULL DEFAULT true,
   bday0_channel TEXT NOT NULL DEFAULT 'whatsapp',
   bday0_template TEXT NOT NULL,
+  bday0_image_url TEXT,
   winback_enabled BOOLEAN NOT NULL DEFAULT true,
   winback_days INT NOT NULL DEFAULT 30,
   winback_channel TEXT NOT NULL DEFAULT 'whatsapp',
   winback_template TEXT NOT NULL,
+  winback_image_url TEXT,
+  community_post_text TEXT,
+  community_post_image_url TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -334,13 +340,13 @@ CREATE TABLE IF NOT EXISTS security_codes (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Default Smart WhatsApp-Only Plan Configs (Super-Admin editable)
+-- Default Profitable WhatsApp-Only Plan Configs (Super-Admin editable)
 INSERT INTO plan_configs (tier, name, price_monthly_inr, wa_marketing_cap, wa_utility_cap, hourly_burst_limit)
 VALUES
-  ('test', 'Test Pass', 5, 15, 25, 30),
-  ('starter', 'Starter', 500, 250, 500, 60),
-  ('growth', 'Growth', 1000, 550, 1200, 150),
-  ('pro', 'Pro', 2000, 1200, 2500, 400)
+  ('test', 'Test Pass', 5, 3, 5, 20),
+  ('starter', 'Starter', 699, 50, 100, 40),
+  ('growth', 'Growth', 1499, 150, 250, 100),
+  ('pro', 'Pro', 2999, 350, 550, 250)
 ON CONFLICT (tier) DO NOTHING;
 
 -- Default Global 24/7 WhatsApp Guard Settings

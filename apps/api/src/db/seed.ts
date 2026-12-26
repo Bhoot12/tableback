@@ -46,7 +46,7 @@ export function seedDatabase(db: AppDb): void {
   const existing = db.prepare('SELECT COUNT(*) as cnt FROM cafes').get() as { cnt: number };
   if (existing.cnt > 0) return;
 
-  // --- CAFE 1: Brew & Bean Roasters (Growth ₹1,000/mo — 550 Campaigns / 1,200 Receipts) ---
+  // --- CAFE 1: Brew & Bean Roasters (Growth ₹1,499/mo — 150 Campaigns / 250 Receipts) ---
   const brewId = 'cafe_brewbean';
   db.prepare(`
     INSERT INTO cafes (
@@ -84,7 +84,7 @@ export function seedDatabase(db: AppDb): void {
 
   db.prepare(`
     INSERT INTO cafe_quotas (cafe_id, month_key, wa_used, wa_topup, updated_at)
-    VALUES (?, ?, 118, 0, ?)
+    VALUES (?, ?, 32, 0, ?)
   `).run(brewId, monthKey, now);
 
   db.prepare(`
@@ -93,7 +93,7 @@ export function seedDatabase(db: AppDb): void {
       wa_marketing_remaining, wa_utility_remaining,
       wa_marketing_topup_remaining, wa_utility_topup_remaining,
       wa_marketing_used, wa_utility_used, updated_at
-    ) VALUES (?, ?, 432, 1140, 0, 0, 118, 60, ?)
+    ) VALUES (?, ?, 118, 210, 0, 0, 32, 40, ?)
   `).run(brewId, monthKey, now);
 
   const sampleWaToken = 'EAAG_sandbox_brewbean_9a2f';
@@ -112,8 +112,8 @@ export function seedDatabase(db: AppDb): void {
   );
 
   db.prepare(`
-    INSERT INTO automations (cafe_id, welcome_enabled, welcome_channel, bday7_enabled, bday7_channel, bday0_enabled, bday0_channel, winback_enabled, winback_days, winback_channel, updated_at)
-    VALUES (?, 1, 'whatsapp', 1, 'whatsapp', 1, 'whatsapp', 1, 30, 'whatsapp', ?)
+    INSERT INTO automations (cafe_id, welcome_enabled, welcome_channel, owner_consent_enabled, bday7_enabled, bday7_channel, bday0_enabled, bday0_channel, winback_enabled, winback_days, winback_channel, updated_at)
+    VALUES (?, 1, 'whatsapp', 1, 1, 'whatsapp', 1, 'whatsapp', 1, 30, 'whatsapp', ?)
   `).run(brewId, now);
 
   const brewTables = [
@@ -223,10 +223,10 @@ export function seedDatabase(db: AppDb): void {
 
   db.prepare(`
     INSERT INTO payments (id, cafe_id, invoice_number, kind, plan_tier, months, amount_inr, setup_fee_waived, method, status, razorpay_payment_id, created_at, verified_at)
-    VALUES (?, ?, ?, 'plan', 'growth', 1, 1000, 0, 'razorpay', 'PAID', 'pay_sandbox_brw_001', ?, ?)
+    VALUES (?, ?, ?, 'plan', 'growth', 1, 1499, 0, 'razorpay', 'PAID', 'pay_sandbox_brw_001', ?, ?)
   `).run(newId('pay'), brewId, 'TB-202611-0101', daysAgoISO(36), daysAgoISO(36));
 
-  // --- CAFE 2: Chai & Samosa Co. (Starter ₹500/mo, pending UPI upgrade to Growth) ---
+  // --- CAFE 2: Chai & Samosa Co. (Starter ₹699/mo, pending UPI upgrade to Growth) ---
   const chaiId = 'cafe_chaihub';
   db.prepare(`
     INSERT INTO cafes (
@@ -255,7 +255,7 @@ export function seedDatabase(db: AppDb): void {
       wa_marketing_remaining, wa_utility_remaining,
       wa_marketing_topup_remaining, wa_utility_topup_remaining,
       wa_marketing_used, wa_utility_used, updated_at
-    ) VALUES (?, ?, 250, 490, 0, 0, 0, 10, ?)
+    ) VALUES (?, ?, 50, 90, 0, 0, 0, 10, ?)
   `).run(chaiId, monthKey, now);
 
   db.prepare(`
@@ -264,8 +264,8 @@ export function seedDatabase(db: AppDb): void {
   `).run(chaiId, now);
 
   db.prepare(`
-    INSERT INTO automations (cafe_id, welcome_enabled, welcome_channel, bday7_enabled, bday7_channel, bday0_enabled, bday0_channel, winback_enabled, winback_days, winback_channel, updated_at)
-    VALUES (?, 1, 'whatsapp', 1, 'whatsapp', 1, 'whatsapp', 0, 30, 'whatsapp', ?)
+    INSERT INTO automations (cafe_id, welcome_enabled, welcome_channel, owner_consent_enabled, bday7_enabled, bday7_channel, bday0_enabled, bday0_channel, winback_enabled, winback_days, winback_channel, updated_at)
+    VALUES (?, 1, 'whatsapp', 1, 1, 'whatsapp', 1, 'whatsapp', 0, 30, 'whatsapp', ?)
   `).run(chaiId, now);
 
   for (const [code, label, scans] of [['T01', 'Front Bench', 34], ['T02', 'Patio 1', 21], ['COUNTER', 'Main Counter', 47]] as const) {
@@ -298,10 +298,10 @@ export function seedDatabase(db: AppDb): void {
 
   db.prepare(`
     INSERT INTO payments (id, cafe_id, invoice_number, kind, plan_tier, months, amount_inr, setup_fee_waived, method, status, utr_number, screenshot_note, created_at)
-    VALUES (?, ?, ?, 'plan', 'growth', 3, 3000, 1, 'upi_manual', 'PENDING_VERIFICATION', '421983746512', 'Paid via PhonePe UPI from Kotak account', ?)
+    VALUES (?, ?, ?, 'plan', 'growth', 3, 4497, 1, 'upi_manual', 'PENDING_VERIFICATION', '421983746512', 'Paid via PhonePe UPI from Kotak account', ?)
   `).run('pay_pending_chai', chaiId, 'TB-202612-0201', daysAgoISO(1));
 
-  // --- CAFE 3: Crumb & Crust Bakehouse (Pro ₹2,000/mo — 1,200 Campaigns / 2,500 Receipts) ---
+  // --- CAFE 3: Crumb & Crust Bakehouse (Pro ₹2,999/mo — 350 Campaigns / 550 Receipts) ---
   const crumbId = 'cafe_crumbcrust';
   db.prepare(`
     INSERT INTO cafes (
@@ -320,7 +320,7 @@ export function seedDatabase(db: AppDb): void {
     hashPin('3333'), hashPin('0000'), daysAgoISO(140)
   );
 
-  db.prepare(`INSERT INTO cafe_quotas (cafe_id, month_key, wa_used, wa_topup, updated_at) VALUES (?, ?, 290, 0, ?)`).run(
+  db.prepare(`INSERT INTO cafe_quotas (cafe_id, month_key, wa_used, wa_topup, updated_at) VALUES (?, ?, 90, 0, ?)`).run(
     crumbId, monthKey, now
   );
 
@@ -330,7 +330,7 @@ export function seedDatabase(db: AppDb): void {
       wa_marketing_remaining, wa_utility_remaining,
       wa_marketing_topup_remaining, wa_utility_topup_remaining,
       wa_marketing_used, wa_utility_used, updated_at
-    ) VALUES (?, ?, 910, 2340, 0, 0, 290, 160, ?)
+    ) VALUES (?, ?, 260, 440, 0, 0, 90, 110, ?)
   `).run(crumbId, monthKey, now);
 
   db.prepare(`
@@ -347,8 +347,8 @@ export function seedDatabase(db: AppDb): void {
   );
 
   db.prepare(`
-    INSERT INTO automations (cafe_id, welcome_enabled, welcome_channel, bday7_enabled, bday7_channel, bday0_enabled, bday0_channel, winback_enabled, winback_days, winback_channel, updated_at)
-    VALUES (?, 1, 'whatsapp', 1, 'whatsapp', 1, 'whatsapp', 1, 45, 'whatsapp', ?)
+    INSERT INTO automations (cafe_id, welcome_enabled, welcome_channel, owner_consent_enabled, bday7_enabled, bday7_channel, bday0_enabled, bday0_channel, winback_enabled, winback_days, winback_channel, updated_at)
+    VALUES (?, 1, 'whatsapp', 1, 1, 'whatsapp', 1, 'whatsapp', 1, 45, 'whatsapp', ?)
   `).run(crumbId, now);
 
   for (const [code, label, scans] of [['T01', 'Terrace 1', 51], ['T02', 'Marble Bar', 73], ['T03', 'Bakery Display', 44], ['T04', 'Corner Lounge', 29]] as const) {
@@ -382,8 +382,8 @@ export function seedDatabase(db: AppDb): void {
   db.prepare(`
     INSERT INTO payments (id, cafe_id, invoice_number, kind, plan_tier, months, amount_inr, setup_fee_waived, method, status, razorpay_payment_id, created_at, verified_at)
     VALUES
-      (?, ?, 'TB-202610-0301', 'plan', 'pro', 3, 6000, 1, 'razorpay', 'PAID', 'pay_sandbox_crb_001', ?, ?),
-      (?, ?, 'TB-202611-0302', 'topup', NULL, 1, 349, 0, 'razorpay', 'PAID', 'pay_sandbox_crb_002', ?, ?)
+      (?, ?, 'TB-202610-0301', 'plan', 'pro', 3, 8997, 1, 'razorpay', 'PAID', 'pay_sandbox_crb_001', ?, ?),
+      (?, ?, 'TB-202611-0302', 'topup', NULL, 1, 549, 0, 'razorpay', 'PAID', 'pay_sandbox_crb_002', ?, ?)
   `).run(
     newId('pay'), crumbId, daysAgoISO(48), daysAgoISO(48),
     newId('pay'), crumbId, daysAgoISO(12), daysAgoISO(12)

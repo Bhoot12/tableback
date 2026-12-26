@@ -217,7 +217,7 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
 
       // Offer title
       ctx.fillStyle = '#0D241C';
-      ctx.font = '400 26px "Instrument Serif", Georgia, serif';
+      ctx.font = '700 20px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillText(offerLabel.slice(0, 14), -tw / 2 + 14, -th / 2 + 65);
 
       if (firstName) {

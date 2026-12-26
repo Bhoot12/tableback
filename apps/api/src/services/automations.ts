@@ -66,12 +66,14 @@ export async function runAutomationsForCafe(
   totalMatched: number;
   sent: number;
   blocked: number;
+  consentRequired?: boolean;
   items: AutomationPreviewItem[];
 }> {
   const refDate = options.referenceDate || new Date();
   const refIST = getISTParts(refDate);
   const currentYear = refIST.year;
   const plus7Date = new Date(refDate.getTime() + 7 * 86400 * 1000);
+  const refDateStr = `${refIST.year}-${String(refIST.month).padStart(2, '0')}-${String(refIST.day).padStart(2, '0')}`;
 
   const cafe = db.prepare('SELECT id, name FROM cafes WHERE id = ?').get(cafeId) as
     | { id: string; name: string }
@@ -80,16 +82,33 @@ export async function runAutomationsForCafe(
 
   const auto = db.prepare('SELECT * FROM automations WHERE cafe_id = ?').get(cafeId) as
     | {
+        owner_consent_enabled?: number;
         bday7_enabled: number;
         bday7_template: string;
+        bday7_image_url?: string | null;
         bday0_enabled: number;
         bday0_template: string;
+        bday0_image_url?: string | null;
         winback_enabled: number;
         winback_days: number;
         winback_template: string;
+        winback_image_url?: string | null;
       }
     | undefined;
   if (!auto) throw new Error('Automations config not found');
+
+  // Strict Owner Consent Gate: nothing fires without explicit owner consent
+  if (auto.owner_consent_enabled !== 1) {
+    return {
+      dryRun: options.dryRun,
+      referenceDateIST: refDateStr,
+      totalMatched: 0,
+      sent: 0,
+      blocked: 0,
+      consentRequired: true,
+      items: [],
+    };
+  }
 
   const customers = db
     .prepare(
@@ -120,14 +139,15 @@ export async function runAutomationsForCafe(
     customer: (typeof customers)[number];
     type: 'BDAY_7' | 'BDAY_0' | 'WINBACK';
     template: string;
+    headerImageUrl?: string | null;
   }> = [];
 
   for (const c of customers) {
     if (auto.bday0_enabled && isBirthdayMatch(c.birthday, refDate) && c.last_bday0_year !== currentYear) {
-      candidates.push({ customer: c, type: 'BDAY_0', template: auto.bday0_template });
+      candidates.push({ customer: c, type: 'BDAY_0', template: auto.bday0_template, headerImageUrl: auto.bday0_image_url });
     }
     if (auto.bday7_enabled && isBirthdayMatch(c.birthday, plus7Date) && c.last_bday7_year !== currentYear) {
-      candidates.push({ customer: c, type: 'BDAY_7', template: auto.bday7_template });
+      candidates.push({ customer: c, type: 'BDAY_7', template: auto.bday7_template, headerImageUrl: auto.bday7_image_url });
     }
     if (auto.winback_enabled) {
       const lastVisitMs = new Date(c.last_visit_at || c.created_at).getTime();
@@ -135,7 +155,7 @@ export async function runAutomationsForCafe(
       const lastWbMs = c.last_winback_at ? new Date(c.last_winback_at).getTime() : 0;
       const daysSinceLastWb = lastWbMs ? (refDate.getTime() - lastWbMs) / (86400 * 1000) : 999;
       if (daysIdle >= auto.winback_days && daysSinceLastWb >= 30) {
-        candidates.push({ customer: c, type: 'WINBACK', template: auto.winback_template });
+        candidates.push({ customer: c, type: 'WINBACK', template: auto.winback_template, headerImageUrl: auto.winback_image_url });
       }
     }
   }
@@ -172,6 +192,7 @@ export async function runAutomationsForCafe(
       body,
       category: 'MARKETING',
       bodyParams: [cand.customer.name.split(' ')[0], cafe.name, cand.customer.coupon_code],
+      headerImageUrl: cand.headerImageUrl || null,
       now: refDate,
     });
 
@@ -217,7 +238,7 @@ export async function runAutomationsForCafe(
 
   return {
     dryRun: options.dryRun,
-    referenceDateIST: `${refIST.year}-${String(refIST.month).padStart(2, '0')}-${String(refIST.day).padStart(2, '0')}`,
+    referenceDateIST: refDateStr,
     totalMatched: candidates.length,
     sent,
     blocked,

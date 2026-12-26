@@ -185,8 +185,8 @@ export function createAuthRouter(db: AppDb): Router {
     `).run(newId('tbl'), cafeId, now);
 
     db.prepare(`
-      INSERT INTO automations (cafe_id, welcome_enabled, welcome_channel, bday7_enabled, bday7_channel, bday0_enabled, bday0_channel, winback_enabled, winback_days, winback_channel, updated_at)
-      VALUES (?, 1, 'whatsapp', 1, 'whatsapp', 1, 'whatsapp', 1, 30, 'whatsapp', ?)
+      INSERT INTO automations (cafe_id, welcome_enabled, welcome_channel, owner_consent_enabled, bday7_enabled, bday7_channel, bday0_enabled, bday0_channel, winback_enabled, winback_days, winback_channel, updated_at)
+      VALUES (?, 1, 'whatsapp', 0, 1, 'whatsapp', 1, 'whatsapp', 1, 30, 'whatsapp', ?)
     `).run(cafeId, now);
 
     const sessionPayload = {

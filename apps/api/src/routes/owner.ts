@@ -562,6 +562,7 @@ export function createOwnerRouter(db: AppDb): Router {
         body: msgText,
         category: 'MARKETING',
         bodyParams: [r.name.split(' ')[0], cafe.name, activeCode],
+        headerImageUrl: parsed.data.imageUrl || null,
       });
 
       if (sendRes.ok) {
@@ -606,8 +607,8 @@ export function createOwnerRouter(db: AppDb): Router {
     let row = db.prepare('SELECT * FROM automations WHERE cafe_id = ?').get(cafeId) as Record<string, unknown> | undefined;
     if (!row) {
       db.prepare(`
-        INSERT OR IGNORE INTO automations (cafe_id, welcome_enabled, welcome_channel, bday7_enabled, bday7_channel, bday0_enabled, bday0_channel, winback_enabled, winback_days, winback_channel, updated_at)
-        VALUES (?, 1, 'whatsapp', 1, 'whatsapp', 1, 'whatsapp', 1, 30, 'whatsapp', ?)
+        INSERT OR IGNORE INTO automations (cafe_id, welcome_enabled, welcome_channel, owner_consent_enabled, bday7_enabled, bday7_channel, bday0_enabled, bday0_channel, winback_enabled, winback_days, winback_channel, updated_at)
+        VALUES (?, 1, 'whatsapp', 0, 1, 'whatsapp', 1, 'whatsapp', 1, 30, 'whatsapp', ?)
       `).run(cafeId, new Date().toISOString());
       row = db.prepare('SELECT * FROM automations WHERE cafe_id = ?').get(cafeId) as Record<string, unknown>;
     }
@@ -615,16 +616,22 @@ export function createOwnerRouter(db: AppDb): Router {
       automations: {
         welcomeEnabled: row.welcome_enabled === 1,
         welcomeChannel: 'whatsapp',
+        ownerConsentEnabled: row.owner_consent_enabled === 1,
         bday7Enabled: row.bday7_enabled === 1,
         bday7Channel: 'whatsapp',
         bday7Template: row.bday7_template,
+        bday7ImageUrl: (row.bday7_image_url as string | null) || '',
         bday0Enabled: row.bday0_enabled === 1,
         bday0Channel: 'whatsapp',
         bday0Template: row.bday0_template,
+        bday0ImageUrl: (row.bday0_image_url as string | null) || '',
         winbackEnabled: row.winback_enabled === 1,
         winbackDays: row.winback_days,
         winbackChannel: 'whatsapp',
         winbackTemplate: row.winback_template,
+        winbackImageUrl: (row.winback_image_url as string | null) || '',
+        communityPostText: (row.community_post_text as string | null) || '',
+        communityPostImageUrl: (row.community_post_image_url as string | null) || '',
       },
     });
   });
@@ -635,16 +642,22 @@ export function createOwnerRouter(db: AppDb): Router {
       .object({
         welcomeEnabled: z.boolean().optional(),
         welcomeChannel: z.literal('whatsapp').optional(),
+        ownerConsentEnabled: z.boolean().optional(),
         bday7Enabled: z.boolean().optional(),
         bday7Channel: z.literal('whatsapp').optional(),
         bday7Template: z.string().min(5).max(500).optional(),
+        bday7ImageUrl: z.string().max(1_500_000).nullable().optional().or(z.literal('')),
         bday0Enabled: z.boolean().optional(),
         bday0Channel: z.literal('whatsapp').optional(),
         bday0Template: z.string().min(5).max(500).optional(),
+        bday0ImageUrl: z.string().max(1_500_000).nullable().optional().or(z.literal('')),
         winbackEnabled: z.boolean().optional(),
         winbackDays: z.union([z.literal(30), z.literal(45)]).optional(),
         winbackChannel: z.literal('whatsapp').optional(),
         winbackTemplate: z.string().min(5).max(500).optional(),
+        winbackImageUrl: z.string().max(1_500_000).nullable().optional().or(z.literal('')),
+        communityPostText: z.string().max(1200).nullable().optional().or(z.literal('')),
+        communityPostImageUrl: z.string().max(1_500_000).nullable().optional().or(z.literal('')),
       })
       .safeParse(req.body);
     if (!parsed.success) {
@@ -653,19 +666,35 @@ export function createOwnerRouter(db: AppDb): Router {
     }
 
     const d = parsed.data;
+    if (
+      (d.bday7ImageUrl && !isValidImageUrl(d.bday7ImageUrl)) ||
+      (d.bday0ImageUrl && !isValidImageUrl(d.bday0ImageUrl)) ||
+      (d.winbackImageUrl && !isValidImageUrl(d.winbackImageUrl)) ||
+      (d.communityPostImageUrl && !isValidImageUrl(d.communityPostImageUrl))
+    ) {
+      apiError(res, 422, 'INVALID_IMAGE', 'Automation and community images must be valid PNG, JPEG, or WebP images.');
+      return;
+    }
+
     const fields: Array<[string, string | number | null]> = [];
     if (d.welcomeEnabled !== undefined) fields.push(['welcome_enabled', d.welcomeEnabled ? 1 : 0]);
     if (d.welcomeChannel !== undefined) fields.push(['welcome_channel', 'whatsapp']);
+    if (d.ownerConsentEnabled !== undefined) fields.push(['owner_consent_enabled', d.ownerConsentEnabled ? 1 : 0]);
     if (d.bday7Enabled !== undefined) fields.push(['bday7_enabled', d.bday7Enabled ? 1 : 0]);
     if (d.bday7Channel !== undefined) fields.push(['bday7_channel', 'whatsapp']);
     if (d.bday7Template !== undefined) fields.push(['bday7_template', d.bday7Template]);
+    if (d.bday7ImageUrl !== undefined) fields.push(['bday7_image_url', d.bday7ImageUrl ? d.bday7ImageUrl : null]);
     if (d.bday0Enabled !== undefined) fields.push(['bday0_enabled', d.bday0Enabled ? 1 : 0]);
     if (d.bday0Channel !== undefined) fields.push(['bday0_channel', 'whatsapp']);
     if (d.bday0Template !== undefined) fields.push(['bday0_template', d.bday0Template]);
+    if (d.bday0ImageUrl !== undefined) fields.push(['bday0_image_url', d.bday0ImageUrl ? d.bday0ImageUrl : null]);
     if (d.winbackEnabled !== undefined) fields.push(['winback_enabled', d.winbackEnabled ? 1 : 0]);
     if (d.winbackDays !== undefined) fields.push(['winback_days', d.winbackDays]);
     if (d.winbackChannel !== undefined) fields.push(['winback_channel', 'whatsapp']);
     if (d.winbackTemplate !== undefined) fields.push(['winback_template', d.winbackTemplate]);
+    if (d.winbackImageUrl !== undefined) fields.push(['winback_image_url', d.winbackImageUrl ? d.winbackImageUrl : null]);
+    if (d.communityPostText !== undefined) fields.push(['community_post_text', d.communityPostText ? d.communityPostText : null]);
+    if (d.communityPostImageUrl !== undefined) fields.push(['community_post_image_url', d.communityPostImageUrl ? d.communityPostImageUrl : null]);
 
     if (fields.length > 0) {
       const setSql = fields.map(([k]) => `${k} = ?`).join(', ');
@@ -1279,8 +1308,9 @@ export function createOwnerRouter(db: AppDb): Router {
     const parsed = z
       .object({
         discountType: z.enum(['percent', 'flat', 'free_item']),
-        discountValue: z.number().int().min(0).max(50000),
+        discountValue: z.number().int().min(0).max(100000),
         customLabel: z.string().trim().max(80).optional(),
+        offerBannerUrl: z.string().max(1_500_000).nullable().optional().or(z.literal('')),
         minBill: z.number().int().min(0).max(100000).default(0),
         audience: z.enum(['all', 'first_time', 'returning', 'birthday']).default('all'),
         validDays: z.number().int().min(1).max(365).default(30),
@@ -1296,8 +1326,12 @@ export function createOwnerRouter(db: AppDb): Router {
       return;
     }
     const d = parsed.data;
-    if (d.discountType === 'percent' && d.discountValue > 100) {
-      apiError(res, 422, 'INVALID_PERCENT', 'Percentage discount cannot exceed 100%');
+    if (d.discountType === 'percent' && (d.discountValue < 1 || d.discountValue > 100)) {
+      apiError(res, 422, 'INVALID_PERCENT', 'Percentage discount must be between 1% and 100%');
+      return;
+    }
+    if (d.offerBannerUrl && !isValidImageUrl(d.offerBannerUrl)) {
+      apiError(res, 422, 'INVALID_IMAGE', 'Offer banner must be a valid PNG, JPEG, or WebP image.');
       return;
     }
     const cleanWaUrl = d.waCommunityUrl !== undefined ? (d.waCommunityUrl.trim() || null) : undefined;
@@ -1345,6 +1379,22 @@ export function createOwnerRouter(db: AppDb): Router {
     else if (d.audience === 'birthday') descParts.push('Birthday guests');
     const desc = descParts.join(' · ');
 
+    let nextGuestFormConfigJson: string | null = null;
+    if (d.guestFormConfig) {
+      nextGuestFormConfigJson = JSON.stringify(
+        d.offerBannerUrl !== undefined
+          ? { ...d.guestFormConfig, offerBannerUrl: d.offerBannerUrl || '' }
+          : d.guestFormConfig
+      );
+    } else if (d.offerBannerUrl !== undefined) {
+      const existingCfgRow = db
+        .prepare('SELECT guest_form_config_json FROM cafes WHERE id = ?')
+        .get(cafeId) as { guest_form_config_json: string | null } | undefined;
+      const merged = parseGuestFormConfig(existingCfgRow?.guest_form_config_json);
+      merged.offerBannerUrl = d.offerBannerUrl || '';
+      nextGuestFormConfigJson = JSON.stringify(merged);
+    }
+
     db.prepare(`
       UPDATE cafes
       SET welcome_offer_title = ?, welcome_offer_desc = ?,
@@ -1369,7 +1419,7 @@ export function createOwnerRouter(db: AppDb): Router {
       d.stampReward ?? null,
       cleanWaUrl !== undefined ? 1 : 0,
       cleanWaUrl ?? null,
-      d.guestFormConfig ? JSON.stringify(d.guestFormConfig) : null,
+      nextGuestFormConfigJson,
       cafeId
     );
 

@@ -9,6 +9,14 @@ import {
   Sparkles,
   Play,
   CheckCircle2,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Download,
+  ExternalLink,
+  MessageCircle,
+  ShieldCheck,
 } from 'lucide-react';
 import { apiFetch, ApiError, formatInr, formatShortDate } from '../../lib/api';
 import { compressImageFile } from '../../lib/images';
@@ -370,12 +378,24 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
   const [winbackTemplate, setWinbackTemplate] = useState(
     'Hi {{name}}, we miss seeing you at {{cafe}}! Enjoy 15% OFF your next visit with code {{code}}.'
   );
+  const [ownerConsentEnabled, setOwnerConsentEnabled] = useState(false);
+  const [bday7ImageUrl, setBday7ImageUrl] = useState<string | null>(null);
+  const [bday0ImageUrl, setBday0ImageUrl] = useState<string | null>(null);
+  const [winbackImageUrl, setWinbackImageUrl] = useState<string | null>(null);
+  const [communityPostText, setCommunityPostText] = useState('');
+  const [communityPostImageUrl, setCommunityPostImageUrl] = useState<string | null>(null);
+  const [savingCommunity, setSavingCommunity] = useState(false);
+  const [copiedCommunity, setCopiedCommunity] = useState(false);
+  const [uploadingAutoImg, setUploadingAutoImg] = useState<string | null>(null);
+  const [runningNow, setRunningNow] = useState(false);
+  const [showOfferTemplates, setShowOfferTemplates] = useState(false);
   const [festivals, setFestivals] = useState<Array<{ id: string; name: string; mmdd: string; messageTemplate: string }>>([]);
   const [selectedFests, setSelectedFests] = useState<string[]>([]);
   const [savingAuto, setSavingAuto] = useState(false);
   const [dryRunPreview, setDryRunPreview] = useState<{
     sendDateIST: string;
     eligibleCount: number;
+    consentRequired?: boolean;
     items: Array<{ customerName: string; campaignKey: string; channel: string }>;
   } | null>(null);
 
@@ -469,13 +489,19 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
         apiFetch<{
           automations: {
             welcomeEnabled: boolean;
+            ownerConsentEnabled?: boolean;
             bday7Enabled: boolean;
             bday7Template: string;
+            bday7ImageUrl?: string | null;
             bday0Enabled: boolean;
             bday0Template: string;
+            bday0ImageUrl?: string | null;
             winbackEnabled: boolean;
             winbackDays: 30 | 45;
             winbackTemplate: string;
+            winbackImageUrl?: string | null;
+            communityPostText?: string | null;
+            communityPostImageUrl?: string | null;
           };
         }>('/api/owner/automations', { scope: 'owner' }),
         apiFetch<{ available: typeof festivals; selected: string[] }>('/api/owner/festivals', { scope: 'owner' }),
@@ -497,13 +523,19 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
       }
 
       setWelcomeEnabled(Boolean(a.automations.welcomeEnabled));
+      setOwnerConsentEnabled(Boolean(a.automations.ownerConsentEnabled));
       setBday7Enabled(Boolean(a.automations.bday7Enabled));
       if (a.automations.bday7Template) setBday7Template(a.automations.bday7Template);
+      setBday7ImageUrl(a.automations.bday7ImageUrl || null);
       setBday0Enabled(Boolean(a.automations.bday0Enabled));
       if (a.automations.bday0Template) setBday0Template(a.automations.bday0Template);
+      setBday0ImageUrl(a.automations.bday0ImageUrl || null);
       setWinbackEnabled(Boolean(a.automations.winbackEnabled));
       setWinbackDays(a.automations.winbackDays === 45 ? 45 : 30);
       if (a.automations.winbackTemplate) setWinbackTemplate(a.automations.winbackTemplate);
+      setWinbackImageUrl(a.automations.winbackImageUrl || null);
+      setCommunityPostText(a.automations.communityPostText || '');
+      setCommunityPostImageUrl(a.automations.communityPostImageUrl || null);
 
       setFestivals(f.available || []);
       setSelectedFests(f.selected || []);
@@ -574,6 +606,85 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
     }
   };
 
+  const handleAutoImageUpload = async (
+    target: 'bday7' | 'bday0' | 'winback' | 'community',
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingAutoImg(target);
+    try {
+      const dataUrl = await compressImageFile(file, {
+        maxWidth: 1080,
+        maxHeight: 1080,
+        quality: 0.82,
+        mimeType: 'image/jpeg',
+      });
+      if (target === 'bday7') setBday7ImageUrl(dataUrl);
+      else if (target === 'bday0') setBday0ImageUrl(dataUrl);
+      else if (target === 'winback') setWinbackImageUrl(dataUrl);
+      else setCommunityPostImageUrl(dataUrl);
+      onFlash('Image attached. Click Save to publish.');
+    } catch (err) {
+      onFlash(err instanceof Error ? err.message : 'Image upload failed.', 'err');
+    } finally {
+      setUploadingAutoImg(null);
+      e.target.value = '';
+    }
+  };
+
+  const handleSaveCommunityKit = async () => {
+    setSavingCommunity(true);
+    try {
+      await apiFetch('/api/owner/automations', {
+        method: 'PATCH',
+        scope: 'owner',
+        body: JSON.stringify({
+          communityPostText: communityPostText.trim() || null,
+          communityPostImageUrl: communityPostImageUrl || null,
+        }),
+      });
+      onFlash('WhatsApp Community broadcast post saved.');
+    } catch (err) {
+      onFlash(err instanceof ApiError ? err.message : 'Could not save Community post.', 'err');
+    } finally {
+      setSavingCommunity(false);
+    }
+  };
+
+  const handleRunAutomationsNow = async () => {
+    if (!ownerConsentEnabled) {
+      onFlash('Turn on Owner Consent first and save before sending automations.', 'err');
+      return;
+    }
+    if (!window.confirm('Send all eligible birthday, win-back, and festival WhatsApp messages now using your bundled credits?')) {
+      return;
+    }
+    setRunningNow(true);
+    try {
+      const res = await apiFetch<{
+        consentRequired?: boolean;
+        eligibleCount?: number;
+        sentCount?: number;
+        failedCount?: number;
+      }>('/api/owner/automations/run', {
+        method: 'POST',
+        scope: 'owner',
+        body: JSON.stringify({ dryRun: false }),
+      });
+      if (res.consentRequired) {
+        onFlash('Save Owner Consent ON first before triggering sends.', 'err');
+      } else {
+        onFlash(`Sent ${res.sentCount ?? 0} of ${res.eligibleCount ?? 0} eligible message(s).`);
+      }
+      onUpdated();
+    } catch (err) {
+      onFlash(err instanceof ApiError ? err.message : 'Could not run eligible sends.', 'err');
+    } finally {
+      setRunningNow(false);
+    }
+  };
+
   const handleSaveAutomations = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingAuto(true);
@@ -585,16 +696,22 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
           body: JSON.stringify({
             welcomeEnabled,
             welcomeChannel: 'whatsapp',
+            ownerConsentEnabled,
             bday7Enabled,
             bday7Channel: 'whatsapp',
             bday7Template,
+            bday7ImageUrl: bday7ImageUrl || null,
             bday0Enabled,
             bday0Channel: 'whatsapp',
             bday0Template,
+            bday0ImageUrl: bday0ImageUrl || null,
             winbackEnabled,
             winbackDays,
             winbackChannel: 'whatsapp',
             winbackTemplate,
+            winbackImageUrl: winbackImageUrl || null,
+            communityPostText: communityPostText.trim() || null,
+            communityPostImageUrl: communityPostImageUrl || null,
           }),
         }),
         apiFetch('/api/owner/festivals', {
@@ -688,7 +805,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-normal text-[#0D241C]">Offers &amp; Campaigns</h1>
+          <h1 className="font-display text-3xl font-bold text-[#0D241C]">Offers &amp; Campaigns</h1>
           <p className="mt-1 text-sm text-[#465850]">
             Control your welcome reward pass, send flyer broadcasts, and automate birthday &amp; festival wishes.
           </p>
@@ -724,36 +841,16 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
       {sub === 'offers' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <form data-tour="offer-editor" onSubmit={handleSaveOffer} className="tb-card space-y-6 p-6 lg:col-span-7">
-            {/* 1-Click Ready-Made Offer Templates */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="font-display text-lg font-normal text-[#0D241C]">1. Pick a 1-Click Offer Template</h2>
-                  <p className="text-xs text-[#465850]">Start with a proven cafe offer and customize anything below.</p>
-                </div>
+            {/* Free-form custom offer builder FIRST */}
+            <div className="space-y-4">
+              <div>
+                <h2 className="font-display text-lg font-bold text-[#0D241C]">1. Create Your Custom Offer</h2>
+                <p className="text-xs text-[#465850]">Set any custom discount percentage (like 5%, 10%, or 12%), flat amount, or free item, plus your own image.</p>
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {OFFER_TEMPLATES.map((tpl) => (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => applyOfferTemplate(tpl)}
-                    className="flex flex-col items-start rounded-xl border border-[#D7DDD5] bg-[#F6F8F7] p-2.5 text-left transition hover:border-[#D94F2A] hover:bg-[#FDF0EB]/70"
-                  >
-                    <span className="rounded-full bg-white px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#BC3F1E]">
-                      {tpl.tag}
-                    </span>
-                    <span className="mt-1.5 text-xs font-semibold leading-snug text-[#0D241C]">{tpl.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
 
-            <div className="space-y-4 border-t border-[#D7DDD5] pt-5">
-              <h2 className="font-display text-lg font-normal text-[#0D241C]">2. Customize Offer &amp; Visual Design</h2>
               <div className="grid grid-cols-3 gap-2">
                 {[
-                  { id: 'percent', label: '% Off Bill' },
+                  { id: 'percent', label: 'Percent %' },
                   { id: 'flat', label: 'Flat ₹ Off' },
                   { id: 'free_item', label: 'Free Item' },
                 ].map((opt) => (
@@ -774,15 +871,45 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
 
               {discountType === 'free_item' && (
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-[#465850]">Free item headline</span>
+                  <span className="mb-1 block text-xs font-medium text-[#465850]">Custom reward headline</span>
                   <input
                     className="tb-input"
                     value={customLabel}
                     onChange={(e) => setCustomLabel(e.target.value)}
-                    placeholder="Free brownie with any coffee"
+                    placeholder="e.g. Free brownie with any coffee or complimentary hair wash"
                   />
                 </label>
               )}
+
+              {/* Collapsible Optional Quick-Fill Templates */}
+              <div className="rounded-xl border border-[#D7DDD5] bg-[#F6F8F7]">
+                <button
+                  type="button"
+                  onClick={() => setShowOfferTemplates((v) => !v)}
+                  aria-expanded={showOfferTemplates}
+                  className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs font-semibold text-[#465850] hover:text-[#0D241C]"
+                >
+                  <span>Optional quick-fill templates</span>
+                  {showOfferTemplates ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                </button>
+                {showOfferTemplates && (
+                  <div className="grid grid-cols-2 gap-2 border-t border-[#D7DDD5] p-3 sm:grid-cols-4">
+                    {OFFER_TEMPLATES.map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => applyOfferTemplate(tpl)}
+                        className="flex flex-col items-start rounded-xl border border-[#D7DDD5] bg-white p-2.5 text-left transition hover:border-[#D94F2A] hover:bg-[#FDF0EB]/70"
+                      >
+                        <span className="rounded-full bg-[#FDF0EB] px-2 py-0.5 text-[10px] font-semibold text-[#BC3F1E]">
+                          {tpl.tag}
+                        </span>
+                        <span className="mt-1.5 text-xs font-semibold leading-snug text-[#0D241C]">{tpl.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
 
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {discountType !== 'free_item' && (
@@ -946,9 +1073,9 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
             <div className="space-y-4 border-t border-[#D7DDD5] pt-5">
               <label className="flex cursor-pointer items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-display flex items-center gap-2 text-lg font-normal text-[#0D241C]">
+                  <h2 className="font-display flex items-center gap-2 text-lg font-bold text-[#0D241C]">
                     <Award className="h-4 w-4 text-[#D94F2A]" strokeWidth={1.75} />
-                    3. Digital Visit Stamp Card
+                    2. Digital Visit Stamp Card
                   </h2>
                   <p className="text-xs text-[#465850]">
                     Reward loyal regulars after every N counter visits.
@@ -991,9 +1118,9 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
             {/* Guest Claim Card Builder — 1-Click Modes + Per-Field Toggles */}
             <div className="space-y-4 border-t border-[#D7DDD5] pt-5">
               <div>
-                <h2 className="font-display flex items-center gap-2 text-lg font-normal text-[#0D241C]">
+                <h2 className="font-display flex items-center gap-2 text-lg font-bold text-[#0D241C]">
                   <Sparkles className="h-4 w-4 text-[#D94F2A]" strokeWidth={1.75} />
-                  4. Customize What Guests See on QR Scan
+                  3. Customize What Guests See on QR Scan
                 </h2>
                 <p className="text-xs text-[#465850]">
                   Ask only for what you need — WhatsApp number only, Channel join only, or a full VIP profile.
@@ -1200,7 +1327,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                       {overview?.cafe.logoUrl ? (
                         <img src={overview.cafe.logoUrl} alt="" className="h-8 w-8 rounded-lg border border-[#D7DDD5] object-cover" />
                       ) : (
-                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0D241C] font-display text-xs font-normal text-white">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0D241C] font-display text-xs font-bold text-white">
                           {overview?.cafe.logoInitials || cafeName.slice(0, 2).toUpperCase()}
                         </span>
                       )}
@@ -1210,7 +1337,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                       {guestForm.offerBadge || 'Welcome reward'}
                     </span>
                   </div>
-                  <p className={`font-display mt-2.5 text-2xl font-normal leading-tight ${pt.titleClass}`}>
+                  <p className={`font-display mt-2.5 text-2xl font-bold leading-tight ${pt.titleClass}`}>
                     {offerPreview}
                   </p>
                   <p className={`mt-1 text-xs ${pt.subTextClass}`}>
@@ -1223,7 +1350,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                 <div className="ticket-perforation px-5 py-5">
                   <div className="rounded-xl bg-[#F6F8F7] px-4 py-3 text-center">
                     <p className="text-[11px] text-[#465850]">Sample counter code</p>
-                    <p className="font-display tabular-nums mt-0.5 text-2xl font-normal tracking-wider text-[#0D241C]">
+                    <p className="font-display tabular-nums mt-0.5 text-2xl font-bold tracking-wider text-[#0D241C]">
                       TBK-482A
                     </p>
                   </div>
@@ -1296,6 +1423,110 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
       {/* SUB 2: BROADCAST CAMPAIGNS WITH FLYER UPLOAD */}
       {sub === 'campaigns' && (
         <div className="space-y-6">
+          {/* WhatsApp Community / Channel Broadcast Kit (₹0/msg forever) */}
+          <div className="rounded-2xl border border-[#146C43]/30 bg-[#E8F6EE] p-5 sm:p-6">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#146C43]">
+                  <MessageCircle className="h-4 w-4" strokeWidth={2} />
+                  WhatsApp Community / Channel Broadcast Kit (₹0/msg)
+                </p>
+                <h2 className="font-display mt-1 text-xl font-bold text-[#0D241C]">
+                  Post announcements to your permanent audience for free
+                </h2>
+                <p className="mt-1 text-xs text-[#465850]">
+                  Draft your post, attach a custom promo photo, copy the text or download the image, and paste into your WhatsApp Community or Channel with zero per-message cost.
+                </p>
+              </div>
+              {waCommunityUrl.trim() && (
+                <a
+                  href={waCommunityUrl.trim()}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-[#146C43] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#0F5132]"
+                >
+                  Open Community
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              )}
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-12">
+              <div className="space-y-3 lg:col-span-7">
+                <textarea
+                  rows={3}
+                  className="tb-input bg-white text-sm"
+                  placeholder="Write your weekly offer, new menu drop, or event announcement for your WhatsApp Community..."
+                  value={communityPostText}
+                  onChange={(e) => setCommunityPostText(e.target.value)}
+                />
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={savingCommunity}
+                    onClick={handleSaveCommunityKit}
+                    className="tb-btn-espresso px-4 py-2 text-xs"
+                  >
+                    {savingCommunity ? 'Saving...' : 'Save post kit'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!communityPostText.trim()) return;
+                      await navigator.clipboard.writeText(communityPostText.trim()).catch(() => {});
+                      setCopiedCommunity(true);
+                      onFlash('Community post text copied.');
+                      window.setTimeout(() => setCopiedCommunity(false), 1800);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7DDD5] bg-white px-3.5 py-2 text-xs font-semibold text-[#0D241C] hover:border-[#146C43]"
+                  >
+                    {copiedCommunity ? <Check className="h-3.5 w-3.5 text-[#146C43]" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedCommunity ? 'Copied' : 'Copy message'}
+                  </button>
+                  {communityPostImageUrl && (
+                    <a
+                      href={communityPostImageUrl}
+                      download="tableback-community-promo.jpg"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7DDD5] bg-white px-3.5 py-2 text-xs font-semibold text-[#0D241C] hover:border-[#146C43]"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download image
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              <div className="lg:col-span-5">
+                {communityPostImageUrl ? (
+                  <div className="relative overflow-hidden rounded-xl border border-[#D7DDD5] bg-white">
+                    <img src={communityPostImageUrl} alt="Community announcement preview" className="h-36 w-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setCommunityPostImageUrl(null)}
+                      className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-[#0D241C]/85 px-2.5 py-1 text-[11px] font-semibold text-white"
+                    >
+                      <X className="h-3 w-3" /> Remove
+                    </button>
+                  </div>
+                ) : (
+                  <label className="flex h-36 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#146C43]/40 bg-white px-4 text-center transition hover:border-[#146C43]">
+                    <ImagePlus className="h-5 w-5 text-[#146C43]" strokeWidth={1.75} />
+                    <span className="mt-1.5 text-xs font-semibold text-[#0D241C]">
+                      {uploadingAutoImg === 'community' ? 'Uploading...' : 'Upload promo image'}
+                    </span>
+                    <span className="mt-0.5 text-[11px] text-[#465850]">Auto-compressed JPEG/PNG</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => handleAutoImageUpload('community', e)}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div data-tour="campaign-composer" className="tb-card space-y-5 p-6 lg:col-span-7">
               <div>
@@ -1456,7 +1687,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
           {/* Past Campaigns Table */}
           <div className="tb-card overflow-hidden">
             <div className="border-b border-[#D7DDD5] px-6 py-4">
-              <h2 className="font-display text-lg font-normal text-[#0D241C]">Past Broadcast Campaigns</h2>
+              <h2 className="font-display text-lg font-bold text-[#0D241C]">Past Broadcast Campaigns</h2>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[600px] border-collapse text-left text-xs">
@@ -1517,9 +1748,41 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
       {sub === 'automations' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <form data-tour="auto-rules" onSubmit={handleSaveAutomations} className="tb-card space-y-6 p-6 lg:col-span-7">
+            {/* Prominent Owner Consent Gate */}
+            <div
+              className={`rounded-2xl border p-4 sm:p-5 ${
+                ownerConsentEnabled
+                  ? 'border-[#146C43]/35 bg-[#E8F6EE]'
+                  : 'border-[#B45309]/35 bg-[#FEF3C7]'
+              }`}
+            >
+              <label className="flex cursor-pointer items-start justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <ShieldCheck
+                    className={`mt-0.5 h-5 w-5 shrink-0 ${ownerConsentEnabled ? 'text-[#146C43]' : 'text-[#B45309]'}`}
+                    strokeWidth={2}
+                  />
+                  <div>
+                    <p className="text-sm font-bold text-[#0D241C]">
+                      Owner Consent: Auto-Send Birthdays &amp; Win-Backs Daily (9:00 AM IST)
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-[#465850]">
+                      Nothing sends automatically until you turn this on. When enabled, TableBack sends eligible birthday, win-back, and selected festival WhatsApp messages each morning using your bundled Meta Cloud credits.
+                    </p>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={ownerConsentEnabled}
+                  onChange={(e) => setOwnerConsentEnabled(e.target.checked)}
+                  className="mt-1 h-5 w-5 shrink-0 accent-[#146C43]"
+                />
+              </label>
+            </div>
+
             {/* Welcome */}
-            <div className="space-y-3">
-              <h2 className="font-display text-lg font-normal text-[#0D241C]">Instant WhatsApp Receipt</h2>
+            <div className="space-y-3 border-t border-[#D7DDD5] pt-5">
+              <h2 className="font-display text-lg font-bold text-[#0D241C]">Instant WhatsApp Receipt</h2>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D7DDD5] bg-[#F6F8F7] px-4 py-3">
                 <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-[#0D241C]">
                   <input
@@ -1536,10 +1799,10 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
               </div>
             </div>
 
-            {/* Birthday Wishes */}
-            <div className="space-y-4 border-t border-[#D7DDD5] pt-5">
-              <h2 className="font-display text-lg font-normal text-[#0D241C]">Birthday Automations (WhatsApp)</h2>
-              <div className="space-y-2">
+            {/* Birthday Wishes + Custom Images */}
+            <div className="space-y-5 border-t border-[#D7DDD5] pt-5">
+              <h2 className="font-display text-lg font-bold text-[#0D241C]">Birthday Automations (WhatsApp)</h2>
+              <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-[#0D241C]">
                     <input type="checkbox" checked={bday7Enabled} onChange={(e) => setBday7Enabled(e.target.checked)} className="h-4 w-4 accent-[#D94F2A]" />
@@ -1548,9 +1811,27 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                   <span className="rounded-full bg-[#E8F6EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#146C43]">WhatsApp</span>
                 </div>
                 <textarea rows={2} className="tb-input text-sm" value={bday7Template} onChange={(e) => setBday7Template(e.target.value)} />
+                {bday7ImageUrl ? (
+                  <div className="relative overflow-hidden rounded-xl border border-[#D7DDD5]">
+                    <img src={bday7ImageUrl} alt="7-day birthday header" className="h-24 w-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setBday7ImageUrl(null)}
+                      className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-[#0D241C]/85 px-2.5 py-1 text-[11px] font-semibold text-white"
+                    >
+                      <X className="h-3 w-3" /> Remove
+                    </button>
+                  </div>
+                ) : (
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-dashed border-[#D7DDD5] bg-[#F6F8F7] px-3 py-1.5 text-xs font-medium text-[#0D241C] hover:border-[#D94F2A]">
+                    <ImagePlus className="h-3.5 w-3.5 text-[#D94F2A]" />
+                    {uploadingAutoImg === 'bday7' ? 'Uploading...' : 'Attach 7-day birthday image (optional)'}
+                    <input type="file" accept="image/*" onChange={(e) => handleAutoImageUpload('bday7', e)} className="hidden" />
+                  </label>
+                )}
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-[#0D241C]">
                     <input type="checkbox" checked={bday0Enabled} onChange={(e) => setBday0Enabled(e.target.checked)} className="h-4 w-4 accent-[#D94F2A]" />
@@ -1559,11 +1840,29 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                   <span className="rounded-full bg-[#E8F6EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#146C43]">WhatsApp</span>
                 </div>
                 <textarea rows={2} className="tb-input text-sm" value={bday0Template} onChange={(e) => setBday0Template(e.target.value)} />
+                {bday0ImageUrl ? (
+                  <div className="relative overflow-hidden rounded-xl border border-[#D7DDD5]">
+                    <img src={bday0ImageUrl} alt="Birthday morning header" className="h-24 w-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => setBday0ImageUrl(null)}
+                      className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-[#0D241C]/85 px-2.5 py-1 text-[11px] font-semibold text-white"
+                    >
+                      <X className="h-3 w-3" /> Remove
+                    </button>
+                  </div>
+                ) : (
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-dashed border-[#D7DDD5] bg-[#F6F8F7] px-3 py-1.5 text-xs font-medium text-[#0D241C] hover:border-[#D94F2A]">
+                    <ImagePlus className="h-3.5 w-3.5 text-[#D94F2A]" />
+                    {uploadingAutoImg === 'bday0' ? 'Uploading...' : 'Attach birthday morning image (optional)'}
+                    <input type="file" accept="image/*" onChange={(e) => handleAutoImageUpload('bday0', e)} className="hidden" />
+                  </label>
+                )}
               </div>
             </div>
 
-            {/* Win-Back */}
-            <div className="space-y-2 border-t border-[#D7DDD5] pt-5">
+            {/* Win-Back + Custom Image */}
+            <div className="space-y-2.5 border-t border-[#D7DDD5] pt-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-[#0D241C]">
                   <input type="checkbox" checked={winbackEnabled} onChange={(e) => setWinbackEnabled(e.target.checked)} className="h-4 w-4 accent-[#D94F2A]" />
@@ -1583,11 +1882,29 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                 </div>
               </div>
               <textarea rows={2} className="tb-input text-sm" value={winbackTemplate} onChange={(e) => setWinbackTemplate(e.target.value)} />
+              {winbackImageUrl ? (
+                <div className="relative overflow-hidden rounded-xl border border-[#D7DDD5]">
+                  <img src={winbackImageUrl} alt="Win-back header" className="h-24 w-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => setWinbackImageUrl(null)}
+                    className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-[#0D241C]/85 px-2.5 py-1 text-[11px] font-semibold text-white"
+                  >
+                    <X className="h-3 w-3" /> Remove
+                  </button>
+                </div>
+              ) : (
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-dashed border-[#D7DDD5] bg-[#F6F8F7] px-3 py-1.5 text-xs font-medium text-[#0D241C] hover:border-[#D94F2A]">
+                  <ImagePlus className="h-3.5 w-3.5 text-[#D94F2A]" />
+                  {uploadingAutoImg === 'winback' ? 'Uploading...' : 'Attach win-back image (optional)'}
+                  <input type="file" accept="image/*" onChange={(e) => handleAutoImageUpload('winback', e)} className="hidden" />
+                </label>
+              )}
             </div>
 
             {/* Indian Festivals */}
             <div className="space-y-3 border-t border-[#D7DDD5] pt-5">
-              <h2 className="font-display text-lg font-normal text-[#0D241C]">Indian Festivals Auto-Send</h2>
+              <h2 className="font-display text-lg font-bold text-[#0D241C]">Indian Festivals Auto-Send</h2>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {festivals.map((f) => {
                   const active = selectedFests.includes(f.id);
@@ -1617,9 +1934,9 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-3">
+            <div className="flex flex-wrap gap-2.5">
               <button type="submit" disabled={savingAuto} className="tb-btn-primary flex-1 py-3 text-sm">
-                {savingAuto ? 'Saving…' : 'Save Automation Rules'}
+                {savingAuto ? 'Saving...' : 'Save Automation Rules'}
               </button>
               <button
                 type="button"
@@ -1638,7 +1955,17 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7DDD5] bg-white px-4 py-3 text-xs font-semibold text-[#0D241C] hover:border-[#D94F2A]"
               >
                 <Play className="h-3.5 w-3.5" />
-                Preview today’s sends
+                Preview today’s sends (Dry Run)
+              </button>
+              <button
+                type="button"
+                disabled={runningNow || !ownerConsentEnabled}
+                onClick={handleRunAutomationsNow}
+                title={ownerConsentEnabled ? 'Send all eligible messages now' : 'Enable Owner Consent above first'}
+                className="tb-btn-espresso inline-flex items-center gap-1.5 px-4 py-3 text-xs disabled:opacity-50"
+              >
+                <Send className="h-3.5 w-3.5" />
+                {runningNow ? 'Sending...' : 'Run eligible sends now'}
               </button>
             </div>
 
@@ -1647,9 +1974,15 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                 <p className="font-semibold text-[#0D241C]">
                   Daily Automation Dry-Run ({dryRunPreview.sendDateIST} IST): {dryRunPreview.eligibleCount} eligible message(s)
                 </p>
-                <p className="mt-0.5 text-[11px] text-[#465850]">
-                  Includes Birthday, Win-back, and Festival messages scheduled to run automatically.
-                </p>
+                {dryRunPreview.consentRequired ? (
+                  <p className="mt-1 text-[11px] font-medium text-[#B45309]">
+                    Owner consent is currently OFF. Enable and save the consent toggle above to allow automated daily sends.
+                  </p>
+                ) : (
+                  <p className="mt-0.5 text-[11px] text-[#465850]">
+                    Includes Birthday, Win-back, and Festival messages scheduled to run automatically at 9:00 AM IST.
+                  </p>
+                )}
                 {dryRunPreview.items.length > 0 && (
                   <ul className="mt-2 space-y-1 text-[#465850]">
                     {dryRunPreview.items.slice(0, 6).map((it, idx) => (
@@ -1685,10 +2018,15 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                       <p className="text-[10px] text-[#465850]">Verified Meta business template</p>
                     </div>
                   </div>
-                  <div className="rounded-2xl rounded-tl-sm border border-[#D7DDD5] bg-white p-3.5 text-xs leading-relaxed text-[#0D241C]">
-                    <p>{sampleBday}</p>
-                    <p className="mt-2 font-semibold text-[#BC3F1E]">{offerPreview}</p>
-                    <p className="mt-2 text-[10px] text-[#465850]">Reply STOP to opt out</p>
+                  <div className="overflow-hidden rounded-2xl rounded-tl-sm border border-[#D7DDD5] bg-white text-xs leading-relaxed text-[#0D241C]">
+                    {bday0ImageUrl && (
+                      <img src={bday0ImageUrl} alt="Birthday message preview" className="h-32 w-full object-cover" />
+                    )}
+                    <div className="p-3.5">
+                      <p>{sampleBday}</p>
+                      <p className="mt-2 font-semibold text-[#BC3F1E]">{offerPreview}</p>
+                      <p className="mt-2 text-[10px] text-[#465850]">Reply STOP to opt out</p>
+                    </div>
                   </div>
                 </div>
               </div>

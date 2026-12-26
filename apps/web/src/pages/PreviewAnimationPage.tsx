@@ -45,11 +45,11 @@ export const PreviewAnimationPage: React.FC = () => {
         {/* 1. Connected 4-Friend Tug-of-War */}
         <section>
           <div className="mb-6 max-w-xl">
-            <h1 className="font-display text-3xl font-normal tracking-tight text-[#0D241C] sm:text-4xl">
+            <h1 className="font-display text-3xl font-bold tracking-tight text-[#0D241C] sm:text-4xl">
               Connected crew reveal
             </h1>
             <p className="mt-2 text-[15px] leading-relaxed text-[#465850]">
-              Teddy Cub, Tabby Kitten, Golden Pup, and Baby Duckling pull your pass in three connected heaves, blink naturally, cuddle up when the stamp lands, and ripple with a chain-reaction giggle whenever you tap any friend.
+              Teddy Cub, Tabby Kitten, Golden Pup, and Baby Duckling pull your pass in three connected heaves, huddle up when the stamp lands, and ripple with a chain-reaction bounce whenever you tap any friend.
             </p>
           </div>
 
@@ -107,7 +107,7 @@ export const PreviewAnimationPage: React.FC = () => {
         <section>
           <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
             <div className="max-w-xl">
-              <h2 className="font-display text-2xl font-normal text-[#0D241C]">
+              <h2 className="font-display text-2xl font-bold text-[#0D241C]">
                 Post-scan QR claim ceremony
               </h2>
               <p className="mt-1 text-sm leading-relaxed text-[#465850]">
@@ -158,7 +158,7 @@ export const PreviewAnimationPage: React.FC = () => {
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="text-xs font-semibold text-[#BC3F1E]">{cafeName} · Welcome reward</p>
-                        <p className="font-display mt-1 text-2xl font-normal text-[#0D241C]">{offerLabel}</p>
+                        <p className="font-display mt-1 text-2xl font-bold text-[#0D241C]">{offerLabel}</p>
                         <p className="mt-0.5 text-xs text-[#465850]">Issued to {guestName || 'Guest'}</p>
                       </div>
                       <button
@@ -182,7 +182,7 @@ export const PreviewAnimationPage: React.FC = () => {
                       />
                     </div>
                     <div className="mt-4 flex items-center justify-center gap-2">
-                      <span className="tabular-nums font-display text-2xl font-normal tracking-[0.06em]">
+                      <span className="tabular-nums font-display text-2xl font-bold tracking-[0.04em]">
                         {codePreview}
                       </span>
                       <button
@@ -223,11 +223,11 @@ export const PreviewAnimationPage: React.FC = () => {
 
         {/* 3. Individual Living Friends */}
         <section>
-          <h2 className="font-display text-2xl font-normal text-[#0D241C]">
+          <h2 className="font-display text-2xl font-bold text-[#0D241C]">
             Meet the crew
           </h2>
           <p className="mt-1 text-sm text-[#465850]">
-            Each friend blinks, follows your cursor, and leaps with a voice bubble when tapped.
+            Each friend hops, leans toward your cursor, and leaps with a voice bubble when tapped.
           </p>
           <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
             {PREVIEW_FRIENDS.map((kind) => (

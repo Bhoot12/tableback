@@ -292,14 +292,14 @@ export const QrStandeePoster: React.FC<StandeeRenderProps> = ({
             />
           ) : (
             <div
-              className="flex h-11 w-11 items-center justify-center rounded-xl font-display text-sm font-semibold text-white shadow-sm"
+              className="flex h-11 w-11 items-center justify-center rounded-xl font-display text-sm font-bold text-white shadow-sm"
               style={{ backgroundColor: isDark ? '#B58A42' : accentColor || '#0D241C' }}
             >
               {logoInitials || 'TB'}
             </div>
           )}
           <div className="text-left">
-            <p className={`font-display text-xl font-normal leading-tight ${isDark ? 'text-[#F6F8F7]' : 'text-[#0D241C]'}`}>
+            <p className={`font-display text-xl font-bold leading-tight ${isDark ? 'text-[#F6F8F7]' : 'text-[#0D241C]'}`}>
               {cafeName}
             </p>
             <p className={`text-xs ${isDark ? 'text-[#D7DDD5]' : 'text-[#465850]'}`}>{city}</p>
@@ -311,7 +311,7 @@ export const QrStandeePoster: React.FC<StandeeRenderProps> = ({
           <p className={`text-[11px] font-bold uppercase tracking-widest ${headlineColor}`}>
             {headline || 'Scan to unlock'}
           </p>
-          <p className="font-display mt-1 text-2xl font-semibold leading-snug">
+          <p className="font-display mt-1 text-2xl font-bold leading-snug">
             {offerTitle || '20% OFF your next visit'}
           </p>
         </div>
@@ -542,10 +542,10 @@ export async function exportStandeePng(params: {
 
   ctx.textAlign = 'center';
   ctx.fillStyle = isDark ? '#F6F8F7' : '#0D241C';
-  ctx.font = '700 54px Georgia, serif';
+  ctx.font = '700 54px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText(cafeName || 'Your Business', w / 2, titleY, w - 200);
   ctx.fillStyle = isDark ? '#D7DDD5' : '#465850';
-  ctx.font = '500 26px system-ui, sans-serif';
+  ctx.font = '500 26px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText(city || '', w / 2, titleY + 42, w - 200);
 
   // 5. Offer Highlight Box
@@ -575,7 +575,7 @@ export async function exportStandeePng(params: {
   ctx.font = '700 22px system-ui, sans-serif';
   ctx.fillText((headline || 'SCAN TO UNLOCK').toUpperCase(), w / 2, offerY + 56, w - 320);
   ctx.fillStyle = offerSolidDarkText ? '#0D241C' : '#FFFFFF';
-  ctx.font = '700 44px Georgia, serif';
+  ctx.font = '700 44px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText(offerTitle || '20% OFF your next visit', w / 2, offerY + 122, w - 320);
 
   // 6. Mascot illustrations for Cute Crew theme

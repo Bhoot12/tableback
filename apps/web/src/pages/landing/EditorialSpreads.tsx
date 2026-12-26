@@ -133,7 +133,7 @@ const PlaybookSpecs: React.FC<{ item: VerticalPlaybook; onSignup: () => void }> 
       >
         {item.tag}
       </span>
-      <h3 className="font-editorial mt-3 text-2xl font-normal text-[#0D241C] sm:text-[28px]">
+      <h3 className="font-editorial mt-3 text-2xl font-bold text-[#0D241C] sm:text-[26px]">
         {item.name}
       </h3>
       <p className="mt-1 text-[13px] text-[#465850]">{item.subtitle}</p>
@@ -188,7 +188,7 @@ export const VerticalPlaybooksSection: React.FC<{ onSignup: () => void }> = ({ o
             </p>
             <h2
               id="verticals-heading"
-              className="font-editorial mt-2 text-4xl font-normal tracking-tight text-[#0D241C] sm:text-5xl"
+              className="font-editorial mt-2 text-3xl font-bold tracking-tight text-[#0D241C] sm:text-5xl"
             >
               One retention playbook for every front desk.
             </h2>
@@ -296,7 +296,7 @@ export const EditorialSpreadsSection: React.FC = () => (
         <p className="text-[13px] font-medium text-[#465850]">How it works</p>
         <h2
           id="how-it-works-heading"
-          className="font-editorial mt-2 text-4xl font-normal tracking-tight text-[#0D241C] sm:text-5xl"
+          className="font-editorial mt-2 text-3xl font-bold tracking-tight text-[#0D241C] sm:text-5xl"
         >
           Four steps from first scan to repeat visit.
         </h2>
@@ -333,7 +333,7 @@ export const EditorialSpreadsSection: React.FC = () => (
               </span>
               <span className="text-[13px] font-medium text-[#465850]">Reception, tables, or checkout</span>
             </div>
-            <h3 className="font-editorial mt-3 text-3xl font-normal leading-tight text-[#0D241C] sm:text-4xl">
+            <h3 className="font-editorial mt-3 text-2xl font-bold leading-tight text-[#0D241C] sm:text-4xl">
               Place QR standees at reception, tables, or checkout.
             </h3>
             <p className="mt-4 text-[15px] leading-relaxed text-[#465850]">
@@ -374,7 +374,7 @@ export const EditorialSpreadsSection: React.FC = () => (
               </span>
               <span className="text-[13px] font-medium text-[#465850]">Billing desk</span>
             </div>
-            <h3 className="font-editorial mt-3 text-3xl font-normal leading-tight text-[#0D241C] sm:text-4xl">
+            <h3 className="font-editorial mt-3 text-2xl font-bold leading-tight text-[#0D241C] sm:text-4xl">
               Staff redeem passes in 3 seconds.
             </h3>
             <p className="mt-4 text-[15px] leading-relaxed text-[#465850]">
@@ -399,7 +399,7 @@ export const EditorialSpreadsSection: React.FC = () => (
               </span>
               <span className="text-[13px] font-medium text-[#465850]">Automated outreach</span>
             </div>
-            <h3 className="font-editorial mt-3 text-3xl font-normal leading-tight text-[#0D241C] sm:text-4xl">
+            <h3 className="font-editorial mt-3 text-2xl font-bold leading-tight text-[#0D241C] sm:text-4xl">
               Birthdays, festivals, and 30-day win-backs run on WhatsApp.
             </h3>
             <p className="mt-4 text-[15px] leading-relaxed text-[#465850]">
@@ -431,7 +431,7 @@ export const EditorialSpreadsSection: React.FC = () => (
               </span>
               <span className="text-[13px] font-medium text-[#465850]">Ownership and insight</span>
             </div>
-            <h3 className="font-editorial mt-3 text-3xl font-normal leading-tight text-[#0D241C] sm:text-4xl">
+            <h3 className="font-editorial mt-3 text-2xl font-bold leading-tight text-[#0D241C] sm:text-4xl">
               Track top counters and own your customer list.
             </h3>
             <p className="mt-4 text-[15px] leading-relaxed text-[#465850]">
@@ -568,7 +568,7 @@ const ProductScreenPreview: React.FC<{ screenId: 'pass' | 'counter' | 'owner' }>
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="text-[12px] text-[#B8C7C0]">Reward pass</p>
-                    <p className="font-editorial mt-0.5 text-[24px] font-normal leading-tight text-white">
+                    <p className="font-editorial mt-0.5 text-[22px] font-bold leading-tight text-white">
                       Studio Kora Salon
                     </p>
                   </div>
@@ -766,7 +766,7 @@ const ProductScreenPreview: React.FC<{ screenId: 'pass' | 'counter' | 'owner' }>
             </div>
             <div className="rounded-lg border border-[#D7DDD5] bg-[#FDF0EB] p-3">
               <p className="tabular-nums text-[14px] font-semibold leading-tight text-[#BC3F1E] sm:text-[15px]">
-                ₹500 to ₹2,000
+                ₹699 to ₹2,999
               </p>
               <p className="mt-1 text-[11px] leading-snug text-[#465850]">Flat plan</p>
             </div>
@@ -779,19 +779,19 @@ const ProductScreenPreview: React.FC<{ screenId: 'pass' | 'counter' | 'owner' }>
               <div>
                 <div className="flex items-center justify-between text-[12px]">
                   <span className="text-[#465850]">Campaigns</span>
-                  <span className="tabular-nums font-semibold text-[#0D241C]">342 / 550</span>
+                  <span className="tabular-nums font-semibold text-[#0D241C]">96 / 150</span>
                 </div>
                 <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#EEF1EC]">
-                  <div className="h-full rounded-full bg-[#D94F2A]" style={{ width: '62%' }} />
+                  <div className="h-full rounded-full bg-[#D94F2A]" style={{ width: '64%' }} />
                 </div>
               </div>
               <div>
                 <div className="flex items-center justify-between text-[12px]">
                   <span className="text-[#465850]">Pass receipts</span>
-                  <span className="tabular-nums font-semibold text-[#0D241C]">718 / 1,200</span>
+                  <span className="tabular-nums font-semibold text-[#0D241C]">142 / 250</span>
                 </div>
                 <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#EEF1EC]">
-                  <div className="h-full rounded-full bg-[#146C43]" style={{ width: '60%' }} />
+                  <div className="h-full rounded-full bg-[#146C43]" style={{ width: '57%' }} />
                 </div>
               </div>
             </div>
@@ -857,7 +857,7 @@ export const ProductScreensSection: React.FC = () => {
             </p>
             <h2
               id="screens-heading"
-              className="font-editorial mt-2 text-4xl font-normal tracking-tight text-white sm:text-5xl"
+              className="font-editorial mt-2 text-3xl font-bold tracking-tight text-white sm:text-5xl"
             >
               One system. Three focused screens.
             </h2>
@@ -901,7 +901,7 @@ export const ProductScreensSection: React.FC = () => {
             <span className="inline-block rounded-md border border-white/15 bg-white/10 px-2.5 py-1 font-mono text-[12px] text-[#E6ECE9]">
               {current.route}
             </span>
-            <h3 className="font-editorial mt-3.5 text-3xl font-normal text-white sm:text-4xl">
+            <h3 className="font-editorial mt-3.5 text-2xl font-bold text-white sm:text-4xl">
               {current.headline}
             </h3>
             <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-[#D4DDD8]">
@@ -948,10 +948,17 @@ export const ProductScreensSection: React.FC = () => {
 const COMPARE_ROWS = [
   {
     criterion: 'Monthly or annual cost',
-    tb: '₹500 to ₹2,000/month prepaid',
+    tb: '₹699 to ₹2,999/month prepaid',
     paper: 'Ongoing card reprinting costs',
     suites: '₹20,000 to ₹39,000/yr + GST',
     apps: '25% to 30% commission per order',
+  },
+  {
+    criterion: 'Free WhatsApp Community / Channel audience (₹0/msg)',
+    tb: 'Yes, unlimited',
+    paper: false,
+    suites: false,
+    apps: false,
   },
   {
     criterion: 'Software lock-in',
@@ -1020,7 +1027,7 @@ export const HonestComparisonSection: React.FC = () => (
         </p>
         <h2
           id="compare-heading"
-          className="font-editorial mt-2 text-4xl font-normal tracking-tight text-[#0D241C] sm:text-5xl"
+          className="font-editorial mt-2 text-3xl font-bold tracking-tight text-[#0D241C] sm:text-5xl"
         >
           Sized for independent businesses, not enterprise contracts.
         </h2>

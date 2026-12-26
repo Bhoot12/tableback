@@ -14,6 +14,7 @@ export interface GuardedWhatsAppInput {
   category: WaTemplateCategory;
   templateName?: string;
   bodyParams?: string[];
+  headerImageUrl?: string | null;
   idempotencyKey?: string;
   skipRateLimit?: boolean;
   now?: Date;
@@ -109,6 +110,7 @@ export async function sendGuardedWhatsApp(
     category: input.category,
     templateName: input.templateName,
     bodyParams: input.bodyParams,
+    headerImageUrl: input.headerImageUrl,
   });
 
   // 4. Persist full audit trail in message_logs

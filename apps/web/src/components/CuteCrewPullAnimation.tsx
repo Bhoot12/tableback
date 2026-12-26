@@ -343,7 +343,7 @@ function drawRewardCard(
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#0D241C';
-  ctx.font = '400 28px "Instrument Serif", Georgia, serif';
+  ctx.font = '700 22px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText(offerLabel.slice(0, 12), -w / 2 + 14, -h / 2 + 64);
 
   drawRoundedRectPath(ctx, -w / 2 + 14, -h / 2 + 84, 72, 19, 6);

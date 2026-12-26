@@ -35,9 +35,9 @@ interface PlanRow {
 }
 
 const FALLBACK_TIERS: PlanRow[] = [
-  { tier: 'starter', name: 'Starter', priceMonthlyInr: 500, waMarketingCap: 250, waUtilityCap: 500, hourlyBurstLimit: 60 },
-  { tier: 'growth', name: 'Growth', priceMonthlyInr: 1000, waMarketingCap: 550, waUtilityCap: 1200, hourlyBurstLimit: 150 },
-  { tier: 'pro', name: 'Pro', priceMonthlyInr: 2000, waMarketingCap: 1200, waUtilityCap: 2500, hourlyBurstLimit: 400 },
+  { tier: 'starter', name: 'Starter', priceMonthlyInr: 699, waMarketingCap: 50, waUtilityCap: 100, hourlyBurstLimit: 40 },
+  { tier: 'growth', name: 'Growth', priceMonthlyInr: 1499, waMarketingCap: 150, waUtilityCap: 250, hourlyBurstLimit: 100 },
+  { tier: 'pro', name: 'Pro', priceMonthlyInr: 2999, waMarketingCap: 350, waUtilityCap: 550, hourlyBurstLimit: 250 },
 ];
 
 const PLAN_FIT: Record<string, string> = {
@@ -323,12 +323,12 @@ export const LandingPage: React.FC = () => {
                 </p>
                 <h2
                   id="plans-heading"
-                  className="font-editorial mt-2 text-4xl font-normal leading-[1.05] text-[#0D241C] sm:text-[52px]"
+                  className="font-editorial mt-2 text-3xl font-extrabold leading-[1.08] text-[#0D241C] sm:text-[46px]"
                 >
                   Flat pricing. Pay via Razorpay or UPI.
                 </h2>
                 <p className="mt-3 text-[15px] leading-relaxed text-[#465850]">
-                  Every plan includes printed QR standees, 3-second Counter Mode, the Android counter APK, and official Meta WhatsApp Cloud credits. There are no surprise Meta invoices and no annual contracts.
+                  Every plan includes unlimited QR scans, unlimited WhatsApp Community and Channel growth (₹0/msg forever), 3-second Counter Mode, the Android counter APK, and bundled Meta WhatsApp Cloud credits for 1-to-1 birthdays, receipts, and win-backs.
                 </p>
               </div>
               <p className="text-[13px] font-medium text-[#465850] md:text-right">
@@ -348,7 +348,7 @@ export const LandingPage: React.FC = () => {
                   const popular = plan.tier === 'growth';
                   const burstLimit =
                     plan.hourlyBurstLimit ||
-                    (plan.tier === 'pro' ? 400 : plan.tier === 'growth' ? 150 : 60);
+                    (plan.tier === 'pro' ? 250 : plan.tier === 'growth' ? 100 : 40);
                   return (
                     <div
                       key={plan.tier}
@@ -406,6 +406,10 @@ export const LandingPage: React.FC = () => {
                             </dd>
                           </div>
                           <div className="flex items-center justify-between py-3">
+                            <dt className="text-[#465850]">WhatsApp Community growth</dt>
+                            <dd className="font-semibold text-[#146C43]">Unlimited (₹0/msg)</dd>
+                          </div>
+                          <div className="flex items-center justify-between py-3">
                             <dt className="text-[#465850]">Meta Cloud setup</dt>
                             <dd className="font-semibold text-[#146C43]">Included</dd>
                           </div>
@@ -428,7 +432,7 @@ export const LandingPage: React.FC = () => {
             )}
 
             <p className="mt-8 border-t border-[#D7DDD5] pt-5 text-[13px] text-[#465850]">
-              Sending pauses strictly at your monthly cap so your account cannot run up overages. Buy instant top-up packs inside Billing whenever you run a busy festival broadcast.
+              Your WhatsApp Community and Channel stay unlimited and free forever (₹0/msg). Bundled Meta Cloud credits pause strictly at your monthly cap with zero overage bills. Need more 1-to-1 sends? Add instant top-ups anytime: +250 Campaigns (₹549), +600 Campaigns (₹1,199), or +500 Pass Receipts (₹249).
             </p>
           </div>
         </section>

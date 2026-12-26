@@ -158,21 +158,23 @@ export const OwnerDashboardPage: React.FC = () => {
 
   if (!authed) {
     return (
-      <div className="paper-grain flex min-h-screen items-center justify-center bg-[#FAF7F2] px-5 text-[#1F1A17]">
-        <div className="tb-card w-full max-w-sm p-7 sm:p-8">
+      <div className="paper-grain flex min-h-screen items-center justify-center bg-[#F6F8F7] px-5 text-[#0D241C]">
+        <div className="tb-card w-full max-w-sm overflow-hidden border-[#D7DDD5]">
+          <div className="h-1 w-full bg-[#0D241C]" aria-hidden="true" />
+          <div className="p-7 sm:p-8">
           <Link to="/">
             <BrandLogo size="sm" subtext="Owner Counter" />
           </Link>
-          <h1 className="font-display mt-6 text-2xl font-semibold">
+          <h1 className="font-display mt-6 text-2xl font-normal">
             {loginRole === 'owner' ? 'Owner sign in' : 'Staff counter sign in'}
           </h1>
-          <p className="mt-1 text-xs text-[#6B6056]">
+          <p className="mt-1 text-xs text-[#465850]">
             {loginRole === 'owner'
               ? 'Enter your cafe handle and Owner PIN to manage passes, photos, campaigns, and billing.'
               : 'Enter your cafe handle and Staff PIN to verify guest passes and add visit stamps.'}
           </p>
 
-          <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-xl bg-[#F3EEE5] p-1 text-xs font-semibold">
+          <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-xl bg-[#EEF1EC] p-1 text-xs font-semibold">
             <button
               type="button"
               onClick={() => {
@@ -180,7 +182,7 @@ export const OwnerDashboardPage: React.FC = () => {
                 setLoginRole('owner');
               }}
               className={`rounded-lg py-2 transition ${
-                loginRole === 'owner' ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'
+                loginRole === 'owner' ? 'bg-white text-[#0D241C] shadow-sm' : 'text-[#465850]'
               }`}
             >
               Owner
@@ -192,7 +194,7 @@ export const OwnerDashboardPage: React.FC = () => {
                 setLoginRole('cashier');
               }}
               className={`rounded-lg py-2 transition ${
-                loginRole === 'cashier' ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'
+                loginRole === 'cashier' ? 'bg-white text-[#0D241C] shadow-sm' : 'text-[#465850]'
               }`}
             >
               Staff Counter
@@ -200,7 +202,7 @@ export const OwnerDashboardPage: React.FC = () => {
           </div>
 
           {authError && (
-            <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#B24334]/25 bg-[#FAECEA] px-3 py-2.5 text-xs text-[#B24334]">
+            <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#C62828]/25 bg-[#FEECEC] px-3 py-2.5 text-xs text-[#C62828]">
               <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               <span>{authError}</span>
             </div>
@@ -208,7 +210,7 @@ export const OwnerDashboardPage: React.FC = () => {
 
           <form onSubmit={handleOwnerLogin} className="mt-5 space-y-4">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">Cafe handle</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#465850]">Cafe handle</label>
               <input
                 className="tb-input"
                 placeholder="e.g. your-cafe-name"
@@ -218,7 +220,7 @@ export const OwnerDashboardPage: React.FC = () => {
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">
+              <label className="mb-1.5 block text-xs font-medium text-[#465850]">
                 {loginRole === 'owner' ? 'Owner PIN' : 'Staff PIN'}
               </label>
               <div className="relative">
@@ -234,7 +236,7 @@ export const OwnerDashboardPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowPin((v) => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6B6056] hover:text-[#1F1A17]"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#465850] hover:text-[#0D241C]"
                   aria-label="Toggle PIN visibility"
                 >
                   {showPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -246,21 +248,22 @@ export const OwnerDashboardPage: React.FC = () => {
             </button>
           </form>
 
-          <p className="mt-5 text-center text-xs text-[#6B6056]">
+          <p className="mt-5 text-center text-xs text-[#465850]">
             New cafe?{' '}
-            <Link to="/" className="font-medium text-[#966F2F] hover:underline">
+            <Link to="/" className="font-medium text-[#BC3F1E] hover:underline">
               Create account on home page
             </Link>
           </p>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="paper-grain min-h-screen bg-[#FAF7F2] pb-20 text-[#1F1A17] lg:flex lg:pb-0">
+    <div className="paper-grain min-h-screen bg-[#F6F8F7] pb-20 text-[#0D241C] lg:flex lg:pb-0">
       {/* Desktop Sidebar */}
-      <aside className="no-print hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-[#E6DFD3] lg:bg-white lg:px-5 lg:py-6">
+      <aside className="no-print hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-[#D7DDD5] lg:bg-white lg:px-5 lg:py-6">
         <div>
           <Link to="/" className="inline-block">
             <BrandLogo size="sm" subtext={overview?.cafe.name || 'Owner Dashboard'} />
@@ -278,12 +281,12 @@ export const OwnerDashboardPage: React.FC = () => {
                   onClick={() => navigateTo(item.id)}
                   className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm font-medium transition ${
                     active
-                      ? 'bg-[#F7F1E3] text-[#1F1A17]'
-                      : 'text-[#6B6056] hover:bg-[#FAF7F2] hover:text-[#1F1A17]'
+                      ? 'bg-[#FDF0EB] text-[#0D241C]'
+                      : 'text-[#465850] hover:bg-[#F6F8F7] hover:text-[#0D241C]'
                   }`}
                 >
                   <Icon
-                    className={`h-[18px] w-[18px] ${active ? 'text-[#B58A42]' : 'text-[#6B6056]'}`}
+                    className={`h-[18px] w-[18px] ${active ? 'text-[#D94F2A]' : 'text-[#465850]'}`}
                     strokeWidth={1.75}
                   />
                   <span>{item.label}</span>
@@ -293,11 +296,11 @@ export const OwnerDashboardPage: React.FC = () => {
           </nav>
         </div>
 
-        <div className="space-y-2 border-t border-[#E6DFD3] pt-4">
+        <div className="space-y-2 border-t border-[#D7DDD5] pt-4">
           <button
             type="button"
             onClick={() => setGuideOpen(true)}
-            className="flex w-full items-center justify-between rounded-xl border border-[#B58A42]/35 bg-[#F7F1E3] px-3 py-2 text-xs font-semibold text-[#966F2F] transition hover:border-[#B58A42]"
+            className="flex w-full items-center justify-between rounded-xl border border-[#D94F2A]/35 bg-[#FDF0EB] px-3 py-2 text-xs font-semibold text-[#BC3F1E] transition hover:border-[#D94F2A]"
           >
             <span className="inline-flex items-center gap-2">
               <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -313,42 +316,42 @@ export const OwnerDashboardPage: React.FC = () => {
                   setCopiedHandle(true);
                   setTimeout(() => setCopiedHandle(false), 1800);
                 }}
-                className="flex w-full items-center justify-between rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-3 py-2 text-xs text-[#1F1A17] transition hover:border-[#B58A42]"
+                className="flex w-full items-center justify-between rounded-xl border border-[#D7DDD5] bg-[#F6F8F7] px-3 py-2 text-xs text-[#0D241C] transition hover:border-[#D94F2A]"
                 title="Copy login handle"
               >
                 <span className="truncate">
-                  <span className="text-[#6B6056]">Handle:</span>{' '}
+                  <span className="text-[#465850]">Handle:</span>{' '}
                   <strong className="font-semibold">{overview.cafe.slug}</strong>
                 </span>
                 {copiedHandle ? (
-                  <Check className="h-3.5 w-3.5 shrink-0 text-[#2D6A4F]" strokeWidth={2} />
+                  <Check className="h-3.5 w-3.5 shrink-0 text-[#146C43]" strokeWidth={2} />
                 ) : (
-                  <Copy className="h-3.5 w-3.5 shrink-0 text-[#6B6056]" strokeWidth={1.75} />
+                  <Copy className="h-3.5 w-3.5 shrink-0 text-[#465850]" strokeWidth={1.75} />
                 )}
               </button>
               <Link
                 to={`/q/${overview.cafe.slug}`}
                 target="_blank"
-                className="flex items-center justify-between rounded-xl bg-[#FAF7F2] px-3 py-2 text-xs font-medium text-[#1F1A17] transition hover:bg-[#F3EEE5]"
+                className="flex items-center justify-between rounded-xl bg-[#F6F8F7] px-3 py-2 text-xs font-medium text-[#0D241C] transition hover:bg-[#EEF1EC]"
               >
                 <span>Guest QR page</span>
-                <ExternalLink className="h-3.5 w-3.5 text-[#6B6056]" strokeWidth={1.75} />
+                <ExternalLink className="h-3.5 w-3.5 text-[#465850]" strokeWidth={1.75} />
               </Link>
               <Link
                 to={`/c/${overview.cafe.slug}/cashier`}
                 target="_blank"
-                className="flex items-center justify-between rounded-xl bg-[#FAF7F2] px-3 py-2 text-xs font-medium text-[#1F1A17] transition hover:bg-[#F3EEE5]"
+                className="flex items-center justify-between rounded-xl bg-[#F6F8F7] px-3 py-2 text-xs font-medium text-[#0D241C] transition hover:bg-[#EEF1EC]"
               >
                 <span>Staff Counter Mode</span>
-                <ExternalLink className="h-3.5 w-3.5 text-[#6B6056]" strokeWidth={1.75} />
+                <ExternalLink className="h-3.5 w-3.5 text-[#465850]" strokeWidth={1.75} />
               </Link>
               <a
                 href="/TableBack.apk"
                 download
-                className="flex items-center justify-between rounded-xl bg-[#FAF7F2] px-3 py-2 text-xs font-medium text-[#1F1A17] transition hover:bg-[#F3EEE5]"
+                className="flex items-center justify-between rounded-xl bg-[#F6F8F7] px-3 py-2 text-xs font-medium text-[#0D241C] transition hover:bg-[#EEF1EC]"
               >
                 <span className="inline-flex items-center gap-1.5">
-                  <Smartphone className="h-3.5 w-3.5 text-[#B58A42]" strokeWidth={1.75} />
+                  <Smartphone className="h-3.5 w-3.5 text-[#D94F2A]" strokeWidth={1.75} />
                   Android App (.apk)
                 </span>
               </a>
@@ -357,7 +360,7 @@ export const OwnerDashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={handleLogout}
-            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#6B6056] transition hover:bg-[#FAECEA] hover:text-[#B24334]"
+            className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-xs font-medium text-[#465850] transition hover:bg-[#FEECEC] hover:text-[#C62828]"
           >
             <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
             Sign out
@@ -368,13 +371,13 @@ export const OwnerDashboardPage: React.FC = () => {
       {/* Main Content */}
       <div className="min-w-0 flex-1">
         {/* Mobile Top Bar */}
-        <header className="no-print sticky top-0 z-20 flex items-center justify-between border-b border-[#E6DFD3] bg-white/95 px-4 py-3 backdrop-blur-sm lg:hidden" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
+        <header className="no-print sticky top-0 z-20 flex items-center justify-between border-b border-[#D7DDD5] bg-white/95 px-4 py-3 backdrop-blur-sm lg:hidden" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}>
           <BrandLogo size="sm" subtext={overview?.cafe.name} />
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setGuideOpen(true)}
-              className="inline-flex items-center gap-1 rounded-xl border border-[#B58A42]/35 bg-[#F7F1E3] px-2.5 py-1.5 text-xs font-semibold text-[#966F2F]"
+              className="inline-flex items-center gap-1 rounded-xl border border-[#D94F2A]/35 bg-[#FDF0EB] px-2.5 py-1.5 text-xs font-semibold text-[#BC3F1E]"
             >
               <Sparkles className="h-3.5 w-3.5" strokeWidth={1.75} />
               Tour
@@ -382,7 +385,7 @@ export const OwnerDashboardPage: React.FC = () => {
             <button
               type="button"
               onClick={handleLogout}
-              className="rounded-lg p-2 text-[#6B6056] hover:bg-[#F3EEE5]"
+              className="rounded-lg p-2 text-[#465850] hover:bg-[#EEF1EC]"
               aria-label="Sign out"
             >
               <LogOut className="h-4 w-4" strokeWidth={1.75} />
@@ -395,8 +398,8 @@ export const OwnerDashboardPage: React.FC = () => {
             <div
               className={`no-print mb-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium ${
                 toast.type === 'ok'
-                  ? 'border-[#2D6A4F]/25 bg-[#EAF3EE] text-[#2D6A4F]'
-                  : 'border-[#B24334]/25 bg-[#FAECEA] text-[#B24334]'
+                  ? 'border-[#146C43]/25 bg-[#E8F6EE] text-[#146C43]'
+                  : 'border-[#C62828]/25 bg-[#FEECEC] text-[#C62828]'
               }`}
             >
               {toast.type === 'ok' ? (
@@ -409,7 +412,7 @@ export const OwnerDashboardPage: React.FC = () => {
           )}
 
           {overviewError && (
-            <div className="no-print mb-5 rounded-xl border border-[#B24334]/25 bg-[#FAECEA] p-4 text-sm text-[#B24334]">
+            <div className="no-print mb-5 rounded-xl border border-[#C62828]/25 bg-[#FEECEC] p-4 text-sm text-[#C62828]">
               {overviewError}
             </div>
           )}
@@ -454,7 +457,7 @@ export const OwnerDashboardPage: React.FC = () => {
 
       {/* Mobile Bottom Nav */}
       <nav
-        className="no-print fixed bottom-0 left-0 right-0 z-30 flex items-center justify-around border-t border-[#E6DFD3] bg-white px-1 py-2 lg:hidden"
+        className="no-print fixed bottom-0 left-0 right-0 z-30 flex items-center justify-around border-t border-[#D7DDD5] bg-white px-1 py-2 lg:hidden"
         style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
         aria-label="Mobile navigation"
       >
@@ -467,7 +470,7 @@ export const OwnerDashboardPage: React.FC = () => {
               type="button"
               onClick={() => navigateTo(item.id)}
               className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-lg py-1 text-[10px] font-medium transition ${
-                active ? 'text-[#966F2F]' : 'text-[#6B6056]'
+                active ? 'text-[#BC3F1E]' : 'text-[#465850]'
               }`}
             >
               <Icon className="h-[18px] w-[18px]" strokeWidth={active ? 2 : 1.75} />

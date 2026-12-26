@@ -44,15 +44,15 @@ const FRIEND_PROFILES: Record<CuteFriendKind, FriendProfile> = {
   bear: {
     introKey: 'bear-curious',
     joyKey: 'bear-joy',
-    auraColor: 'rgba(200, 154, 74, 0.18)',
-    greeting: 'Coffee time!',
+    auraColor: 'rgba(217, 79, 42, 0.14)',
+    greeting: 'Welcome in!',
     tapLine: 'Big hug!',
     blinkOffset: 0.4,
   },
   cat: {
     introKey: 'cat-curious',
     joyKey: 'cat-joy',
-    auraColor: 'rgba(230, 159, 97, 0.18)',
+    auraColor: 'rgba(20, 108, 67, 0.14)',
     greeting: 'Purr-fect!',
     tapLine: 'Meow!',
     blinkOffset: 1.3,
@@ -60,7 +60,7 @@ const FRIEND_PROFILES: Record<CuteFriendKind, FriendProfile> = {
   dog: {
     introKey: 'dog-pull',
     joyKey: 'dog-joy',
-    auraColor: 'rgba(223, 163, 98, 0.18)',
+    auraColor: 'rgba(223, 163, 98, 0.16)',
     greeting: 'Treat ready!',
     tapLine: 'Woof!',
     blinkOffset: 2.1,
@@ -68,7 +68,7 @@ const FRIEND_PROFILES: Record<CuteFriendKind, FriendProfile> = {
   duck: {
     introKey: 'duck-pull',
     joyKey: 'duck-joy',
-    auraColor: 'rgba(244, 212, 124, 0.22)',
+    auraColor: 'rgba(244, 212, 124, 0.2)',
     greeting: 'Yay!',
     tapLine: 'Quack!',
     blinkOffset: 2.9,
@@ -157,7 +157,7 @@ export const RandomCuteFriend3D: React.FC<RandomCuteFriend3DProps> = ({
     ro.observe(host);
 
     const particles: Particle[] = [];
-    const palette = ['#B58A42', '#2D6A4F', '#C46752', '#1F1A17', '#E5878A', '#E8C57B'];
+    const palette = ['#D94F2A', '#146C43', '#0D241C', '#E8A87C', '#2E7D6F', '#E5C687'];
 
     const spawnBurst = (cx: number, cy: number, intensity = 1) => {
       const confN = Math.round(14 * intensity);
@@ -195,7 +195,7 @@ export const RandomCuteFriend3D: React.FC<RandomCuteFriend3DProps> = ({
           vRot: (Math.random() - 0.5) * 2,
           flip: 0,
           vFlip: 0,
-          color: pick === 'heart' ? '#D66D5E' : pick === 'note' ? '#2D6A4F' : '#C89A4A',
+          color: pick === 'heart' ? '#D66D5E' : pick === 'note' ? '#146C43' : '#D94F2A',
           life: 0,
           maxLife: 1.1 + Math.random() * 0.45,
         });
@@ -322,11 +322,11 @@ export const RandomCuteFriend3D: React.FC<RandomCuteFriend3DProps> = ({
         }
       }
 
-      // Soft warm glow
+      // Soft radial glow
       const auraR = maxSpriteH * (isJoy ? 0.66 : 0.54);
       const grad = ctx.createRadialGradient(cx, groundY - maxSpriteH * 0.5, 6, cx, groundY - maxSpriteH * 0.5, auraR);
       grad.addColorStop(0, prof.auraColor);
-      grad.addColorStop(1, 'rgba(250, 247, 242, 0)');
+      grad.addColorStop(1, 'rgba(246, 248, 247, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(cx, groundY - maxSpriteH * 0.5, auraR, 0, Math.PI * 2);
@@ -334,7 +334,7 @@ export const RandomCuteFriend3D: React.FC<RandomCuteFriend3DProps> = ({
 
       // Contact shadow
       const shScale = Math.max(0.5, 1 - Math.max(0, hopY) / Math.max(40, cssH * 0.25));
-      ctx.fillStyle = `rgba(59, 47, 38, ${0.15 * shScale})`;
+      ctx.fillStyle = `rgba(13, 36, 28, ${0.14 * shScale})`;
       ctx.beginPath();
       ctx.ellipse(cx, groundY + 1, maxSpriteH * 0.34 * shScale, 5.5 * shScale, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -360,17 +360,17 @@ export const RandomCuteFriend3D: React.FC<RandomCuteFriend3DProps> = ({
           const a = Math.min(1, tapLabelTtlRef.current * 2.5);
           drawSpeechPill(ctx, cx, Math.max(28, groundY - maxSpriteH - 6), prof.tapLine, {
             bg: '#FFFFFF',
-            color: '#966F2F',
-            border: '#B58A42',
+            color: '#BC3F1E',
+            border: '#D94F2A',
             alpha: a,
             scale: 0.92 + a * 0.08,
           });
         } else if (t >= joyAt + 0.12 && t <= joyAt + 1.9) {
           const a = Math.min(1, (t - (joyAt + 0.12)) * 4, (joyAt + 1.9 - t) * 2.5);
           drawSpeechPill(ctx, cx, Math.max(28, groundY - maxSpriteH - 6), prof.greeting, {
-            bg: '#EAF3EE',
-            color: '#2D6A4F',
-            border: 'rgba(45,106,79,0.32)',
+            bg: '#E8F6EE',
+            color: '#146C43',
+            border: 'rgba(20,108,67,0.32)',
             alpha: Math.max(0, a),
             scale: 0.92 + Math.max(0, a) * 0.08,
           });
@@ -457,7 +457,7 @@ export const RandomCuteFriend3D: React.FC<RandomCuteFriend3DProps> = ({
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
       {!ready && (
-        <div className="absolute inset-0 flex items-center justify-center text-xs text-[#6B6056]">
+        <div className="absolute inset-0 flex items-center justify-center text-xs text-[#465850]">
           Waking up {FRIEND_LABEL[chosen]}…
         </div>
       )}

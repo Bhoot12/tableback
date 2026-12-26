@@ -61,7 +61,7 @@ export async function openRazorpayCheckout(
       description: payload.description,
       order_id: payload.orderId,
       prefill: payload.prefillContact ? { contact: payload.prefillContact } : undefined,
-      theme: { color: '#B58A42' },
+      theme: { color: '#0D241C' },
       handler: (response: RazorpaySuccessResponse) => resolve(response),
       modal: {
         ondismiss: () => reject(new Error('Payment window closed before completion.')),

@@ -688,14 +688,14 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-semibold text-[#1F1A17]">Offers &amp; Campaigns</h1>
-          <p className="mt-1 text-sm text-[#6B6056]">
+          <h1 className="font-display text-3xl font-normal text-[#0D241C]">Offers &amp; Campaigns</h1>
+          <p className="mt-1 text-sm text-[#465850]">
             Control your welcome reward pass, send flyer broadcasts, and automate birthday &amp; festival wishes.
           </p>
         </div>
 
         {/* Clean Underline/Pill Sub-Navigation */}
-        <div className="flex rounded-xl border border-[#E6DFD3] bg-white p-1 text-xs font-semibold">
+        <div className="flex rounded-xl border border-[#D7DDD5] bg-white p-1 text-xs font-semibold">
           {[
             { id: 'offers', label: 'Welcome Pass & Card', icon: Gift },
             { id: 'campaigns', label: 'Send Campaign', icon: Send },
@@ -709,7 +709,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                 type="button"
                 onClick={() => setSub(t.id as typeof sub)}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 transition ${
-                  active ? 'bg-[#1F1A17] text-[#FAF7F2]' : 'text-[#6B6056] hover:text-[#1F1A17]'
+                  active ? 'bg-[#0D241C] text-[#F6F8F7]' : 'text-[#465850] hover:text-[#0D241C]'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -728,8 +728,8 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="font-display text-lg font-semibold text-[#1F1A17]">1. Pick a 1-Click Offer Template</h2>
-                  <p className="text-xs text-[#6B6056]">Start with a proven cafe offer and customize anything below.</p>
+                  <h2 className="font-display text-lg font-normal text-[#0D241C]">1. Pick a 1-Click Offer Template</h2>
+                  <p className="text-xs text-[#465850]">Start with a proven cafe offer and customize anything below.</p>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -738,19 +738,19 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                     key={tpl.id}
                     type="button"
                     onClick={() => applyOfferTemplate(tpl)}
-                    className="flex flex-col items-start rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-2.5 text-left transition hover:border-[#B58A42] hover:bg-[#F7F1E3]/70"
+                    className="flex flex-col items-start rounded-xl border border-[#D7DDD5] bg-[#F6F8F7] p-2.5 text-left transition hover:border-[#D94F2A] hover:bg-[#FDF0EB]/70"
                   >
-                    <span className="rounded-full bg-white px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#966F2F]">
+                    <span className="rounded-full bg-white px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#BC3F1E]">
                       {tpl.tag}
                     </span>
-                    <span className="mt-1.5 text-xs font-semibold leading-snug text-[#1F1A17]">{tpl.label}</span>
+                    <span className="mt-1.5 text-xs font-semibold leading-snug text-[#0D241C]">{tpl.label}</span>
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="space-y-4 border-t border-[#E6DFD3] pt-5">
-              <h2 className="font-display text-lg font-semibold text-[#1F1A17]">2. Customize Offer &amp; Visual Design</h2>
+            <div className="space-y-4 border-t border-[#D7DDD5] pt-5">
+              <h2 className="font-display text-lg font-normal text-[#0D241C]">2. Customize Offer &amp; Visual Design</h2>
               <div className="grid grid-cols-3 gap-2">
                 {[
                   { id: 'percent', label: '% Off Bill' },
@@ -763,8 +763,8 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                     onClick={() => setDiscountType(opt.id as typeof discountType)}
                     className={`rounded-xl border py-2.5 text-xs font-semibold transition ${
                       discountType === opt.id
-                        ? 'border-[#B58A42] bg-[#F7F1E3] text-[#1F1A17]'
-                        : 'border-[#E6DFD3] bg-white text-[#6B6056]'
+                        ? 'border-[#D94F2A] bg-[#FDF0EB] text-[#0D241C]'
+                        : 'border-[#D7DDD5] bg-white text-[#465850]'
                     }`}
                   >
                     {opt.label}
@@ -774,7 +774,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
 
               {discountType === 'free_item' && (
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-[#6B6056]">Free item headline</span>
+                  <span className="mb-1 block text-xs font-medium text-[#465850]">Free item headline</span>
                   <input
                     className="tb-input"
                     value={customLabel}
@@ -787,7 +787,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {discountType !== 'free_item' && (
                   <label className="block">
-                    <span className="mb-1 block text-xs font-medium text-[#6B6056]">
+                    <span className="mb-1 block text-xs font-medium text-[#465850]">
                       {discountType === 'percent' ? 'Discount (%)' : 'Amount (₹)'}
                     </span>
                     <input
@@ -801,7 +801,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                   </label>
                 )}
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-[#6B6056]">Min bill (₹)</span>
+                  <span className="mb-1 block text-xs font-medium text-[#465850]">Min bill (₹)</span>
                   <input
                     type="number"
                     min={0}
@@ -811,7 +811,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-[#6B6056]">Valid days</span>
+                  <span className="mb-1 block text-xs font-medium text-[#465850]">Valid days</span>
                   <input
                     type="number"
                     min={1}
@@ -824,7 +824,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
               </div>
 
               <div className="block">
-                <span className="mb-1 block text-xs font-medium text-[#6B6056]">Who is this for?</span>
+                <span className="mb-1 block text-xs font-medium text-[#465850]">Who is this for?</span>
                 <PremiumSelect
                   ariaLabel="Offer audience"
                   value={audience}
@@ -835,7 +835,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
 
               {/* Offer Card Visual Theme Picker */}
               <div className="space-y-2 pt-1">
-                <span className="block text-xs font-medium text-[#6B6056]">Offer Card Design Theme</span>
+                <span className="block text-xs font-medium text-[#465850]">Offer Card Design Theme</span>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                   {PASS_THEMES.map((t) => {
                     const active = guestForm.passTheme === t.id;
@@ -846,8 +846,8 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                         onClick={() => setGuestForm((prev) => ({ ...prev, passTheme: t.id }))}
                         className={`flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition ${
                           active
-                            ? 'border-[#B58A42] bg-[#F7F1E3]/70 ring-2 ring-[#B58A42]/30'
-                            : 'border-[#E6DFD3] bg-white hover:border-[#B58A42]/60'
+                            ? 'border-[#D94F2A] bg-[#FDF0EB]/70 ring-2 ring-[#D94F2A]/30'
+                            : 'border-[#D7DDD5] bg-white hover:border-[#D94F2A]/60'
                         }`}
                       >
                         <span
@@ -857,8 +857,8 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                           <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: t.swatchAccent }} />
                         </span>
                         <span className="min-w-0">
-                          <span className="block truncate text-xs font-semibold text-[#1F1A17]">{t.name}</span>
-                          <span className="block text-[10px] text-[#6B6056]">{t.tag}</span>
+                          <span className="block truncate text-xs font-semibold text-[#0D241C]">{t.name}</span>
+                          <span className="block text-[10px] text-[#465850]">{t.tag}</span>
                         </span>
                       </button>
                     );
@@ -869,7 +869,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
               {/* Offer Badge + Fine Print */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <span className="mb-1 block text-xs font-medium text-[#6B6056]">Offer badge label</span>
+                  <span className="mb-1 block text-xs font-medium text-[#465850]">Offer badge label</span>
                   <input
                     className="tb-input text-xs"
                     maxLength={40}
@@ -884,7 +884,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                         type="button"
                         onClick={() => setGuestForm((prev) => ({ ...prev, offerBadge: b }))}
                         className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                          guestForm.offerBadge === b ? 'bg-[#1F1A17] text-white' : 'bg-[#F3EEE5] text-[#6B6056]'
+                          guestForm.offerBadge === b ? 'bg-[#0D241C] text-white' : 'bg-[#EEF1EC] text-[#465850]'
                         }`}
                       >
                         {b}
@@ -893,7 +893,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                   </div>
                 </div>
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-[#6B6056]">Terms / Fine print (optional)</span>
+                  <span className="mb-1 block text-xs font-medium text-[#465850]">Terms / Fine print (optional)</span>
                   <input
                     className="tb-input text-xs"
                     maxLength={160}
@@ -906,24 +906,24 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
 
               {/* Offer Banner Photo Upload / Presets */}
               <div className="space-y-2">
-                <span className="block text-xs font-medium text-[#6B6056]">
+                <span className="block text-xs font-medium text-[#465850]">
                   Offer Design / Banner Image (optional — overrides cafe cover on this offer)
                 </span>
                 {guestForm.offerBannerUrl ? (
-                  <div className="relative overflow-hidden rounded-xl border border-[#E6DFD3]">
+                  <div className="relative overflow-hidden rounded-xl border border-[#D7DDD5]">
                     <img src={guestForm.offerBannerUrl} alt="Offer banner" className="h-28 w-full object-cover" />
                     <button
                       type="button"
                       onClick={() => setGuestForm((prev) => ({ ...prev, offerBannerUrl: '' }))}
-                      className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[#1F1A17]/80 px-2.5 py-1 text-[11px] font-semibold text-white"
+                      className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[#0D241C]/80 px-2.5 py-1 text-[11px] font-semibold text-white"
                     >
                       <X className="h-3 w-3" /> Remove
                     </button>
                   </div>
                 ) : (
                   <div className="flex flex-wrap items-center gap-2">
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-dashed border-[#D8CEBF] bg-[#FAF7F2] px-3.5 py-2 text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]">
-                      <ImagePlus className="h-3.5 w-3.5 text-[#B58A42]" />
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-dashed border-[#D7DDD5] bg-[#F6F8F7] px-3.5 py-2 text-xs font-semibold text-[#0D241C] hover:border-[#D94F2A]">
+                      <ImagePlus className="h-3.5 w-3.5 text-[#D94F2A]" />
                       {uploadingOfferBanner ? 'Uploading…' : 'Upload Offer Photo'}
                       <input type="file" accept="image/*" onChange={handleOfferBannerUpload} className="hidden" />
                     </label>
@@ -932,7 +932,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                         key={p.label}
                         type="button"
                         onClick={() => setGuestForm((prev) => ({ ...prev, offerBannerUrl: p.url }))}
-                        className="rounded-xl border border-[#E6DFD3] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#6B6056] hover:border-[#B58A42] hover:text-[#1F1A17]"
+                        className="rounded-xl border border-[#D7DDD5] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#465850] hover:border-[#D94F2A] hover:text-[#0D241C]"
                       >
                         {p.label}
                       </button>
@@ -943,14 +943,14 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
             </div>
 
             {/* Stamp Card Section */}
-            <div className="space-y-4 border-t border-[#E6DFD3] pt-5">
+            <div className="space-y-4 border-t border-[#D7DDD5] pt-5">
               <label className="flex cursor-pointer items-center justify-between gap-3">
                 <div>
-                  <h2 className="font-display flex items-center gap-2 text-lg font-semibold text-[#1F1A17]">
-                    <Award className="h-4 w-4 text-[#B58A42]" strokeWidth={1.75} />
+                  <h2 className="font-display flex items-center gap-2 text-lg font-normal text-[#0D241C]">
+                    <Award className="h-4 w-4 text-[#D94F2A]" strokeWidth={1.75} />
                     3. Digital Visit Stamp Card
                   </h2>
-                  <p className="text-xs text-[#6B6056]">
+                  <p className="text-xs text-[#465850]">
                     Reward loyal regulars after every N counter visits.
                   </p>
                 </div>
@@ -958,14 +958,14 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                   type="checkbox"
                   checked={stampEnabled}
                   onChange={(e) => setStampEnabled(e.target.checked)}
-                  className="h-5 w-5 accent-[#B58A42]"
+                  className="h-5 w-5 accent-[#D94F2A]"
                 />
               </label>
 
               {stampEnabled && (
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <label className="block">
-                    <span className="mb-1 block text-xs font-medium text-[#6B6056]">Stamps needed</span>
+                    <span className="mb-1 block text-xs font-medium text-[#465850]">Stamps needed</span>
                     <input
                       type="number"
                       min={2}
@@ -976,7 +976,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                     />
                   </label>
                   <label className="block sm:col-span-2">
-                    <span className="mb-1 block text-xs font-medium text-[#6B6056]">Completed card reward</span>
+                    <span className="mb-1 block text-xs font-medium text-[#465850]">Completed card reward</span>
                     <input
                       className="tb-input"
                       value={stampReward}
@@ -989,13 +989,13 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
             </div>
 
             {/* Guest Claim Card Builder — 1-Click Modes + Per-Field Toggles */}
-            <div className="space-y-4 border-t border-[#E6DFD3] pt-5">
+            <div className="space-y-4 border-t border-[#D7DDD5] pt-5">
               <div>
-                <h2 className="font-display flex items-center gap-2 text-lg font-semibold text-[#1F1A17]">
-                  <Sparkles className="h-4 w-4 text-[#B58A42]" strokeWidth={1.75} />
+                <h2 className="font-display flex items-center gap-2 text-lg font-normal text-[#0D241C]">
+                  <Sparkles className="h-4 w-4 text-[#D94F2A]" strokeWidth={1.75} />
                   4. Customize What Guests See on QR Scan
                 </h2>
-                <p className="text-xs text-[#6B6056]">
+                <p className="text-xs text-[#465850]">
                   Ask only for what you need — WhatsApp number only, Channel join only, or a full VIP profile.
                 </p>
               </div>
@@ -1014,10 +1014,10 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                         onFlash(`Applied "${preset.label}" QR scan mode.`);
                       }
                     }}
-                    className="flex flex-col items-start rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-2.5 text-left transition hover:border-[#B58A42] hover:bg-[#F7F1E3]/70"
+                    className="flex flex-col items-start rounded-xl border border-[#D7DDD5] bg-[#F6F8F7] p-2.5 text-left transition hover:border-[#D94F2A] hover:bg-[#FDF0EB]/70"
                   >
-                    <span className="text-[11px] font-semibold text-[#1F1A17]">{preset.label}</span>
-                    <span className="mt-0.5 text-[10px] text-[#6B6056]">{preset.desc}</span>
+                    <span className="text-[11px] font-semibold text-[#0D241C]">{preset.label}</span>
+                    <span className="mt-0.5 text-[10px] text-[#465850]">{preset.desc}</span>
                   </button>
                 ))}
               </div>
@@ -1030,9 +1030,9 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                     { label: 'Birthday', showKey: 'showBirthday', reqKey: 'requireBirthday' },
                   ] as const
                 ).map((field) => (
-                  <div key={field.showKey} className="rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-3">
-                    <p className="mb-2 text-xs font-semibold text-[#1F1A17]">{field.label}</p>
-                    <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#E6DFD3]/60 p-0.5 text-[11px] font-semibold">
+                  <div key={field.showKey} className="rounded-xl border border-[#D7DDD5] bg-[#F6F8F7] p-3">
+                    <p className="mb-2 text-xs font-semibold text-[#0D241C]">{field.label}</p>
+                    <div className="grid grid-cols-3 gap-1 rounded-lg bg-[#D7DDD5]/60 p-0.5 text-[11px] font-semibold">
                       {(
                         [
                           { id: 'hidden', label: 'Hidden', show: false, req: false },
@@ -1055,7 +1055,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                               }))
                             }
                             className={`rounded-md py-1.5 transition ${
-                              active ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'
+                              active ? 'bg-white text-[#0D241C] shadow-sm' : 'text-[#465850]'
                             }`}
                           >
                             {m.label}
@@ -1068,10 +1068,10 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
               </div>
 
               {guestForm.showPhone && (
-                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#E6DFD3] bg-white px-4 py-3 text-xs">
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#D7DDD5] bg-white px-4 py-3 text-xs">
                   <span>
-                    <strong className="text-[#1F1A17]">WhatsApp OTP Verification</strong>
-                    <span className="block text-[#6B6056]">
+                    <strong className="text-[#0D241C]">WhatsApp OTP Verification</strong>
+                    <span className="block text-[#465850]">
                       Verifies guest mobile numbers via Meta WhatsApp Cloud API (gracefully skips if unconfigured).
                     </span>
                   </span>
@@ -1079,14 +1079,14 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                     type="checkbox"
                     checked={guestForm.requirePhoneOtp}
                     onChange={(e) => setGuestForm((prev) => ({ ...prev, requirePhoneOtp: e.target.checked }))}
-                    className="h-4 w-4 shrink-0 accent-[#B58A42]"
+                    className="h-4 w-4 shrink-0 accent-[#D94F2A]"
                   />
                 </label>
               )}
 
-              <div className="space-y-3 rounded-xl border border-[#25D366]/30 bg-[#F2FBF5] p-3.5">
+              <div className="space-y-3 rounded-xl border border-[#146C43]/30 bg-[#E8F6EE] p-3.5">
                 <label className="block">
-                  <span className="mb-1 block text-xs font-semibold text-[#1F1A17]">
+                  <span className="mb-1 block text-xs font-semibold text-[#0D241C]">
                     WhatsApp Channel / Group link (for animated Join button)
                   </span>
                   <input
@@ -1097,22 +1097,22 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                   />
                 </label>
                 <div className="flex flex-wrap gap-4 text-xs">
-                  <label className="flex cursor-pointer items-center gap-2 font-medium text-[#1F1A17]">
+                  <label className="flex cursor-pointer items-center gap-2 font-medium text-[#0D241C]">
                     <input
                       type="checkbox"
                       checked={guestForm.showWaJoin}
                       onChange={(e) => setGuestForm((prev) => ({ ...prev, showWaJoin: e.target.checked }))}
-                      className="h-4 w-4 accent-[#2D6A4F]"
+                      className="h-4 w-4 accent-[#146C43]"
                     />
                     Show WhatsApp Join button
                   </label>
-                  <label className="flex cursor-pointer items-center gap-2 font-medium text-[#1F1A17]">
+                  <label className="flex cursor-pointer items-center gap-2 font-medium text-[#0D241C]">
                     <input
                       type="checkbox"
                       checked={guestForm.requireWaJoin}
                       disabled={!guestForm.showWaJoin}
                       onChange={(e) => setGuestForm((prev) => ({ ...prev, requireWaJoin: e.target.checked }))}
-                      className="h-4 w-4 accent-[#2D6A4F]"
+                      className="h-4 w-4 accent-[#146C43]"
                     />
                     Require join before unlocking pass
                   </label>
@@ -1120,9 +1120,9 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
               </div>
 
               {/* Optional Google Review / Instagram Follow Action */}
-              <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-3.5 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#D7DDD5] bg-[#F6F8F7] p-3.5 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-[#6B6056]">
+                  <span className="mb-1 block text-xs font-medium text-[#465850]">
                     Bonus Follow / Review button label (optional)
                   </span>
                   <input
@@ -1134,7 +1134,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-[#6B6056]">
+                  <span className="mb-1 block text-xs font-medium text-[#465850]">
                     Google Review or Instagram URL
                   </span>
                   <input
@@ -1149,7 +1149,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
                 <label className="block sm:col-span-9">
-                  <span className="mb-1 block text-xs font-medium text-[#6B6056]">
+                  <span className="mb-1 block text-xs font-medium text-[#465850]">
                     Optional Custom Question (leave blank to hide)
                   </span>
                   <input
@@ -1160,13 +1160,13 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                     placeholder="e.g. Favorite drink or Instagram handle?"
                   />
                 </label>
-                <label className="flex cursor-pointer items-center gap-2 pb-2.5 text-xs font-medium text-[#1F1A17] sm:col-span-3">
+                <label className="flex cursor-pointer items-center gap-2 pb-2.5 text-xs font-medium text-[#0D241C] sm:col-span-3">
                   <input
                     type="checkbox"
                     checked={guestForm.requireCustomQuestion}
                     disabled={!guestForm.customQuestionLabel.trim()}
                     onChange={(e) => setGuestForm((prev) => ({ ...prev, requireCustomQuestion: e.target.checked }))}
-                    className="h-4 w-4 accent-[#B58A42]"
+                    className="h-4 w-4 accent-[#D94F2A]"
                   />
                   Required
                 </label>
@@ -1185,7 +1185,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
               const previewBanner = guestForm.offerBannerUrl || overview?.cafe.coverImageUrl || '';
               return (
             <div className="sticky top-6 space-y-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#6B6056]">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#465850]">
                 Live guest ticket preview ({pt.name})
               </p>
               <div className={`ticket-pass overflow-hidden ${pt.headerBorder}`}>
@@ -1198,9 +1198,9 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
                       {overview?.cafe.logoUrl ? (
-                        <img src={overview.cafe.logoUrl} alt="" className="h-8 w-8 rounded-lg border border-[#E6DFD3] object-cover" />
+                        <img src={overview.cafe.logoUrl} alt="" className="h-8 w-8 rounded-lg border border-[#D7DDD5] object-cover" />
                       ) : (
-                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#1F1A17] font-display text-xs font-semibold text-white">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0D241C] font-display text-xs font-normal text-white">
                           {overview?.cafe.logoInitials || cafeName.slice(0, 2).toUpperCase()}
                         </span>
                       )}
@@ -1210,7 +1210,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                       {guestForm.offerBadge || 'Welcome reward'}
                     </span>
                   </div>
-                  <p className={`font-display mt-2.5 text-2xl font-semibold leading-tight ${pt.titleClass}`}>
+                  <p className={`font-display mt-2.5 text-2xl font-normal leading-tight ${pt.titleClass}`}>
                     {offerPreview}
                   </p>
                   <p className={`mt-1 text-xs ${pt.subTextClass}`}>
@@ -1221,27 +1221,27 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                   )}
                 </div>
                 <div className="ticket-perforation px-5 py-5">
-                  <div className="rounded-xl bg-[#FAF7F2] px-4 py-3 text-center">
-                    <p className="text-[11px] text-[#6B6056]">Sample counter code</p>
-                    <p className="font-display tabular-nums mt-0.5 text-2xl font-semibold tracking-wider text-[#1F1A17]">
+                  <div className="rounded-xl bg-[#F6F8F7] px-4 py-3 text-center">
+                    <p className="text-[11px] text-[#465850]">Sample counter code</p>
+                    <p className="font-display tabular-nums mt-0.5 text-2xl font-normal tracking-wider text-[#0D241C]">
                       TBK-482A
                     </p>
                   </div>
                   {stampEnabled && (
-                    <div className="mt-4 rounded-xl border border-[#E6DFD3] bg-white p-3">
+                    <div className="mt-4 rounded-xl border border-[#D7DDD5] bg-white p-3">
                       <div className="flex justify-between text-xs font-medium">
                         <span>Visit stamps</span>
-                        <span className="tabular-nums text-[#6B6056]">2 / {stampTarget}</span>
+                        <span className="tabular-nums text-[#465850]">2 / {stampTarget}</span>
                       </div>
                       <div className="mt-2 flex gap-1">
                         {Array.from({ length: Math.min(12, Math.max(2, stampTarget)) }, (_, idx) => (
                           <span
                             key={idx}
-                            className={`h-2 flex-1 rounded-full ${idx < 2 ? 'bg-[#B58A42]' : 'bg-[#E6DFD3]'}`}
+                            className={`h-2 flex-1 rounded-full ${idx < 2 ? 'bg-[#D94F2A]' : 'bg-[#D7DDD5]'}`}
                           />
                         ))}
                       </div>
-                      <p className="mt-1.5 text-[11px] text-[#6B6056]">Reward: {stampReward}</p>
+                      <p className="mt-1.5 text-[11px] text-[#465850]">Reward: {stampReward}</p>
                     </div>
                   )}
                 </div>
@@ -1249,38 +1249,38 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
 
               {/* Compact Live Claim Form Preview */}
               <div className="tb-card space-y-2.5 p-4 text-xs">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#966F2F]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#BC3F1E]">
                   Fields shown when guest scans QR
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {guestForm.showName && (
-                    <span className="rounded-full bg-[#F3EEE5] px-2.5 py-1 font-medium text-[#1F1A17]">
+                    <span className="rounded-full bg-[#EEF1EC] px-2.5 py-1 font-medium text-[#0D241C]">
                       Name{guestForm.requireName ? ' *' : ' (opt)'}
                     </span>
                   )}
                   {guestForm.showPhone && (
-                    <span className="rounded-full bg-[#F3EEE5] px-2.5 py-1 font-medium text-[#1F1A17]">
+                    <span className="rounded-full bg-[#EEF1EC] px-2.5 py-1 font-medium text-[#0D241C]">
                       Mobile{guestForm.requirePhone ? ' *' : ' (opt)'} {guestForm.requirePhoneOtp ? '+ OTP' : ''}
                     </span>
                   )}
                   {guestForm.showBirthday && (
-                    <span className="rounded-full bg-[#F7F1E3] px-2.5 py-1 font-medium text-[#966F2F]">
+                    <span className="rounded-full bg-[#FDF0EB] px-2.5 py-1 font-medium text-[#BC3F1E]">
                       Birthday{guestForm.requireBirthday ? ' *' : ' (opt)'}
                     </span>
                   )}
                   {guestForm.customQuestionLabel.trim() && (
-                    <span className="rounded-full bg-[#F7F1E3] px-2.5 py-1 font-medium text-[#966F2F]">
+                    <span className="rounded-full bg-[#FDF0EB] px-2.5 py-1 font-medium text-[#BC3F1E]">
                       {guestForm.customQuestionLabel.trim().slice(0, 26)}
                       {guestForm.requireCustomQuestion ? ' *' : ' (opt)'}
                     </span>
                   )}
                   {waCommunityUrl.trim() && guestForm.showWaJoin && (
-                    <span className="rounded-full bg-[#EAF3EE] px-2.5 py-1 font-semibold text-[#2D6A4F]">
+                    <span className="rounded-full bg-[#E8F6EE] px-2.5 py-1 font-semibold text-[#146C43]">
                       WhatsApp Join{guestForm.requireWaJoin ? ' *' : ''}
                     </span>
                   )}
                   {guestForm.socialUrl.trim() && (
-                    <span className="rounded-full bg-[#F7F1E3] px-2.5 py-1 font-medium text-[#966F2F]">
+                    <span className="rounded-full bg-[#FDF0EB] px-2.5 py-1 font-medium text-[#BC3F1E]">
                       {guestForm.socialLabel.trim() || 'Follow / Review'}
                     </span>
                   )}
@@ -1299,7 +1299,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
             <div data-tour="campaign-composer" className="tb-card space-y-5 p-6 lg:col-span-7">
               <div>
-                <p className="mb-2 text-xs font-semibold text-[#6B6056]">Quick-start templates</p>
+                <p className="mb-2 text-xs font-semibold text-[#465850]">Quick-start templates</p>
                 <div className="flex flex-wrap gap-2">
                   {CAMPAIGN_TEMPLATES.map((tpl) => (
                     <button
@@ -1310,7 +1310,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                         setCmpBody(tpl.body);
                         setCmpImage(tpl.image);
                       }}
-                      className="rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#1F1A17] transition hover:border-[#B58A42]"
+                      className="rounded-xl border border-[#D7DDD5] bg-[#F6F8F7] px-3 py-1.5 text-xs font-medium text-[#0D241C] transition hover:border-[#D94F2A]"
                     >
                       {tpl.label}
                     </button>
@@ -1320,13 +1320,13 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="block">
-                  <span className="mb-1 block text-xs font-medium text-[#6B6056]">Channel</span>
-                  <div className="tb-input flex items-center text-sm font-semibold text-[#1B5E43]">
+                  <span className="mb-1 block text-xs font-medium text-[#465850]">Channel</span>
+                  <div className="tb-input flex items-center text-sm font-semibold text-[#146C43]">
                     Meta WhatsApp Cloud
                   </div>
                 </div>
                 <div className="block">
-                  <span className="mb-1 block text-xs font-medium text-[#6B6056]">Audience</span>
+                  <span className="mb-1 block text-xs font-medium text-[#465850]">Audience</span>
                   <PremiumSelect
                     ariaLabel="Campaign audience"
                     value={cmpAudience}
@@ -1337,7 +1337,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
               </div>
 
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-[#6B6056]">Campaign title</span>
+                <span className="mb-1 block text-xs font-medium text-[#465850]">Campaign title</span>
                 <input
                   className="tb-input"
                   value={cmpTitle}
@@ -1347,7 +1347,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
               </label>
 
               <label className="block">
-                <span className="mb-1 flex items-center justify-between text-xs font-medium text-[#6B6056]">
+                <span className="mb-1 flex items-center justify-between text-xs font-medium text-[#465850]">
                   <span>Message copy</span>
                   <span className="text-[11px]">Variables: {'{{name}}'}, {'{{cafe}}'}, {'{{code}}'}</span>
                 </span>
@@ -1361,27 +1361,27 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
 
               {/* Flyer Image Upload */}
               <div>
-                <span className="mb-1.5 block text-xs font-medium text-[#6B6056]">
+                <span className="mb-1.5 block text-xs font-medium text-[#465850]">
                   Offer Flyer Photo (optional)
                 </span>
                 {cmpImage ? (
-                  <div className="relative overflow-hidden rounded-xl border border-[#E6DFD3]">
+                  <div className="relative overflow-hidden rounded-xl border border-[#D7DDD5]">
                     <img src={cmpImage} alt="Campaign flyer" className="h-40 w-full object-cover" />
                     <button
                       type="button"
                       onClick={() => setCmpImage('')}
-                      className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[#1F1A17]/80 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#1F1A17]"
+                      className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-[#0D241C]/80 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#0D241C]"
                     >
                       <X className="h-3 w-3" /> Remove
                     </button>
                   </div>
                 ) : (
-                  <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#D8CEBF] bg-[#FAF7F2] px-4 py-6 text-center transition hover:border-[#B58A42]">
-                    <ImagePlus className="h-6 w-6 text-[#B58A42]" strokeWidth={1.75} />
-                    <span className="mt-2 text-xs font-semibold text-[#1F1A17]">
+                  <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#D7DDD5] bg-[#F6F8F7] px-4 py-6 text-center transition hover:border-[#D94F2A]">
+                    <ImagePlus className="h-6 w-6 text-[#D94F2A]" strokeWidth={1.75} />
+                    <span className="mt-2 text-xs font-semibold text-[#0D241C]">
                       {uploadingFlyer ? 'Optimizing image…' : 'Upload offer flyer or cafe photo'}
                     </span>
-                    <span className="mt-0.5 text-[11px] text-[#6B6056]">PNG, JPG or WebP — auto-compressed</span>
+                    <span className="mt-0.5 text-[11px] text-[#465850]">PNG, JPG or WebP — auto-compressed</span>
                     <input type="file" accept="image/*" onChange={handleFlyerUpload} className="hidden" />
                   </label>
                 )}
@@ -1392,8 +1392,8 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                 <div
                   className={`rounded-xl border px-4 py-3 text-xs ${
                     cmpEstimate.isExpired || cmpEstimate.wouldExceedCap
-                      ? 'border-[#B26A27]/30 bg-[#FBF2E6] text-[#B26A27]'
-                      : 'border-[#E6DFD3] bg-[#FAF7F2] text-[#1F1A17]'
+                      ? 'border-[#B45309]/30 bg-[#FEF3C7] text-[#B45309]'
+                      : 'border-[#D7DDD5] bg-[#F6F8F7] text-[#0D241C]'
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1406,7 +1406,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                     </span>
                   </div>
                   {cmpEstimate.isExpired && (
-                    <p className="mt-1 font-semibold text-[#B24334]">Plan expired — renew in Billing to send.</p>
+                    <p className="mt-1 font-semibold text-[#C62828]">Plan expired — renew in Billing to send.</p>
                   )}
                 </div>
               )}
@@ -1437,15 +1437,15 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
             {/* Live Phone Flyer Preview */}
             <div className="lg:col-span-5">
               <div className="tb-card sticky top-6 p-6">
-                <p className="mb-4 text-sm font-semibold text-[#1F1A17]">Live guest preview</p>
-                <div className="mx-auto max-w-[295px] rounded-[28px] border-[5px] border-[#1F1A17] bg-[#FAF7F2] p-4">
-                  <div className="mx-auto mb-3.5 h-1 w-14 rounded-full bg-[#D8CEBF]" />
-                  <div className="overflow-hidden rounded-2xl border border-[#E6DFD3] bg-white">
+                <p className="mb-4 text-sm font-semibold text-[#0D241C]">Live guest preview</p>
+                <div className="mx-auto max-w-[295px] rounded-[28px] border-[5px] border-[#0D241C] bg-[#F6F8F7] p-4">
+                  <div className="mx-auto mb-3.5 h-1 w-14 rounded-full bg-[#D7DDD5]" />
+                  <div className="overflow-hidden rounded-2xl border border-[#D7DDD5] bg-white">
                     {cmpImage && <img src={cmpImage} alt="" className="h-32 w-full object-cover" />}
-                    <div className="p-3.5 text-xs leading-relaxed text-[#1F1A17]">
-                      <p className="font-semibold text-[#966F2F]">{cmpTitle || cafeName}</p>
+                    <div className="p-3.5 text-xs leading-relaxed text-[#0D241C]">
+                      <p className="font-semibold text-[#BC3F1E]">{cmpTitle || cafeName}</p>
                       <p className="mt-1.5 whitespace-pre-wrap">{sampleCmp}</p>
-                      <p className="mt-2 text-[10px] text-[#6B6056]">Reply STOP to opt out</p>
+                      <p className="mt-2 text-[10px] text-[#465850]">Reply STOP to opt out</p>
                     </div>
                   </div>
                 </div>
@@ -1455,13 +1455,13 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
 
           {/* Past Campaigns Table */}
           <div className="tb-card overflow-hidden">
-            <div className="border-b border-[#E6DFD3] px-6 py-4">
-              <h2 className="font-display text-lg font-semibold text-[#1F1A17]">Past Broadcast Campaigns</h2>
+            <div className="border-b border-[#D7DDD5] px-6 py-4">
+              <h2 className="font-display text-lg font-normal text-[#0D241C]">Past Broadcast Campaigns</h2>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[600px] border-collapse text-left text-xs">
                 <thead>
-                  <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056]">
+                  <tr className="border-b border-[#D7DDD5] bg-[#F6F8F7] text-[#465850]">
                     <th className="px-5 py-2.5 font-medium">Campaign</th>
                     <th className="px-5 py-2.5 font-medium">Channel</th>
                     <th className="px-5 py-2.5 font-medium">Delivered / Targeted</th>
@@ -1469,10 +1469,10 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                     <th className="px-5 py-2.5 font-medium">Date</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E6DFD3]">
+                <tbody className="divide-y divide-[#D7DDD5]">
                   {campaigns.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-5 py-8 text-center text-[#6B6056]">
+                      <td colSpan={5} className="px-5 py-8 text-center text-[#465850]">
                         No campaigns sent yet.
                       </td>
                     </tr>
@@ -1482,27 +1482,27 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                         <td className="px-5 py-3">
                           <div className="flex items-center gap-2.5">
                             {c.imageUrl && (
-                              <img src={c.imageUrl} alt="" className="h-8 w-8 rounded-lg border border-[#E6DFD3] object-cover" />
+                              <img src={c.imageUrl} alt="" className="h-8 w-8 rounded-lg border border-[#D7DDD5] object-cover" />
                             )}
-                            <span className="font-semibold text-[#1F1A17]">{c.title}</span>
+                            <span className="font-semibold text-[#0D241C]">{c.title}</span>
                           </div>
                         </td>
-                        <td className="px-5 py-3 uppercase text-[#6B6056]">{c.channel}</td>
-                        <td className="tabular-nums px-5 py-3 text-[#1F1A17]">
+                        <td className="px-5 py-3 uppercase text-[#465850]">{c.channel}</td>
+                        <td className="tabular-nums px-5 py-3 text-[#0D241C]">
                           {c.sentCount} / {c.recipientCount}
                         </td>
                         <td className="px-5 py-3">
                           <span
                             className={`rounded-full px-2.5 py-0.5 font-medium ${
                               c.status === 'COMPLETED'
-                                ? 'bg-[#EAF3EE] text-[#2D6A4F]'
-                                : 'bg-[#FBF2E6] text-[#B26A27]'
+                                ? 'bg-[#E8F6EE] text-[#146C43]'
+                                : 'bg-[#FEF3C7] text-[#B45309]'
                             }`}
                           >
                             {c.status}
                           </span>
                         </td>
-                        <td className="tabular-nums px-5 py-3 text-[#6B6056]">{formatShortDate(c.createdAt)}</td>
+                        <td className="tabular-nums px-5 py-3 text-[#465850]">{formatShortDate(c.createdAt)}</td>
                       </tr>
                     ))
                   )}
@@ -1519,54 +1519,54 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
           <form data-tour="auto-rules" onSubmit={handleSaveAutomations} className="tb-card space-y-6 p-6 lg:col-span-7">
             {/* Welcome */}
             <div className="space-y-3">
-              <h2 className="font-display text-lg font-semibold text-[#1F1A17]">Instant WhatsApp Receipt</h2>
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-4 py-3">
-                <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-[#1F1A17]">
+              <h2 className="font-display text-lg font-normal text-[#0D241C]">Instant WhatsApp Receipt</h2>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D7DDD5] bg-[#F6F8F7] px-4 py-3">
+                <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-[#0D241C]">
                   <input
                     type="checkbox"
                     checked={welcomeEnabled}
                     onChange={(e) => setWelcomeEnabled(e.target.checked)}
-                    className="h-4 w-4 accent-[#B58A42]"
+                    className="h-4 w-4 accent-[#D94F2A]"
                   />
                   Send instant WhatsApp pass receipt on QR scan
                 </label>
-                <span className="rounded-full bg-[#EAF3EE] px-2.5 py-1 text-[11px] font-semibold text-[#2D6A4F]">
+                <span className="rounded-full bg-[#E8F6EE] px-2.5 py-1 text-[11px] font-semibold text-[#146C43]">
                   Meta WhatsApp
                 </span>
               </div>
             </div>
 
             {/* Birthday Wishes */}
-            <div className="space-y-4 border-t border-[#E6DFD3] pt-5">
-              <h2 className="font-display text-lg font-semibold text-[#1F1A17]">Birthday Automations (WhatsApp)</h2>
+            <div className="space-y-4 border-t border-[#D7DDD5] pt-5">
+              <h2 className="font-display text-lg font-normal text-[#0D241C]">Birthday Automations (WhatsApp)</h2>
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-[#1F1A17]">
-                    <input type="checkbox" checked={bday7Enabled} onChange={(e) => setBday7Enabled(e.target.checked)} className="h-4 w-4 accent-[#B58A42]" />
+                  <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-[#0D241C]">
+                    <input type="checkbox" checked={bday7Enabled} onChange={(e) => setBday7Enabled(e.target.checked)} className="h-4 w-4 accent-[#D94F2A]" />
                     7 days before birthday
                   </label>
-                  <span className="rounded-full bg-[#EAF3EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#2D6A4F]">WhatsApp</span>
+                  <span className="rounded-full bg-[#E8F6EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#146C43]">WhatsApp</span>
                 </div>
                 <textarea rows={2} className="tb-input text-sm" value={bday7Template} onChange={(e) => setBday7Template(e.target.value)} />
               </div>
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-[#1F1A17]">
-                    <input type="checkbox" checked={bday0Enabled} onChange={(e) => setBday0Enabled(e.target.checked)} className="h-4 w-4 accent-[#B58A42]" />
+                  <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-[#0D241C]">
+                    <input type="checkbox" checked={bday0Enabled} onChange={(e) => setBday0Enabled(e.target.checked)} className="h-4 w-4 accent-[#D94F2A]" />
                     Exact birthday morning
                   </label>
-                  <span className="rounded-full bg-[#EAF3EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#2D6A4F]">WhatsApp</span>
+                  <span className="rounded-full bg-[#E8F6EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#146C43]">WhatsApp</span>
                 </div>
                 <textarea rows={2} className="tb-input text-sm" value={bday0Template} onChange={(e) => setBday0Template(e.target.value)} />
               </div>
             </div>
 
             {/* Win-Back */}
-            <div className="space-y-2 border-t border-[#E6DFD3] pt-5">
+            <div className="space-y-2 border-t border-[#D7DDD5] pt-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-[#1F1A17]">
-                  <input type="checkbox" checked={winbackEnabled} onChange={(e) => setWinbackEnabled(e.target.checked)} className="h-4 w-4 accent-[#B58A42]" />
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-[#0D241C]">
+                  <input type="checkbox" checked={winbackEnabled} onChange={(e) => setWinbackEnabled(e.target.checked)} className="h-4 w-4 accent-[#D94F2A]" />
                   “We miss you” win-back invite
                 </label>
                 <div className="flex items-center gap-2">
@@ -1579,15 +1579,15 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                       options={WINBACK_DAYS_OPTIONS}
                     />
                   </div>
-                  <span className="rounded-full bg-[#EAF3EE] px-2.5 py-1 text-[11px] font-semibold text-[#2D6A4F]">WhatsApp</span>
+                  <span className="rounded-full bg-[#E8F6EE] px-2.5 py-1 text-[11px] font-semibold text-[#146C43]">WhatsApp</span>
                 </div>
               </div>
               <textarea rows={2} className="tb-input text-sm" value={winbackTemplate} onChange={(e) => setWinbackTemplate(e.target.value)} />
             </div>
 
             {/* Indian Festivals */}
-            <div className="space-y-3 border-t border-[#E6DFD3] pt-5">
-              <h2 className="font-display text-lg font-semibold text-[#1F1A17]">Indian Festivals Auto-Send</h2>
+            <div className="space-y-3 border-t border-[#D7DDD5] pt-5">
+              <h2 className="font-display text-lg font-normal text-[#0D241C]">Indian Festivals Auto-Send</h2>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {festivals.map((f) => {
                   const active = selectedFests.includes(f.id);
@@ -1602,8 +1602,8 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                       }
                       className={`flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-xs font-medium transition ${
                         active
-                          ? 'border-[#2D6A4F] bg-[#EAF3EE] text-[#2D6A4F]'
-                          : 'border-[#E6DFD3] bg-white text-[#6B6056]'
+                          ? 'border-[#146C43] bg-[#E8F6EE] text-[#146C43]'
+                          : 'border-[#D7DDD5] bg-white text-[#465850]'
                       }`}
                     >
                       <span className="flex items-center gap-1.5">
@@ -1635,7 +1635,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                     onFlash('Could not run dry-run preview.', 'err');
                   }
                 }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-white px-4 py-3 text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7DDD5] bg-white px-4 py-3 text-xs font-semibold text-[#0D241C] hover:border-[#D94F2A]"
               >
                 <Play className="h-3.5 w-3.5" />
                 Preview today’s sends
@@ -1643,15 +1643,15 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
             </div>
 
             {dryRunPreview && (
-              <div className="rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-4 text-xs">
-                <p className="font-semibold text-[#1F1A17]">
+              <div className="rounded-xl border border-[#D7DDD5] bg-[#F6F8F7] p-4 text-xs">
+                <p className="font-semibold text-[#0D241C]">
                   Daily Automation Dry-Run ({dryRunPreview.sendDateIST} IST): {dryRunPreview.eligibleCount} eligible message(s)
                 </p>
-                <p className="mt-0.5 text-[11px] text-[#6B6056]">
+                <p className="mt-0.5 text-[11px] text-[#465850]">
                   Includes Birthday, Win-back, and Festival messages scheduled to run automatically.
                 </p>
                 {dryRunPreview.items.length > 0 && (
-                  <ul className="mt-2 space-y-1 text-[#6B6056]">
+                  <ul className="mt-2 space-y-1 text-[#465850]">
                     {dryRunPreview.items.slice(0, 6).map((it, idx) => (
                       <li key={idx}>
                         • <strong>{it.customerName}</strong> — {it.campaignKey} via {it.channel}
@@ -1667,28 +1667,28 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
           <div className="lg:col-span-5">
             <div className="tb-card sticky top-6 p-6">
               <div className="mb-4 flex items-center justify-between">
-                <p className="text-sm font-semibold text-[#1F1A17]">WhatsApp birthday preview</p>
-                <span className="rounded-full bg-[#EAF3EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#2D6A4F]">
+                <p className="text-sm font-semibold text-[#0D241C]">WhatsApp birthday preview</p>
+                <span className="rounded-full bg-[#E8F6EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#146C43]">
                   Meta Cloud
                 </span>
               </div>
 
-              <div className="mx-auto max-w-[290px] rounded-[28px] border-[5px] border-[#1F1A17] bg-[#FAF7F2] p-4">
-                <div className="mx-auto mb-4 h-1 w-14 rounded-full bg-[#D8CEBF]" />
+              <div className="mx-auto max-w-[290px] rounded-[28px] border-[5px] border-[#0D241C] bg-[#F6F8F7] p-4">
+                <div className="mx-auto mb-4 h-1 w-14 rounded-full bg-[#D7DDD5]" />
                 <div className="space-y-3">
-                  <div className="flex items-center gap-2 border-b border-[#E6DFD3] pb-2">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#2D6A4F] text-[10px] font-semibold text-white">
+                  <div className="flex items-center gap-2 border-b border-[#D7DDD5] pb-2">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#146C43] text-[10px] font-semibold text-white">
                       {cafeName.slice(0, 2).toUpperCase()}
                     </span>
                     <div>
-                      <p className="text-xs font-semibold text-[#1F1A17]">{cafeName}</p>
-                      <p className="text-[10px] text-[#6B6056]">Verified Meta business template</p>
+                      <p className="text-xs font-semibold text-[#0D241C]">{cafeName}</p>
+                      <p className="text-[10px] text-[#465850]">Verified Meta business template</p>
                     </div>
                   </div>
-                  <div className="rounded-2xl rounded-tl-sm border border-[#E6DFD3] bg-white p-3.5 text-xs leading-relaxed text-[#1F1A17]">
+                  <div className="rounded-2xl rounded-tl-sm border border-[#D7DDD5] bg-white p-3.5 text-xs leading-relaxed text-[#0D241C]">
                     <p>{sampleBday}</p>
-                    <p className="mt-2 font-semibold text-[#966F2F]">{offerPreview}</p>
-                    <p className="mt-2 text-[10px] text-[#6B6056]">Reply STOP to opt out</p>
+                    <p className="mt-2 font-semibold text-[#BC3F1E]">{offerPreview}</p>
+                    <p className="mt-2 text-[10px] text-[#465850]">Reply STOP to opt out</p>
                   </div>
                 </div>
               </div>

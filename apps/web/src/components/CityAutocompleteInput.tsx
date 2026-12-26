@@ -469,7 +469,7 @@ export const CityAutocompleteInput: React.FC<CityAutocompleteInputProps> = ({
                 setOpen(true);
                 inputRef.current?.focus();
               }}
-              className="rounded-lg p-1 text-[#8E8276] hover:bg-[#F3EEE5] hover:text-[#1F1A17]"
+              className="rounded-lg p-1 text-[#64746C] hover:bg-[#EEF1EC] hover:text-[#0D241C]"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -483,7 +483,7 @@ export const CityAutocompleteInput: React.FC<CityAutocompleteInputProps> = ({
               setOpen((v) => !v);
               inputRef.current?.focus();
             }}
-            className="rounded-lg p-1 text-[#966F2F] hover:bg-[#F7F1E3]"
+            className="rounded-lg p-1 text-[#465850] hover:bg-[#EEF1EC] hover:text-[#0D241C]"
           >
             <ChevronDown className={`h-4 w-4 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} strokeWidth={2} />
           </button>
@@ -505,15 +505,15 @@ export const CityAutocompleteInput: React.FC<CityAutocompleteInputProps> = ({
               width: pos.width,
               zIndex: 9999,
             }}
-            className="anim-dropdown-in max-h-72 overflow-y-auto rounded-2xl border border-[#E6DFD3] bg-white p-1.5 shadow-[0_20px_50px_-16px_rgba(31,26,23,0.34)]"
+            className="anim-dropdown-in max-h-72 overflow-y-auto rounded-2xl border border-[#D7DDD5] bg-white p-1.5 shadow-[0_20px_50px_-16px_rgba(13,36,28,0.28)]"
           >
-            <div className="flex items-center justify-between px-2.5 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-[#966F2F]">
+            <div className="flex items-center justify-between px-2.5 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-wider text-[#465850]">
               <span>{query ? 'Matching Indian Cities' : 'Popular Indian Cities'}</span>
-              <span className="font-normal text-[#8E8276]">250+ cities</span>
+              <span className="font-normal text-[#64746C]">250+ cities</span>
             </div>
 
             {suggestions.length === 0 ? (
-              <div className="px-3 py-3 text-xs text-[#6B6056]">
+              <div className="px-3 py-3 text-xs text-[#465850]">
                 No built-in city matched “{value.trim()}” — press Tab or keep typing to use your custom area name.
               </div>
             ) : (
@@ -531,17 +531,17 @@ export const CityAutocompleteInput: React.FC<CityAutocompleteInputProps> = ({
                   onClick={() => pick(entry)}
                   className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition ${
                     idx === activeIdx
-                      ? 'bg-[#F7F1E3] font-semibold text-[#1F1A17]'
-                      : 'text-[#1F1A17] hover:bg-[#FAF7F2]'
+                      ? 'bg-[#EEF1EC] font-semibold text-[#0D241C]'
+                      : 'text-[#0D241C] hover:bg-[#F6F8F7]'
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-2">
-                    <MapPin className="h-3.5 w-3.5 shrink-0 text-[#B58A42]" strokeWidth={1.85} />
+                    <MapPin className="h-3.5 w-3.5 shrink-0 text-[#D94F2A]" strokeWidth={1.85} />
                     <span className="truncate">
                       {prefixPart ? `${prefixPart} ${entry.name}` : entry.name}
                     </span>
                   </span>
-                  <span className="shrink-0 text-[11px] font-normal text-[#8E8276]">{entry.state}</span>
+                  <span className="shrink-0 text-[11px] font-normal text-[#64746C]">{entry.state}</span>
                 </button>
               ))
             )}

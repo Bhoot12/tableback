@@ -1,347 +1,433 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, CheckCheck, MessageCircle, ScanLine, Sparkles } from 'lucide-react';
+import {
+  Check,
+  CheckCheck,
+  Coffee,
+  Dumbbell,
+  Leaf,
+  type LucideIcon,
+  MessageCircle,
+  PawPrint,
+  ScanLine,
+  Scissors,
+  ShoppingBag,
+  Stethoscope,
+  UtensilsCrossed,
+} from 'lucide-react';
 
 /**
- * Scroll-triggered spatial reveal wrapper (GPU transform/opacity only, fires once).
- */
-export const ScrollReveal: React.FC<{
-  children: React.ReactNode;
-  delayMs?: number;
-  className?: string;
-}> = ({ children, delayMs = 0, className = '' }) => {
-  const ref = useRef<HTMLDivElement | null>(null);
-  const [visible, setVisible] = useState(false);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (
-      typeof IntersectionObserver === 'undefined' ||
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    ) {
-      setVisible(true);
-      return;
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setVisible(true);
-          io.disconnect();
-        }
-      },
-      { threshold: 0.02, rootMargin: '0px 0px -10px 0px' }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-
-  return (
-    <div
-      ref={ref}
-      style={{ transitionDelay: `${delayMs}ms` }}
-      className={`tb-reveal ${visible ? 'is-visible' : ''} ${className}`}
-    >
-      {children}
-    </div>
-  );
-};
-
-/**
- * Ultra-thin copper-to-emerald live reading progress line docked beneath the sticky header.
+ * Ultra-thin spruce-to-vermilion reading progress bar docked beneath the sticky header.
+ * Uses GPU-composited scaleX only.
  */
 export const ScrollReadingBar: React.FC = () => {
-  const [pct, setPct] = useState(0);
+  const [ratio, setRatio] = useState(0);
 
   useEffect(() => {
     let raf = 0;
-    const onScroll = () => {
+    const update = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         const doc = document.documentElement;
         const max = Math.max(1, doc.scrollHeight - window.innerHeight);
-        setPct(Math.min(100, Math.max(0, (window.scrollY / max) * 100)));
+        setRatio(Math.min(1, Math.max(0, window.scrollY / max)));
       });
     };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
+    window.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update, { passive: true });
+    update();
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
     };
   }, []);
 
   return (
-    <div aria-hidden="true" className="h-[2.5px] w-full bg-transparent">
+    <div aria-hidden="true" className="h-[2px] w-full bg-[#D7DDD5]/50">
       <div
-        className="h-full origin-left bg-gradient-to-r from-[#C87A2B] via-[#E1A85F] to-[#1B5E43] transition-transform duration-150 ease-out"
-        style={{ transform: `scaleX(${pct / 100})` }}
+        className="h-full origin-left bg-gradient-to-r from-[#0D241C] via-[#146C43] to-[#D94F2A] transition-transform duration-150 ease-out motion-reduce:transition-none"
+        style={{ transform: `scaleX(${ratio})` }}
       />
     </div>
   );
 };
 
-/**
- * Tactile handwritten margin note with a curved pen-drawn SVG arrow pointing at a live UI feature.
- */
-export const HandwrittenSideNote: React.FC<{
-  text: string;
-  direction?: 'down-right' | 'down-left' | 'up-right' | 'left';
-  tone?: 'light' | 'dark';
-  className?: string;
-}> = ({ text, direction = 'down-right', tone = 'dark', className = '' }) => {
-  const ink = tone === 'light' ? 'text-[#F6D6A4]' : 'text-[#A5611E]';
-  const stroke = tone === 'light' ? '#F6D6A4' : '#C87A2B';
+interface DirectoryItem {
+  name: string;
+  subtitle: string;
+  accent: string;
+  tint: string;
+  Icon: LucideIcon;
+}
 
-  const arrowSvg = (() => {
-    if (direction === 'down-left') {
-      return (
-        <svg width="34" height="24" viewBox="0 0 34 24" fill="none" aria-hidden="true" className="shrink-0">
-          <path d="M31 4C21 4 12 9 7 20" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" />
-          <path d="M4 14L6.8 20.5L13 18.2" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      );
-    }
-    if (direction === 'up-right') {
-      return (
-        <svg width="34" height="24" viewBox="0 0 34 24" fill="none" aria-hidden="true" className="shrink-0">
-          <path d="M3 20C13 20 22 15 27 4" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" />
-          <path d="M21 5.8L27.2 3.5L29.5 10" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      );
-    }
-    if (direction === 'left') {
-      return (
-        <svg width="32" height="18" viewBox="0 0 32 18" fill="none" aria-hidden="true" className="shrink-0">
-          <path d="M30 10C21 6 12 6 3 10" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" />
-          <path d="M8 5L2.5 10.2L9 13.8" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      );
-    }
-    return (
-      <svg width="34" height="24" viewBox="0 0 34 24" fill="none" aria-hidden="true" className="shrink-0">
-        <path d="M3 4C13 4 22 9 27 20" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" />
-        <path d="M21 18.2L27.2 20.5L30 14" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    );
-  })();
-
-  return (
-    <div className={`inline-flex items-center gap-1.5 select-none ${ink} ${className}`}>
-      {direction === 'left' && arrowSvg}
-      <span className="font-hand text-[21px] font-semibold leading-none tracking-normal">
-        {text}
-      </span>
-      {direction !== 'left' && arrowSvg}
-    </div>
-  );
-};
-
-const MARQUEE_TAGS = [
-  'Specialty Coffee Roasters',
-  'Artisan Bakeries',
-  'Filter Kaapi Counters',
-  'Neighbourhood Bistros',
-  'Chai Bars & Patisseries',
-  'Dessert & Gelato Parlours',
-  'Cloud Kitchens & Takeaway',
-  'Works Beside Petpooja & Posist',
+const DIRECTORY_ITEMS: DirectoryItem[] = [
+  { name: 'Salons and Grooming', subtitle: 'Haircuts and styling', accent: '#C62828', tint: '#FEF2F2', Icon: Scissors },
+  { name: 'Cafes and Bakeries', subtitle: 'Coffee, chai and bakes', accent: '#0F6A6B', tint: '#EBF7F7', Icon: Coffee },
+  { name: 'Spas and Ayurveda', subtitle: 'Facials and rituals', accent: '#146C43', tint: '#E8F6EE', Icon: Leaf },
+  { name: 'Clothing Boutiques', subtitle: 'Ethnic and handloom', accent: '#3730A3', tint: '#EEF2FF', Icon: ShoppingBag },
+  { name: 'Restaurants and Bistros', subtitle: 'Tables and takeaways', accent: '#C2410C', tint: '#FFF4ED', Icon: UtensilsCrossed },
+  { name: 'Skin and Dental Clinics', subtitle: 'Care follow-ups', accent: '#1D4ED8', tint: '#EFF6FF', Icon: Stethoscope },
+  { name: 'Fitness and Yoga', subtitle: 'Class packs', accent: '#7E22CE', tint: '#F5F3FF', Icon: Dumbbell },
+  { name: 'Pet Grooming', subtitle: 'Bath and trim visits', accent: '#B45309', tint: '#FFFBEB', Icon: PawPrint },
 ];
 
 /**
- * Ambient smooth ticker ribbon (pauses gently on hover).
+ * Static, colorful architectural Business Directory Band (replaces scrolling marquee).
  */
-export const HospitalityMarquee: React.FC = () => (
-  <div
-    aria-label="Hospitality formats supported"
-    className="tb-marquee-wrap overflow-hidden border-y border-[#14110E]/10 bg-[#14110E] py-3.5 text-[#F3EDE3]"
+export const VerticalTickerStrip: React.FC = () => (
+  <section
+    aria-label="Walk-in local businesses supported by TableBack"
+    className="border-y border-[#D7DDD5] bg-white"
   >
-    <div className="tb-marquee-track items-center gap-8 text-xs font-medium tracking-wide">
-      {[...MARQUEE_TAGS, ...MARQUEE_TAGS].map((label, i) => (
-        <span key={`${label}-${i}`} className="inline-flex shrink-0 items-center gap-8">
-          <span>{label}</span>
-          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#C87A2B]" />
-        </span>
-      ))}
+    <div className="mx-auto max-w-6xl px-6 py-7 sm:px-8">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {DIRECTORY_ITEMS.map(({ name, subtitle, accent, tint, Icon }) => (
+          <a
+            key={name}
+            href="#verticals"
+            className="group flex items-start gap-3 overflow-hidden rounded-lg border border-[#D7DDD5] bg-white p-3.5 transition-colors duration-150 [@media(hover:hover)_and_(pointer:fine)]:hover:border-[#0D241C]/35 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[#F6F8F7]"
+            style={{ borderTop: `3px solid ${accent}` }}
+          >
+            <span
+              className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md"
+              style={{ backgroundColor: tint, color: accent }}
+            >
+              <Icon className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[13px] font-semibold leading-snug text-[#0D241C]">
+                {name}
+              </p>
+              <p className="mt-0.5 text-[12px] leading-snug text-[#465850]">
+                {subtitle}
+              </p>
+            </div>
+          </a>
+        ))}
+      </div>
     </div>
-  </div>
+  </section>
 );
 
+interface CounterDemoPreset {
+  id: 'salon' | 'cafe' | 'boutique';
+  label: string;
+  code: string;
+  offer: string;
+  verifiedOffer: string;
+  context: string;
+}
+
+const COUNTER_PRESETS: CounterDemoPreset[] = [
+  {
+    id: 'salon',
+    label: 'Salon',
+    code: 'SK-412',
+    offer: '15% off next haircut',
+    verifiedOffer: '15% off applied and stamp 4 added',
+    context: 'Studio Kora reception desk',
+  },
+  {
+    id: 'cafe',
+    label: 'Cafe',
+    code: 'TBK-204',
+    offer: '20% off next order',
+    verifiedOffer: '20% off applied and stamp 4 added',
+    context: 'Roast and Grain counter',
+  },
+  {
+    id: 'boutique',
+    label: 'Boutique',
+    code: 'KA-889',
+    offer: '₹300 off next purchase',
+    verifiedOffer: '₹300 off applied and stamp 4 added',
+    context: 'Kalamkari Atelier checkout',
+  },
+];
+
 /**
- * Interactive 3-Second Counter Mode Motion-Graphic Widget.
- * Visitors tap "Test counter scan" to see the live laser verify pass TBK-204 and bump stamp 3 -> 4!
+ * Interactive 3-second Counter Mode scan demo with business toggle.
  */
 export const LiveCounterScanWidget: React.FC = () => {
+  const [presetId, setPresetId] = useState<CounterDemoPreset['id']>('salon');
   const [state, setState] = useState<'idle' | 'scanning' | 'verified'>('idle');
   const [stamps, setStamps] = useState(3);
+  const timerRef = useRef<number | null>(null);
+
+  const preset = COUNTER_PRESETS.find((item) => item.id === presetId) || COUNTER_PRESETS[0];
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  const clearTimer = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  const selectPreset = (nextId: CounterDemoPreset['id']) => {
+    clearTimer();
+    setPresetId(nextId);
+    setState('idle');
+    setStamps(3);
+  };
 
   const runScan = () => {
     if (state === 'scanning') return;
     if (state === 'verified') {
+      clearTimer();
       setState('idle');
       setStamps(3);
       return;
     }
     setState('scanning');
-    window.setTimeout(() => {
+    timerRef.current = window.setTimeout(() => {
       setState('verified');
       setStamps(4);
-    }, 950);
+      timerRef.current = null;
+    }, 900);
   };
 
   return (
-    <div className="rounded-2xl border border-[#14110E]/10 bg-[#14110E] p-4 text-[#FBF9F5] shadow-[0_24px_50px_-24px_rgba(20,17,14,0.45)] sm:p-5">
-      <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
-        <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#C87A2B]/20 text-[#F2B872]">
-            <ScanLine className="h-4 w-4" strokeWidth={2} />
+    <div className="rounded-xl border border-[#1E3B31] bg-[#0D241C] p-5 text-[#F7F8F6]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/15 pb-4">
+        <div className="flex items-center gap-2.5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/10 text-[#F7F8F6]">
+            <ScanLine className="h-4 w-4" strokeWidth={1.9} />
           </span>
           <div>
-            <p className="text-xs font-semibold text-white">Counter Mode</p>
-            <p className="text-[10px] text-[#B8AFA6]">Staff PIN active &middot; Interactive demo</p>
+            <p className="text-[13px] font-semibold text-white">Counter Mode</p>
+            <p className="text-[12px] text-[#B8C7C0]">{preset.context}</p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={runScan}
-          className="rounded-lg bg-[#C87A2B] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#A5611E] active:scale-[0.97]"
+
+        <div
+          className="flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 p-1"
+          role="tablist"
+          aria-label="Choose business type for scan demo"
         >
-          {state === 'scanning' ? 'Scanning…' : state === 'verified' ? 'Reset demo' : 'Test 3-sec scan'}
-        </button>
-      </div>
-
-      <div className="mt-4 grid grid-cols-12 items-center gap-4">
-        {/* Mini QR scanner window with live laser */}
-        <div className="relative col-span-4 flex h-[86px] items-center justify-center overflow-hidden rounded-xl border border-white/15 bg-[#221D19]">
-          <svg width="56" height="56" viewBox="0 0 21 21" fill="#FBF9F5" className="opacity-90">
-            <path d="M0 0h7v7H0V0zm1 1v5h5V1H1zm1 1h3v3H2V2zm12-2h7v7h-7V0zm1 1v5h5V1h-5zm1 1h3v3h-3V2zM0 14h7v7H0v-7zm1 1v5h5v-5H1zm1 1h3v3H2v-3zm7-14h2v2H9V2zm3 0h1v3h-1V2zM9 6h4v2H9V6zm-1 3h2v2H8V9zm3 0h3v1h-3V9zm4 0h2v3h-2V9zm3 0h3v2h-3V9zM9 12h2v3H9v-3zm3 1h3v2h-3v-2zm4 0h2v2h-2v-2zm3 1h2v3h-2v-3zM9 17h4v2H9v-2zm5 1h3v3h-3v-3zm4 1h3v2h-3v-2z" />
-          </svg>
-          {state === 'scanning' && (
-            <div className="tb-laser-sweep absolute inset-x-2 top-2.5 h-[2.5px] rounded-full bg-[#F2B872] shadow-[0_0_12px_#F2B872]" />
-          )}
-          {state === 'verified' && (
-            <div className="absolute inset-0 flex items-center justify-center bg-[#1B5E43]/90">
-              <Check className="h-7 w-7 text-white" strokeWidth={2.75} />
-            </div>
-          )}
-        </div>
-
-        {/* Live Pass Verification Readout */}
-        <div className="col-span-8">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-mono font-semibold text-[#F2B872]">TBK-204</span>
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition ${
-                state === 'verified'
-                  ? 'bg-[#1B5E43] text-[#D7F5E5]'
-                  : state === 'scanning'
-                    ? 'bg-[#C87A2B]/25 text-[#F2B872]'
-                    : 'bg-white/10 text-[#C9BFB4]'
-              }`}
-            >
-              {state === 'verified' ? 'Verified in 2.4s' : state === 'scanning' ? 'Checking pass…' : 'Ready to scan'}
-            </span>
-          </div>
-          <p className="mt-1.5 text-sm font-semibold text-white">
-            {state === 'verified' ? '20% OFF Applied · Stamp #4 added' : '20% off next visit'}
-          </p>
-          <div className="mt-2.5 flex items-center gap-1.5">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <span
-                key={n}
-                className={`h-2 flex-1 rounded-full transition-all duration-300 ${
-                  n <= stamps ? 'bg-[#C87A2B]' : 'bg-white/15'
-                } ${state === 'verified' && n === 4 ? 'scale-y-125 bg-[#46C28A]' : ''}`}
-              />
-            ))}
-            <span className="tabular-nums ml-1 text-[11px] font-medium text-[#C9BFB4]">
-              {stamps}/5
-            </span>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-const WA_TEMPLATES = [
-  {
-    id: 'bday',
-    tab: 'Birthday',
-    timing: 'Sent 7 days before · 10:00 AM',
-    text: 'Happy early birthday! Bring your friends this week and show your TableBack pass for a complimentary slice of Belgian chocolate cake with your coffees.',
-    tag: 'Birthday trigger',
-  },
-  {
-    id: 'fest',
-    tab: 'Diwali drop',
-    timing: 'Scheduled campaign · Regulars',
-    text: 'Our festive tasting tray is out before 6 PM all week. Flash your regular pass at the counter for two iced coffees + croissants at ₹499.',
-    tag: 'Festival broadcast',
-  },
-  {
-    id: 'winback',
-    tab: '30-day nudge',
-    timing: 'Auto-sent after 30 quiet days',
-    text: 'Missed you at the counter! Your 4/5 stamp card is still waiting. Drop by this weekend for ₹100 off your next bill.',
-    tag: 'Quiet guest segment',
-  },
-];
-
-/**
- * Interactive Live WhatsApp Automation Preview Widget.
- */
-export const LiveWhatsAppPreviewWidget: React.FC = () => {
-  const [active, setActive] = useState(WA_TEMPLATES[0].id);
-  const current = WA_TEMPLATES.find((t) => t.id === active) || WA_TEMPLATES[0];
-
-  return (
-    <div className="rounded-2xl border border-[#14110E]/10 bg-white p-4 shadow-[0_20px_50px_-24px_rgba(20,17,14,0.16)] sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5DDD0] pb-3">
-        <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1B5E43]">
-          <MessageCircle className="h-4 w-4" strokeWidth={2} />
-          WhatsApp preview
-        </div>
-        <div className="flex gap-1.5" role="tablist" aria-label="Sample WhatsApp messages">
-          {WA_TEMPLATES.map((tpl) => {
-            const on = tpl.id === active;
+          {COUNTER_PRESETS.map((item) => {
+            const active = item.id === presetId;
             return (
               <button
-                key={tpl.id}
+                key={item.id}
                 type="button"
                 role="tab"
-                aria-selected={on}
-                onClick={() => setActive(tpl.id)}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
-                  on
-                    ? 'bg-[#14110E] text-white'
-                    : 'bg-[#F3EDE3] text-[#5C534A] hover:bg-[#E7DEC9] hover:text-[#14110E]'
+                aria-selected={active}
+                onClick={() => selectPreset(item.id)}
+                className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition active:scale-[0.97] ${
+                  active
+                    ? 'bg-[#F7F8F6] text-[#0D241C]'
+                    : 'text-[#C6D3CC] hover:text-white'
                 }`}
               >
-                {tpl.tab}
+                {item.label}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Animated message bubble on tab switch */}
+      <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-12 sm:items-center">
+        <div className="relative flex h-[92px] items-center justify-center overflow-hidden rounded-lg border border-white/15 bg-[#153329] sm:col-span-4">
+          <svg
+            width="54"
+            height="54"
+            viewBox="0 0 21 21"
+            fill="#F7F8F6"
+            aria-hidden="true"
+            className="opacity-90"
+          >
+            <path d="M0 0h7v7H0V0zm1 1v5h5V1H1zm1 1h3v3H2V2zm12-2h7v7h-7V0zm1 1v5h5V1h-5zm1 1h3v3h-3V2zM0 14h7v7H0v-7zm1 1v5h5v-5H1zm1 1h3v3H2v-3zm7-14h2v2H9V2zm3 0h1v3h-1V2zM9 6h4v2H9V6zm-1 3h2v2H8V9zm3 0h3v1h-3V9zm4 0h2v3h-2V9zm3 0h3v2h-3V9zM9 12h2v3H9v-3zm3 1h3v2h-3v-2zm4 0h2v2h-2v-2zm3 1h2v3h-2v-3zM9 17h4v2H9v-2zm5 1h3v3h-3v-3zm4 1h3v2h-3v-2z" />
+          </svg>
+          {state === 'scanning' && (
+            <div className="tb-laser-sweep absolute inset-x-2 top-2.5 h-[2px] rounded-full bg-[#D94F2A] motion-reduce:animate-none" />
+          )}
+          {state === 'verified' && (
+            <div className="absolute inset-0 flex items-center justify-center bg-[#146C43]/90">
+              <Check className="h-7 w-7 text-white" strokeWidth={2.5} />
+            </div>
+          )}
+        </div>
+
+        <div className="sm:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-mono text-[13px] font-semibold tracking-tight text-white tabular-nums">
+              {preset.code}
+            </span>
+            <span
+              className={`rounded-md px-2.5 py-0.5 text-[12px] font-medium transition ${
+                state === 'verified'
+                  ? 'bg-[#146C43] text-[#E8F6EE]'
+                  : state === 'scanning'
+                    ? 'bg-[#D94F2A]/25 text-[#FDE5DD]'
+                    : 'bg-white/10 text-[#C6D3CC]'
+              }`}
+            >
+              {state === 'verified'
+                ? 'Verified in 2.4s'
+                : state === 'scanning'
+                  ? 'Checking pass'
+                  : 'Ready to scan'}
+            </span>
+          </div>
+
+          <p className="mt-2 text-[14px] font-medium text-white">
+            {state === 'verified' ? preset.verifiedOffer : preset.offer}
+          </p>
+
+          <div className="mt-3 flex items-center gap-2">
+            <div className="flex flex-1 items-center gap-1.5" aria-label={`${stamps} of 5 stamps`}>
+              {[1, 2, 3, 4, 5].map((slot) => (
+                <span
+                  key={slot}
+                  className={`h-2 flex-1 rounded-sm transition-colors duration-300 ${
+                    slot <= stamps
+                      ? state === 'verified' && slot === 4
+                        ? 'bg-[#36B37E]'
+                        : 'bg-[#D94F2A]'
+                      : 'bg-white/15'
+                  }`}
+                />
+              ))}
+            </div>
+            <span className="tabular-nums text-[12px] font-medium text-[#C6D3CC]">
+              {stamps}/5
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-5 flex items-center justify-between border-t border-white/15 pt-4">
+        <span className="text-[12px] text-[#B8C7C0]">
+          Separate Staff PIN, no POS changes
+        </span>
+        <button
+          type="button"
+          onClick={runScan}
+          className="rounded-lg bg-[#D94F2A] px-3.5 py-2 text-[13px] font-semibold text-white transition hover:bg-[#BC3F1E] active:scale-[0.97]"
+        >
+          {state === 'scanning' ? 'Scanning' : state === 'verified' ? 'Reset demo' : 'Run 3-sec scan'}
+        </button>
+      </div>
+    </div>
+  );
+};
+
+interface WhatsAppTemplate {
+  id: string;
+  tab: string;
+  sender: string;
+  timing: string;
+  trigger: string;
+  text: string;
+}
+
+const WA_TEMPLATES: WhatsAppTemplate[] = [
+  {
+    id: 'salon-trim',
+    tab: 'Salon trim nudge',
+    sender: 'Studio Kora Salon',
+    timing: '35 days after last visit',
+    trigger: 'Quiet-client reminder',
+    text: 'Hi Ananya, it has been five weeks since your last haircut at Studio Kora. Show pass SK-412 this Tuesday to Thursday for ₹200 off a wash, cut, and blow-dry.',
+  },
+  {
+    id: 'cafe-bday',
+    tab: 'Cafe birthday',
+    sender: 'Roast and Grain',
+    timing: '7 days before birthday',
+    trigger: 'Birthday trigger',
+    text: 'Happy early birthday, Rohan. Bring your friends this week and show pass TBK-204 at the counter for a complimentary slice of Belgian chocolate cake with your coffees.',
+  },
+  {
+    id: 'boutique-drop',
+    tab: 'Boutique drop',
+    sender: 'Kalamkari Atelier',
+    timing: 'Scheduled campaign',
+    trigger: 'Festival broadcast',
+    text: 'Our handwoven festive edit is now on the racks in Indiranagar. Flash your regular pass KA-889 before Sunday for ₹300 off any purchase above ₹2,000.',
+  },
+  {
+    id: 'spa-return',
+    tab: 'Spa 30-day return',
+    sender: 'Calm Leaf Studio',
+    timing: '30 days after last session',
+    trigger: 'Win-back automation',
+    text: 'Time for a quiet hour. Your 3/5 wellness stamp card is still active. Book a weekday facial or deep-tissue session this week and receive a complimentary head massage.',
+  },
+];
+
+/**
+ * Interactive official Meta WhatsApp Cloud message preview with 4 vertical tabs.
+ */
+export const LiveWhatsAppPreviewWidget: React.FC = () => {
+  const [activeId, setActiveId] = useState(WA_TEMPLATES[0].id);
+  const current = WA_TEMPLATES.find((tpl) => tpl.id === activeId) || WA_TEMPLATES[0];
+
+  return (
+    <div className="rounded-xl border border-[#D7DDD5] bg-white p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D7DDD5] pb-3.5">
+        <div className="inline-flex items-center gap-2 text-[13px] font-semibold text-[#146C43]">
+          <MessageCircle className="h-4 w-4" strokeWidth={2} />
+          <span>Meta WhatsApp Cloud preview</span>
+        </div>
+        <span className="text-[12px] text-[#465850]">
+          Verified sender template
+        </span>
+      </div>
+
+      <div
+        className="mt-3.5 flex flex-wrap gap-1.5"
+        role="tablist"
+        aria-label="Sample WhatsApp automation messages"
+      >
+        {WA_TEMPLATES.map((tpl) => {
+          const active = tpl.id === activeId;
+          return (
+            <button
+              key={tpl.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveId(tpl.id)}
+              className={`rounded-lg border px-2.5 py-1.5 text-[12px] font-medium transition active:scale-[0.97] ${
+                active
+                  ? 'border-[#0D241C] bg-[#0D241C] text-white'
+                  : 'border-[#D7DDD5] bg-[#EEF1EC] text-[#465850] hover:border-[#0D241C]/40 hover:text-[#0D241C]'
+              }`}
+            >
+              {tpl.tab}
+            </button>
+          );
+        })}
+      </div>
+
       <div
         key={current.id}
-        className="tb-pass-enter mt-4 rounded-xl rounded-tl-sm border border-[#1B5E43]/20 bg-[#EEF7F2] p-4"
+        className="tb-pass-enter mt-4 rounded-lg rounded-tl-sm border border-[#146C43]/20 bg-[#E8F6EE] p-4 motion-reduce:animate-none"
       >
-        <div className="flex items-center justify-between text-[11px]">
-          <span className="inline-flex items-center gap-1 font-semibold text-[#1B5E43]">
-            <Sparkles className="h-3 w-3" />
-            {current.tag}
-          </span>
-          <span className="text-[#5C534A]">{current.timing}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+          <span className="font-semibold text-[#0D241C]">{current.sender}</span>
+          <span className="text-[#465850]">{current.trigger}</span>
         </div>
-        <p className="mt-2 text-sm leading-relaxed text-[#14110E]">{current.text}</p>
-        <div className="mt-2.5 flex items-center justify-between text-[10px] text-[#5C534A]">
+
+        <p className="mt-2.5 text-[14px] leading-relaxed text-[#0D241C]">
+          {current.text}
+        </p>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#146C43]/15 pt-2.5 text-[12px] text-[#465850]">
           <span>Reply STOP anytime to opt out</span>
-          <span className="inline-flex items-center gap-1 font-semibold text-[#1B5E43]">
-            Delivered
-            <CheckCheck className="h-3.5 w-3.5" strokeWidth={2.2} />
+          <span className="inline-flex items-center gap-1.5 font-medium text-[#146C43]">
+            <span>{current.timing}</span>
+            <CheckCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+            <span className="sr-only">Delivered</span>
           </span>
         </div>
       </div>

@@ -160,11 +160,11 @@ function getDayOptionsForMonth(month: string) {
 
 const WA_SPARKLES = [
   { wx: '-36px', wy: '-42px', wrot: '-20deg', color: '#25D366', kind: 'heart' },
-  { wx: '34px', wy: '-46px', wrot: '24deg', color: '#B58A42', kind: 'spark' },
-  { wx: '-16px', wy: '-58px', wrot: '-12deg', color: '#2D6A4F', kind: 'spark' },
+  { wx: '34px', wy: '-46px', wrot: '24deg', color: '#D94F2A', kind: 'spark' },
+  { wx: '-16px', wy: '-58px', wrot: '-12deg', color: '#146C43', kind: 'spark' },
   { wx: '18px', wy: '-56px', wrot: '16deg', color: '#25D366', kind: 'heart' },
-  { wx: '-48px', wy: '-22px', wrot: '-30deg', color: '#B58A42', kind: 'spark' },
-  { wx: '46px', wy: '-24px', wrot: '30deg', color: '#1D9A54', kind: 'heart' },
+  { wx: '-48px', wy: '-22px', wrot: '-30deg', color: '#D94F2A', kind: 'spark' },
+  { wx: '46px', wy: '-24px', wrot: '30deg', color: '#146C43', kind: 'heart' },
 ];
 
 function formatIndianMobile(raw: string): string {
@@ -389,11 +389,11 @@ export const CustomerPassPage: React.FC = () => {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      ctx.fillStyle = '#FAF7F2';
+      ctx.fillStyle = '#F6F8F7';
       ctx.fillRect(0, 0, w, h);
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.strokeStyle = '#E6DFD3';
+      ctx.strokeStyle = '#D7DDD5';
       ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.roundRect(42, 42, w - 84, h - 84, 34);
@@ -408,17 +408,17 @@ export const CustomerPassPage: React.FC = () => {
 
       ctx.textAlign = 'center';
       ctx.fillStyle = pt.canvasBadgeColor;
-      ctx.font = '700 24px system-ui, sans-serif';
+      ctx.font = '700 24px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillText(cafe.name, w / 2, 108, w - 140);
       ctx.fillStyle = pt.canvasTitleColor;
-      ctx.font = '700 42px Georgia, serif';
+      ctx.font = '400 46px "Instrument Serif", Georgia, serif';
       ctx.fillText(pass.offerTitle || cafe.welcomeOfferTitle, w / 2, 178, w - 140);
-      ctx.fillStyle = pt.dark ? '#D8CEBF' : '#6B6056';
-      ctx.font = '500 22px system-ui, sans-serif';
+      ctx.fillStyle = pt.dark ? '#C6D0CA' : '#465850';
+      ctx.font = '500 22px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillText(`Issued to ${pass.name}`, w / 2, 232, w - 140);
 
       // Dashed perforation
-      ctx.strokeStyle = '#D8CEBF';
+      ctx.strokeStyle = '#C6D0CA';
       ctx.lineWidth = 3;
       ctx.setLineDash([12, 10]);
       ctx.beginPath();
@@ -438,7 +438,7 @@ export const CustomerPassPage: React.FC = () => {
       });
       if (qrImg) {
         ctx.fillStyle = '#FFFFFF';
-        ctx.strokeStyle = '#E6DFD3';
+        ctx.strokeStyle = '#D7DDD5';
         ctx.lineWidth = 4;
         ctx.beginPath();
         ctx.roundRect(w / 2 - 200, 340, 400, 400, 26);
@@ -448,16 +448,16 @@ export const CustomerPassPage: React.FC = () => {
       }
       URL.revokeObjectURL(url);
 
-      ctx.fillStyle = '#6B6056';
-      ctx.font = '500 22px system-ui, sans-serif';
+      ctx.fillStyle = '#465850';
+      ctx.font = '500 22px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillText('SHOW THIS CODE AT BILLING', w / 2, 800);
-      ctx.fillStyle = '#1F1A17';
-      ctx.font = '700 58px Georgia, serif';
+      ctx.fillStyle = '#0D241C';
+      ctx.font = '400 62px "Instrument Serif", Georgia, serif';
       ctx.fillText(pass.couponCode, w / 2, 875);
 
       if (pass.expiresAt) {
-        ctx.fillStyle = '#6B6056';
-        ctx.font = '500 22px system-ui, sans-serif';
+        ctx.fillStyle = '#465850';
+        ctx.font = '500 22px "Plus Jakarta Sans", system-ui, sans-serif';
         ctx.fillText(`Valid until ${formatShortDate(pass.expiresAt)}`, w / 2, 932);
       }
 
@@ -599,10 +599,10 @@ export const CustomerPassPage: React.FC = () => {
 
   if (loading) {
     return (
-      <div className="paper-grain flex min-h-screen items-center justify-center bg-[#FAF7F2] px-5">
+      <div className="flex min-h-screen items-center justify-center bg-[#F6F8F7] px-5">
         <div className="w-full max-w-[390px] space-y-4">
-          <div className="h-16 animate-pulse rounded-2xl bg-[#F3EEE5]" />
-          <div className="h-80 animate-pulse rounded-2xl bg-[#F3EEE5]" />
+          <div className="h-16 animate-pulse rounded-2xl bg-[#EEF1EC]" />
+          <div className="h-80 animate-pulse rounded-2xl bg-[#EEF1EC]" />
         </div>
       </div>
     );
@@ -610,11 +610,11 @@ export const CustomerPassPage: React.FC = () => {
 
   if (loadError || !cafe) {
     return (
-      <div className="paper-grain flex min-h-screen items-center justify-center bg-[#FAF7F2] px-5">
+      <div className="flex min-h-screen items-center justify-center bg-[#F6F8F7] px-5">
         <div className="tb-card w-full max-w-[390px] p-7 text-center">
-          <AlertCircle className="mx-auto h-7 w-7 text-[#B24334]" strokeWidth={1.75} />
-          <h1 className="font-display mt-3 text-2xl font-semibold text-[#1F1A17]">Cafe not found</h1>
-          <p className="mt-2 text-sm text-[#6B6056]">
+          <AlertCircle className="mx-auto h-7 w-7 text-[#C62828]" strokeWidth={1.75} />
+          <h1 className="font-display mt-3 text-2xl font-normal text-[#0D241C]">Cafe not found</h1>
+          <p className="mt-2 text-sm text-[#465850]">
             {loadError || 'This QR link does not match an active cafe page.'}
           </p>
           <Link to="/" className="tb-btn-espresso mt-6 inline-block px-5 py-2.5 text-sm">
@@ -676,7 +676,7 @@ export const CustomerPassPage: React.FC = () => {
   const resetPassTilt = () => setCardTilt({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
 
   return (
-    <div className="paper-grain min-h-screen bg-[#FAF7F2] px-4 py-6 text-[#1F1A17] sm:py-10">
+    <div className="min-h-screen bg-[#F6F8F7] px-4 py-6 text-[#0D241C] sm:py-10">
       <div className="mx-auto w-full max-w-[420px]">
         {/* Cafe Masthead with Uploaded Logo */}
         <header className="mb-5 flex items-center gap-3.5 px-1">
@@ -684,21 +684,21 @@ export const CustomerPassPage: React.FC = () => {
             <img
               src={cafe.logoUrl}
               alt={cafe.name}
-              className="h-12 w-12 shrink-0 rounded-xl border border-[#E6DFD3] bg-white object-cover"
+              className="h-12 w-12 shrink-0 rounded-xl border border-[#D7DDD5] bg-white object-cover"
             />
           ) : (
             <div
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl font-display text-sm font-semibold text-[#FAF7F2]"
-              style={{ backgroundColor: cafe.accentColor || '#1F1A17' }}
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl font-display text-sm font-normal text-[#F6F8F7]"
+              style={{ backgroundColor: cafe.accentColor || '#0D241C' }}
             >
               {cafe.logoInitials || cafe.name.slice(0, 2).toUpperCase()}
             </div>
           )}
           <div className="min-w-0">
-            <h1 className="font-display truncate text-2xl font-semibold leading-tight text-[#1F1A17]">
+            <h1 className="font-display truncate text-2xl font-normal leading-tight text-[#0D241C]">
               {cafe.name}
             </h1>
-            <p className="truncate text-xs text-[#6B6056]">
+            <p className="truncate text-xs text-[#465850]">
               {cafe.city}
               {tableCode ? ` · Table ${tableCode}` : ''}
             </p>
@@ -719,7 +719,7 @@ export const CustomerPassPage: React.FC = () => {
             {activeBanner && (
               <div className="relative h-36 w-full overflow-hidden">
                 <img src={activeBanner} alt={cafe.name} className="h-full w-full object-cover" />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#1F1A17]/40 to-transparent" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0D241C]/40 to-transparent" />
               </div>
             )}
 
@@ -727,7 +727,7 @@ export const CustomerPassPage: React.FC = () => {
               <p className={`text-xs font-semibold ${passTheme.badgeClass}`}>
                 {formCfg.offerBadge || 'Welcome reward'}
               </p>
-              <p className={`font-display mt-1 text-[26px] font-semibold leading-tight ${passTheme.titleClass}`}>
+              <p className={`font-display mt-1 text-[28px] font-normal leading-tight ${passTheme.titleClass}`}>
                 {cafe.welcomeOfferTitle}
               </p>
               {cafe.welcomeOfferDesc && (
@@ -745,7 +745,7 @@ export const CustomerPassPage: React.FC = () => {
 
             <div className="ticket-perforation px-6 pb-6 pt-5">
               {/* Toggle: New Guest vs Find My Pass */}
-              <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-[#F3EEE5] p-1 text-xs font-semibold">
+              <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-[#EEF1EC] p-1 text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => {
@@ -753,7 +753,7 @@ export const CustomerPassPage: React.FC = () => {
                     setFormMode('new');
                   }}
                   className={`rounded-lg py-2 transition ${
-                    formMode === 'new' ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'
+                    formMode === 'new' ? 'bg-white text-[#0D241C] shadow-sm' : 'text-[#465850]'
                   }`}
                 >
                   New guest
@@ -765,7 +765,7 @@ export const CustomerPassPage: React.FC = () => {
                     setFormMode('find');
                   }}
                   className={`rounded-lg py-2 transition ${
-                    formMode === 'find' ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'
+                    formMode === 'find' ? 'bg-white text-[#0D241C] shadow-sm' : 'text-[#465850]'
                   }`}
                 >
                   Find my pass
@@ -773,7 +773,7 @@ export const CustomerPassPage: React.FC = () => {
               </div>
 
               {formError && (
-                <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#B24334]/25 bg-[#FAECEA] px-3.5 py-2.5 text-xs text-[#B24334]">
+                <div className="mb-4 flex items-start gap-2 rounded-xl border border-[#C62828]/25 bg-[#FEECEC] px-3.5 py-2.5 text-xs text-[#C62828]">
                   <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
                   <span>{formError}</span>
                 </div>
@@ -781,12 +781,12 @@ export const CustomerPassPage: React.FC = () => {
 
               {formMode === 'find' ? (
                 <form onSubmit={handleFindPass} className="space-y-4">
-                  <p className="text-xs leading-relaxed text-[#6B6056]">
+                  <p className="text-xs leading-relaxed text-[#465850]">
                     Already claimed a pass at {cafe.name}? Enter your registered WhatsApp mobile number to reopen your QR code and visit stamps.
                   </p>
                   {formCfg.showName && (
                     <div>
-                      <label htmlFor="find-name" className="mb-1.5 block text-xs font-medium text-[#6B6056]">
+                      <label htmlFor="find-name" className="mb-1.5 block text-xs font-medium text-[#465850]">
                         Your registered first name
                       </label>
                       <input
@@ -802,11 +802,11 @@ export const CustomerPassPage: React.FC = () => {
                     </div>
                   )}
                   <div>
-                    <label htmlFor="find-phone" className="mb-1.5 block text-xs font-medium text-[#6B6056]">
+                    <label htmlFor="find-phone" className="mb-1.5 block text-xs font-medium text-[#465850]">
                       Registered WhatsApp number
                     </label>
-                    <div className="flex items-center rounded-xl border border-[#E6DFD3] bg-white focus-within:border-[#B58A42] focus-within:ring-[3px] focus-within:ring-[#F7F1E3]">
-                      <span className="tabular-nums border-r border-[#E6DFD3] px-3 py-2.5 text-sm font-medium text-[#6B6056]">
+                    <div className="flex items-center rounded-xl border border-[#D7DDD5] bg-white focus-within:border-[#D94F2A] focus-within:ring-[3px] focus-within:ring-[#FDF0EB]">
+                      <span className="tabular-nums border-r border-[#D7DDD5] px-3 py-2.5 text-sm font-medium text-[#465850]">
                         +91
                       </span>
                       <input
@@ -814,7 +814,7 @@ export const CustomerPassPage: React.FC = () => {
                         type="tel"
                         inputMode="numeric"
                         autoComplete="tel-national"
-                        className="tabular-nums w-full bg-transparent px-3 py-2.5 text-[15px] text-[#1F1A17] placeholder:text-[#8E8276] focus:outline-none"
+                        className="tabular-nums w-full bg-transparent px-3 py-2.5 text-[15px] text-[#0D241C] placeholder:text-[#64746C] focus:outline-none"
                         placeholder="10-digit WhatsApp mobile"
                         value={findPhoneRaw}
                         onChange={(e) => setFindPhoneRaw(formatIndianMobile(e.target.value))}
@@ -835,12 +835,12 @@ export const CustomerPassPage: React.FC = () => {
                 <form onSubmit={handleSubmit} className="space-y-4">
                   {formCfg.showName && (
                     <div>
-                      <label htmlFor="guest-name" className="mb-1.5 block text-xs font-medium text-[#6B6056]">
+                      <label htmlFor="guest-name" className="mb-1.5 block text-xs font-medium text-[#465850]">
                         Your name{' '}
                         {formCfg.requireName ? (
-                          <span className="text-[#B24334]">*</span>
+                          <span className="text-[#C62828]">*</span>
                         ) : (
-                          <span className="font-normal text-[#8E8276]">(optional)</span>
+                          <span className="font-normal text-[#64746C]">(optional)</span>
                         )}
                       </label>
                       <input
@@ -857,16 +857,16 @@ export const CustomerPassPage: React.FC = () => {
 
                   {formCfg.showPhone && (
                     <div>
-                      <label htmlFor="guest-phone" className="mb-1.5 block text-xs font-medium text-[#6B6056]">
+                      <label htmlFor="guest-phone" className="mb-1.5 block text-xs font-medium text-[#465850]">
                         WhatsApp / Mobile{' '}
                         {formCfg.requirePhone ? (
-                          <span className="text-[#B24334]">*</span>
+                          <span className="text-[#C62828]">*</span>
                         ) : (
-                          <span className="font-normal text-[#8E8276]">(optional)</span>
+                          <span className="font-normal text-[#64746C]">(optional)</span>
                         )}
                       </label>
-                      <div className="flex items-center gap-1 rounded-xl border border-[#E6DFD3] bg-white pr-1.5 focus-within:border-[#B58A42] focus-within:ring-[3px] focus-within:ring-[#F7F1E3]">
-                        <span className="tabular-nums border-r border-[#E6DFD3] px-3 py-2.5 text-sm font-medium text-[#6B6056]">
+                      <div className="flex items-center gap-1 rounded-xl border border-[#D7DDD5] bg-white pr-1.5 focus-within:border-[#D94F2A] focus-within:ring-[3px] focus-within:ring-[#FDF0EB]">
+                        <span className="tabular-nums border-r border-[#D7DDD5] px-3 py-2.5 text-sm font-medium text-[#465850]">
                           +91
                         </span>
                         <input
@@ -874,7 +874,7 @@ export const CustomerPassPage: React.FC = () => {
                           type="tel"
                           inputMode="numeric"
                           autoComplete="tel-national"
-                          className="tabular-nums min-w-0 flex-1 bg-transparent px-2.5 py-2.5 text-[15px] text-[#1F1A17] placeholder:text-[#8E8276] focus:outline-none"
+                          className="tabular-nums min-w-0 flex-1 bg-transparent px-2.5 py-2.5 text-[15px] text-[#0D241C] placeholder:text-[#64746C] focus:outline-none"
                           placeholder="10-digit mobile"
                           value={phoneRaw}
                           onChange={(e) => {
@@ -894,7 +894,7 @@ export const CustomerPassPage: React.FC = () => {
                             type="button"
                             disabled={!phoneValid || otpSending || otpCooldown > 0}
                             onClick={handleSendOtp}
-                            className="shrink-0 rounded-lg bg-[#F7F1E3] px-2.5 py-1.5 text-[11px] font-semibold text-[#966F2F] transition hover:bg-[#EFE4CC] disabled:opacity-45"
+                            className="shrink-0 rounded-lg bg-[#FDF0EB] px-2.5 py-1.5 text-[11px] font-semibold text-[#BC3F1E] transition hover:bg-[#F9DDD2] disabled:opacity-45"
                           >
                             {otpSending
                               ? 'Sending…'
@@ -910,7 +910,7 @@ export const CustomerPassPage: React.FC = () => {
                       {otpNote && (
                         <p
                           className={`mt-1.5 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium ${
-                            otpInputRequired ? 'bg-[#F7F1E3] text-[#966F2F]' : 'bg-[#EAF3EE] text-[#2D6A4F]'
+                            otpInputRequired ? 'bg-[#FDF0EB] text-[#BC3F1E]' : 'bg-[#E8F6EE] text-[#146C43]'
                           }`}
                         >
                           <CheckCircle2 className="h-3 w-3 shrink-0" />
@@ -919,8 +919,8 @@ export const CustomerPassPage: React.FC = () => {
                       )}
 
                       {otpInputRequired && (
-                        <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-[#B58A42]/30 bg-[#FAF7F2] px-3 py-2">
-                          <span className="text-xs font-medium text-[#6B6056]">Enter OTP:</span>
+                        <div className="mt-2.5 flex items-center gap-2 rounded-xl border border-[#D94F2A]/30 bg-[#F6F8F7] px-3 py-2">
+                          <span className="text-xs font-medium text-[#465850]">Enter OTP:</span>
                           <input
                             type="text"
                             inputMode="numeric"
@@ -928,14 +928,14 @@ export const CustomerPassPage: React.FC = () => {
                             placeholder="4 digits"
                             value={otpCode}
                             onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                            className="tabular-nums w-24 rounded-lg border border-[#E6DFD3] bg-white px-2.5 py-1.5 text-center text-sm font-semibold tracking-[0.2em] text-[#1F1A17] focus:border-[#B58A42] focus:outline-none"
+                            className="tabular-nums w-24 rounded-lg border border-[#D7DDD5] bg-white px-2.5 py-1.5 text-center text-sm font-semibold tracking-[0.2em] text-[#0D241C] focus:border-[#D94F2A] focus:outline-none"
                             required
                           />
                           {otpHint && (
                             <button
                               type="button"
                               onClick={() => setOtpCode(otpHint)}
-                              className="ml-auto rounded-lg bg-[#EAF3EE] px-2 py-1 text-[11px] font-semibold text-[#2D6A4F]"
+                              className="ml-auto rounded-lg bg-[#E8F6EE] px-2 py-1 text-[11px] font-semibold text-[#146C43]"
                             >
                               Use {otpHint}
                             </button>
@@ -947,12 +947,12 @@ export const CustomerPassPage: React.FC = () => {
 
                   {formCfg.showBirthday && (
                     <div>
-                      <span className="mb-1.5 block text-xs font-medium text-[#6B6056]">
+                      <span className="mb-1.5 block text-xs font-medium text-[#465850]">
                         Birthday{' '}
                         {formCfg.requireBirthday ? (
-                          <span className="text-[#B24334]">*</span>
+                          <span className="text-[#C62828]">*</span>
                         ) : (
-                          <span className="font-normal text-[#8E8276]">(for a birthday treat)</span>
+                          <span className="font-normal text-[#64746C]">(for a birthday treat)</span>
                         )}
                       </span>
                       <div className="grid grid-cols-2 gap-3">
@@ -976,12 +976,12 @@ export const CustomerPassPage: React.FC = () => {
 
                   {formCfg.customQuestionLabel && (
                     <div>
-                      <label htmlFor="guest-custom" className="mb-1.5 block text-xs font-medium text-[#6B6056]">
+                      <label htmlFor="guest-custom" className="mb-1.5 block text-xs font-medium text-[#465850]">
                         {formCfg.customQuestionLabel}{' '}
                         {formCfg.requireCustomQuestion ? (
-                          <span className="text-[#B24334]">*</span>
+                          <span className="text-[#C62828]">*</span>
                         ) : (
-                          <span className="font-normal text-[#8E8276]">(optional)</span>
+                          <span className="font-normal text-[#64746C]">(optional)</span>
                         )}
                       </label>
                       <input
@@ -1002,21 +1002,21 @@ export const CustomerPassPage: React.FC = () => {
                     <div
                       className={`relative rounded-2xl border p-3.5 transition ${
                         joinedWa
-                          ? 'border-[#2D6A4F]/35 bg-[#EAF3EE]'
+                          ? 'border-[#146C43]/35 bg-[#E8F6EE]'
                           : 'border-[#25D366]/35 bg-[#F2FBF5]'
                       }`}
                     >
                       <div className="mb-2 flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-semibold text-[#1F1A17]">
+                        <span className="text-[11px] font-semibold text-[#0D241C]">
                           Get secret drops &amp; weekend offers
                         </span>
                         <span
                           className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                             joinedWa
-                              ? 'bg-[#2D6A4F] text-white'
+                              ? 'bg-[#146C43] text-white'
                               : formCfg.requireWaJoin
-                                ? 'bg-[#FBF2E6] text-[#B26A27]'
-                                : 'bg-white text-[#2D6A4F]'
+                                ? 'bg-[#FEF3C7] text-[#B45309]'
+                                : 'bg-white text-[#146C43]'
                           }`}
                         >
                           {joinedWa ? 'Joined!' : formCfg.requireWaJoin ? 'Required' : 'Recommended'}
@@ -1055,8 +1055,8 @@ export const CustomerPassPage: React.FC = () => {
                           onClick={handleJoinWhatsApp}
                           className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-semibold transition ${
                             joinedWa
-                              ? 'anim-wa-pop bg-[#2D6A4F] text-white shadow-sm'
-                              : 'bg-[#25D366] text-[#0E2E19] shadow-sm hover:bg-[#20BD5A] active:scale-[0.98]'
+                              ? 'anim-wa-pop bg-[#146C43] text-white shadow-sm'
+                              : 'bg-[#25D366] text-[#0D241C] shadow-sm hover:bg-[#20BD5A] active:scale-[0.98]'
                           }`}
                         >
                           {joinedWa ? (
@@ -1076,12 +1076,12 @@ export const CustomerPassPage: React.FC = () => {
                     </div>
                   )}
 
-                  <label className="flex cursor-pointer items-start gap-2.5 pt-1 text-xs leading-relaxed text-[#6B6056]">
+                  <label className="flex cursor-pointer items-start gap-2.5 pt-1 text-xs leading-relaxed text-[#465850]">
                     <input
                       type="checkbox"
                       checked={optIn}
                       onChange={(e) => setOptIn(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 rounded border-[#D8CEBF] accent-[#B58A42]"
+                      className="mt-0.5 h-4 w-4 rounded border-[#D7DDD5] accent-[#D94F2A]"
                     />
                     <span>
                       Send me this pass and occasional birthday or festival offers from {cafe.name}. I can opt out anytime.
@@ -1117,7 +1117,7 @@ export const CustomerPassPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setStage('pass')}
-              className="mx-auto mt-1 block text-xs font-medium text-[#6B6056] underline-offset-4 hover:text-[#1F1A17] hover:underline"
+              className="mx-auto mt-1 block text-xs font-medium text-[#465850] underline-offset-4 hover:text-[#0D241C] hover:underline"
             >
               Open pass now
             </button>
@@ -1128,19 +1128,19 @@ export const CustomerPassPage: React.FC = () => {
         {stage === 'pass' && pass && (
           <div className="tb-pass-enter space-y-4">
             {duplicateNote && (
-              <div className="rounded-xl border border-[#B58A42]/30 bg-[#F7F1E3] px-4 py-2.5 text-center text-xs font-medium text-[#966F2F]">
+              <div className="rounded-xl border border-[#D94F2A]/30 bg-[#FDF0EB] px-4 py-2.5 text-center text-xs font-medium text-[#BC3F1E]">
                 {duplicateNote}
               </div>
             )}
 
             {stampRewardReady && (
-              <div className="flex items-start gap-3 rounded-2xl border border-[#B58A42] bg-[#F7F1E3] px-4 py-3.5 text-[#1F1A17]">
-                <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-[#966F2F]" strokeWidth={1.85} />
+              <div className="flex items-start gap-3 rounded-2xl border border-[#D94F2A] bg-[#FDF0EB] px-4 py-3.5 text-[#0D241C]">
+                <Sparkles className="mt-0.5 h-5 w-5 shrink-0 text-[#BC3F1E]" strokeWidth={1.85} />
                 <div>
-                  <p className="text-sm font-semibold text-[#966F2F]">
+                  <p className="text-sm font-semibold text-[#BC3F1E]">
                     Stamp Reward Ready!
                   </p>
-                  <p className="mt-0.5 text-xs text-[#6B6056]">
+                  <p className="mt-0.5 text-xs text-[#465850]">
                     You’ve collected {pass.stampsCount}/{pass.stampTarget} stamps. Show this pass at the billing counter to claim <strong>{pass.stampReward}</strong>.
                   </p>
                 </div>
@@ -1190,7 +1190,7 @@ export const CustomerPassPage: React.FC = () => {
                     <p className={`text-xs font-semibold ${passTheme.badgeClass}`}>
                       {cafe.name} · {formCfg.offerBadge || 'Welcome reward'}
                     </p>
-                    <h2 className={`font-display mt-1 text-2xl font-semibold leading-tight ${passTheme.titleClass}`}>
+                    <h2 className={`font-display mt-1 text-2xl font-normal leading-tight ${passTheme.titleClass}`}>
                       {pass.offerTitle || cafe.welcomeOfferTitle}
                     </h2>
                     <p className={`mt-1 text-xs ${passTheme.subTextClass}`}>
@@ -1209,7 +1209,7 @@ export const CustomerPassPage: React.FC = () => {
                           setPassBuddyMsg('All synced!')
                         );
                       }}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#E6DFD3] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#1F1A17] transition hover:border-[#B58A42]"
+                      className="inline-flex items-center gap-1 rounded-full border border-[#D7DDD5] bg-white px-2.5 py-1.5 text-[11px] font-medium text-[#0D241C] transition hover:border-[#D94F2A]"
                       title="Refresh stamp & pass status"
                       aria-label="Refresh status"
                     >
@@ -1221,7 +1221,7 @@ export const CustomerPassPage: React.FC = () => {
                         setReplayToken((n) => n + 1);
                         setStage('animating');
                       }}
-                      className="inline-flex items-center gap-1 rounded-full border border-[#E6DFD3] bg-white px-3 py-1.5 text-[11px] font-medium text-[#1F1A17] transition hover:border-[#B58A42]"
+                      className="inline-flex items-center gap-1 rounded-full border border-[#D7DDD5] bg-white px-3 py-1.5 text-[11px] font-medium text-[#0D241C] transition hover:border-[#D94F2A]"
                       title="Replay celebration"
                     >
                       <RotateCcw className="h-3 w-3" strokeWidth={1.75} />
@@ -1231,13 +1231,13 @@ export const CustomerPassPage: React.FC = () => {
                 </div>
 
                 {pass.isBonusVoucher && (
-                  <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#EAF3EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#2D6A4F]">
+                  <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#E8F6EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#146C43]">
                     <Sparkles className="h-3 w-3" /> Fresh Special Voucher Unlocked
                   </p>
                 )}
 
                 {Number(pass.offerMinBill ?? cafe.offerMinBill ?? 0) > 0 && (
-                  <p className="mt-1.5 text-[11px] font-medium text-[#966F2F]">
+                  <p className={`mt-1.5 text-[11px] font-medium ${passTheme.accentTextClass}`}>
                     Valid on orders above {formatInr(Number(pass.offerMinBill ?? cafe.offerMinBill ?? 0))}
                   </p>
                 )}
@@ -1246,10 +1246,10 @@ export const CustomerPassPage: React.FC = () => {
                   <div
                     className={`mt-4 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${
                       deliveryPositive
-                        ? 'bg-[#EAF3EE] text-[#2D6A4F]'
+                        ? 'bg-[#E8F6EE] text-[#146C43]'
                         : deliveryWarn
-                          ? 'bg-[#FBF2E6] text-[#B26A27]'
-                          : 'border border-[#E6DFD3] bg-white text-[#6B6056]'
+                          ? 'bg-[#FEF3C7] text-[#B45309]'
+                          : 'border border-[#D7DDD5] bg-white text-[#465850]'
                     }`}
                   >
                     {deliveryPositive ? (
@@ -1263,20 +1263,20 @@ export const CustomerPassPage: React.FC = () => {
               </div>
 
               <div className="ticket-perforation px-6 py-6 text-center">
-                <div ref={passQrRef} className="tb-qr-pop mx-auto inline-flex rounded-2xl border border-[#E6DFD3] bg-white p-4 shadow-[0_12px_28px_-16px_rgba(31,26,23,0.22)]">
+                <div ref={passQrRef} className="tb-qr-pop mx-auto inline-flex rounded-2xl border border-[#D7DDD5] bg-white p-4 shadow-[0_12px_28px_-16px_rgba(13,36,28,0.22)]">
                   <QRCodeSVG
                     value={`CODE=${pass.couponCode}&CAFE=${cafe.slug}`}
                     size={168}
                     level="M"
-                    fgColor="#1F1A17"
+                    fgColor="#0D241C"
                     bgColor="#FFFFFF"
                   />
                 </div>
 
                 <div className="mt-4">
-                  <p className="text-xs text-[#6B6056]">Show this code at the billing counter</p>
+                  <p className="text-xs text-[#465850]">Show this code at the billing counter</p>
                   <div className="mt-1.5 flex items-center justify-center gap-2">
-                    <p className="tabular-nums font-display text-3xl font-semibold tracking-[0.06em] text-[#1F1A17]">
+                    <p className="tabular-nums font-display text-3xl font-normal tracking-[0.06em] text-[#0D241C]">
                       {pass.couponCode}
                     </p>
                     <button
@@ -1288,19 +1288,19 @@ export const CustomerPassPage: React.FC = () => {
                         setPassBuddyBurst((n) => n + 1);
                         setTimeout(() => setCopiedCode(false), 1800);
                       }}
-                      className="rounded-lg border border-[#E6DFD3] bg-[#FAF7F2] p-1.5 text-[#6B6056] hover:border-[#B58A42] hover:text-[#1F1A17]"
+                      className="rounded-lg border border-[#D7DDD5] bg-[#F6F8F7] p-1.5 text-[#465850] hover:border-[#D94F2A] hover:text-[#0D241C]"
                       aria-label="Copy pass code"
                     >
-                      {copiedCode ? <Check className="h-3.5 w-3.5 text-[#2D6A4F]" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copiedCode ? <Check className="h-3.5 w-3.5 text-[#146C43]" /> : <Copy className="h-3.5 w-3.5" />}
                     </button>
                   </div>
-                  <p className="mt-2 text-xs text-[#6B6056]">
+                  <p className="mt-2 text-xs text-[#465850]">
                     {pass.redeemed ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#EAF3EE] px-2.5 py-0.5 font-semibold text-[#2D6A4F]">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F6EE] px-2.5 py-0.5 font-semibold text-[#146C43]">
                         {pass.redeemedAt ? `Welcome offer used on ${formatShortDate(pass.redeemedAt)}` : 'Already redeemed'}
                       </span>
                     ) : pass.isExpired || (pass.expiresAt && new Date(pass.expiresAt).getTime() < Date.now()) ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FAECEA] px-2.5 py-0.5 font-semibold text-[#B24334]">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#FEECEC] px-2.5 py-0.5 font-semibold text-[#C62828]">
                         Expired on {formatShortDate(pass.expiresAt)}
                       </span>
                     ) : pass.expiresAt ? (
@@ -1317,21 +1317,21 @@ export const CustomerPassPage: React.FC = () => {
                       setPassBuddyMsg('Saved!');
                       setPassBuddyBurst((n) => n + 1);
                     }}
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-3.5 py-2 text-xs font-semibold text-[#1F1A17] transition hover:border-[#B58A42]"
+                    className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-[#D7DDD5] bg-[#F6F8F7] px-3.5 py-2 text-xs font-semibold text-[#0D241C] transition hover:border-[#D94F2A]"
                   >
-                    <Download className="h-3.5 w-3.5 text-[#966F2F]" strokeWidth={1.85} />
+                    <Download className="h-3.5 w-3.5 text-[#BC3F1E]" strokeWidth={1.85} />
                     {savingPassImg ? 'Saving…' : 'Save pass to phone'}
                   </button>
                 </div>
 
                 {pass.stampCardEnabled && (
-                  <div className="mt-5 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-4 py-3 text-left">
+                  <div className="mt-5 rounded-xl border border-[#D7DDD5] bg-[#F6F8F7] px-4 py-3 text-left">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="inline-flex items-center gap-1.5 font-medium text-[#1F1A17]">
-                        <Award className="h-3.5 w-3.5 text-[#B58A42]" strokeWidth={1.75} />
+                      <span className="inline-flex items-center gap-1.5 font-medium text-[#0D241C]">
+                        <Award className="h-3.5 w-3.5 text-[#D94F2A]" strokeWidth={1.75} />
                         Visit stamps
                       </span>
-                      <span className="tabular-nums text-[#6B6056]">
+                      <span className="tabular-nums text-[#465850]">
                         {pass.stampsCount} / {pass.stampTarget}
                       </span>
                     </div>
@@ -1342,13 +1342,13 @@ export const CustomerPassPage: React.FC = () => {
                           style={{ animationDelay: `${160 + idx * 55}ms` }}
                           className={`tb-stamp-pop h-2.5 flex-1 rounded-full ${
                             idx < pass.stampsCount
-                              ? 'bg-[#B58A42] shadow-[0_0_0_1px_rgba(181,138,66,0.3)]'
-                              : 'bg-[#E6DFD3]'
+                              ? 'bg-[#D94F2A] shadow-[0_0_0_1px_rgba(217,79,42,0.28)]'
+                              : 'bg-[#D7DDD5]'
                           }`}
                         />
                       ))}
                     </div>
-                    <p className="mt-2 text-[11px] text-[#6B6056]">
+                    <p className="mt-2 text-[11px] text-[#465850]">
                       {stampRewardReady ? `Unlocked! Claim: ${pass.stampReward}` : `Next reward: ${pass.stampReward}`}
                     </p>
                   </div>
@@ -1385,8 +1385,8 @@ export const CustomerPassPage: React.FC = () => {
                       onClick={handleJoinWhatsApp}
                       className={`inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold transition ${
                         joinedWa
-                          ? 'anim-wa-pop border border-[#2D6A4F]/30 bg-[#EAF3EE] text-[#2D6A4F]'
-                          : 'bg-[#25D366] text-[#0E2E19] hover:bg-[#20BD5A]'
+                          ? 'anim-wa-pop border border-[#146C43]/30 bg-[#E8F6EE] text-[#146C43]'
+                          : 'bg-[#25D366] text-[#0D241C] hover:bg-[#20BD5A]'
                       }`}
                     >
                       {joinedWa ? (
@@ -1410,7 +1410,7 @@ export const CustomerPassPage: React.FC = () => {
                     href={formCfg.socialUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#B58A42]/40 bg-[#F7F1E3] px-4 py-2.5 text-xs font-semibold text-[#966F2F] transition hover:border-[#B58A42]"
+                    className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#D94F2A]/35 bg-[#FDF0EB] px-4 py-2.5 text-xs font-semibold text-[#BC3F1E] transition hover:border-[#D94F2A]"
                   >
                     <Sparkles className="h-3.5 w-3.5" strokeWidth={1.85} />
                     {formCfg.socialLabel || `Follow ${cafe.name}`}
@@ -1429,7 +1429,7 @@ export const CustomerPassPage: React.FC = () => {
                     setFormMode('find');
                     setStage('form');
                   }}
-                  className="mt-4 text-xs font-medium text-[#6B6056] underline-offset-4 hover:text-[#1F1A17] hover:underline"
+                  className="mt-4 text-xs font-medium text-[#465850] underline-offset-4 hover:text-[#0D241C] hover:underline"
                 >
                   Use a different number
                 </button>
@@ -1437,15 +1437,15 @@ export const CustomerPassPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="flex items-center justify-between px-2 text-[11px] text-[#6B6056]">
+            <div className="flex items-center justify-between px-2 text-[11px] text-[#465850]">
               <span className="inline-flex items-center gap-1">
-                <ShieldCheck className="h-3.5 w-3.5 text-[#2D6A4F]" strokeWidth={1.75} />
+                <ShieldCheck className="h-3.5 w-3.5 text-[#146C43]" strokeWidth={1.75} />
                 Powered by TableBack
               </span>
               {pass.unsubscribeToken && (
                 <Link
                   to={`/c/${cafe.slug}/unsubscribe?token=${encodeURIComponent(pass.unsubscribeToken)}`}
-                  className="hover:text-[#1F1A17] hover:underline"
+                  className="hover:text-[#0D241C] hover:underline"
                 >
                   Unsubscribe
                 </Link>
@@ -1481,16 +1481,16 @@ export const UnsubscribePage: React.FC = () => {
   };
 
   return (
-    <div className="paper-grain flex min-h-screen items-center justify-center bg-[#FAF7F2] px-5 text-[#1F1A17]">
+    <div className="flex min-h-screen items-center justify-center bg-[#F6F8F7] px-5 text-[#0D241C]">
       <div className="tb-card w-full max-w-sm p-7 text-center">
-        <h1 className="font-display text-2xl font-semibold">Manage messages</h1>
+        <h1 className="font-display text-2xl font-normal">Manage messages</h1>
         {state === 'done' ? (
-          <p className="mt-3 rounded-xl bg-[#EAF3EE] p-3 text-sm text-[#2D6A4F]">{msg}</p>
+          <p className="mt-3 rounded-xl bg-[#E8F6EE] p-3 text-sm text-[#146C43]">{msg}</p>
         ) : state === 'error' ? (
-          <p className="mt-3 rounded-xl bg-[#FAECEA] p-3 text-sm text-[#B24334]">{msg}</p>
+          <p className="mt-3 rounded-xl bg-[#FEECEC] p-3 text-sm text-[#C62828]">{msg}</p>
         ) : (
           <>
-            <p className="mt-2 text-sm text-[#6B6056]">
+            <p className="mt-2 text-sm text-[#465850]">
               Confirm below to stop receiving offers and festival messages from this cafe.
             </p>
             <button

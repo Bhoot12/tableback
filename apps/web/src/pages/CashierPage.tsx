@@ -420,27 +420,27 @@ export const CashierPage: React.FC = () => {
 
   if (!authed) {
     return (
-      <div className="paper-grain flex min-h-screen items-center justify-center bg-[#FAF7F2] px-5 text-[#1F1A17]">
-        <div className="tb-card w-full max-w-sm p-7 sm:p-8">
+      <div className="flex min-h-screen items-center justify-center bg-[#0D241C] px-5 py-10 text-[#0D241C]">
+        <div className="w-full max-w-sm rounded-2xl border border-[#D7DDD5]/20 bg-white p-7 shadow-2xl sm:p-8">
           <BrandLogo size="sm" subtext="Staff Counter Mode" />
           <div className="mt-6 flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F7F1E3] text-[#966F2F]">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#FDF0EB] text-[#D94F2A]">
               <KeyRound className="h-5 w-5" strokeWidth={1.75} />
             </div>
             <div>
-              <h1 className="font-display text-2xl font-semibold leading-tight">Counter check-in</h1>
-              <p className="text-xs text-[#6B6056]">
+              <h1 className="font-display text-3xl font-normal leading-tight text-[#0D241C]">Counter check-in</h1>
+              <p className="text-xs text-[#465850]">
                 {routeSlug ? (
-                  <>Cafe: <strong className="text-[#1F1A17]">{normalizedSlug}</strong></>
+                  <>Cafe: <strong className="font-semibold text-[#0D241C]">{normalizedSlug}</strong></>
                 ) : (
-                  'Enter your cafe handle and Staff PIN'
+                  'Enter your business handle and Staff PIN'
                 )}
               </p>
             </div>
           </div>
 
           {authError && (
-            <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#B24334]/25 bg-[#FAECEA] px-3 py-2.5 text-xs text-[#B24334]">
+            <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#C62828]/25 bg-[#FEECEC] px-3 py-2.5 text-xs text-[#C62828]">
               <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
               <span>{authError}</span>
             </div>
@@ -449,18 +449,18 @@ export const CashierPage: React.FC = () => {
           <form onSubmit={handleLogin} className="mt-5 space-y-4">
             {!routeSlug && (
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">Cafe handle</label>
+                <label className="mb-1.5 block text-xs font-medium text-[#465850]">Business handle</label>
                 <input
                   required
                   value={slugInput}
                   onChange={(e) => setSlugInput(e.target.value.toLowerCase().replace(/\s+/g, '-'))}
-                  placeholder="e.g. your-cafe-name"
-                  className="tb-input"
+                  placeholder="e.g. your-business-name"
+                  className="tb-input min-h-[44px]"
                 />
               </div>
             )}
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">Enter Staff PIN</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#465850]">Enter Staff PIN</label>
               <input
                 type="password"
                 inputMode="numeric"
@@ -469,16 +469,16 @@ export const CashierPage: React.FC = () => {
                 value={pin}
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
                 placeholder="••••"
-                className="tb-input tabular-nums text-center text-2xl tracking-[0.4em]"
+                className="tb-input tabular-nums min-h-[52px] text-center text-2xl tracking-[0.4em]"
               />
             </div>
-            <button type="submit" disabled={loggingIn} className="tb-btn-espresso w-full py-3 text-sm">
+            <button type="submit" disabled={loggingIn} className="tb-btn-primary min-h-[48px] w-full py-3 text-sm font-semibold active:scale-[0.98]">
               {loggingIn ? 'Checking PIN…' : 'Unlock Staff Counter'}
             </button>
           </form>
 
-          <p className="mt-5 flex items-center justify-center gap-1.5 text-[11px] text-[#6B6056]">
-            <ShieldCheck className="h-3.5 w-3.5 text-[#2D6A4F]" />
+          <p className="mt-5 flex items-center justify-center gap-1.5 text-[11px] text-[#465850]">
+            <ShieldCheck className="h-3.5 w-3.5 text-[#146C43]" />
             Restricted to counter redemptions &amp; visit stamps
           </p>
         </div>
@@ -490,26 +490,26 @@ export const CashierPage: React.FC = () => {
   const rewardReady = Boolean(lookup && lookup.stampCardEnabled && lookup.stampsCount >= lookup.stampTarget);
 
   return (
-    <div className="paper-grain min-h-screen bg-[#FAF7F2] px-4 py-6 pb-16 text-[#1F1A17]">
-      <div className="mx-auto max-w-md space-y-5">
-        {/* Warm Editorial Staff Header */}
-        <header className="tb-card flex items-center justify-between gap-3 px-4 py-3.5">
+    <div className="min-h-screen bg-[#F6F8F7] pb-16 text-[#0D241C]">
+      {/* Deep Botanical Spruce Staff Header */}
+      <header className="sticky top-0 z-20 border-b border-white/10 bg-[#0D241C] text-white">
+        <div className="mx-auto flex max-w-md items-center justify-between gap-3 px-4 py-3.5">
           <div className="flex min-w-0 items-center gap-3">
             {cafeMeta?.logoUrl ? (
-              <img src={cafeMeta.logoUrl} alt="" className="h-10 w-10 shrink-0 rounded-xl border border-[#E6DFD3] object-cover" />
+              <img src={cafeMeta.logoUrl} alt="" className="h-11 w-11 shrink-0 rounded-xl border border-white/20 object-cover" />
             ) : (
               <div
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-display text-sm font-semibold text-white"
-                style={{ backgroundColor: cafeMeta?.accentColor || '#1F1A17' }}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/20 font-display text-base font-normal text-white"
+                style={{ backgroundColor: cafeMeta?.accentColor || '#D94F2A' }}
               >
                 {cafeMeta?.logoInitials || normalizedSlug.slice(0, 2).toUpperCase()}
               </div>
             )}
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#2D6A4F]">
+              <p className="text-[11px] font-medium text-[#86EFAC]">
                 Staff Counter Mode
               </p>
-              <h1 className="font-display truncate text-lg font-semibold text-[#1F1A17]">
+              <h1 className="font-display truncate text-xl font-normal leading-tight text-white">
                 {cafeMeta?.name || normalizedSlug}
               </h1>
             </div>
@@ -518,9 +518,9 @@ export const CashierPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setGuideOpen(true)}
-              className="inline-flex h-9 items-center gap-1 rounded-xl border border-[#B58A42]/35 bg-[#F7F1E3] px-2.5 text-xs font-semibold text-[#966F2F]"
+              className="inline-flex h-11 items-center gap-1 rounded-xl border border-white/20 bg-white/10 px-3 text-xs font-semibold text-white transition active:scale-[0.97] hover:bg-white/15"
             >
-              <Sparkles className="h-3.5 w-3.5" /> Tour
+              <Sparkles className="h-3.5 w-3.5 text-[#FDBA74]" /> Tour
             </button>
             <button
               type="button"
@@ -530,24 +530,27 @@ export const CashierPage: React.FC = () => {
                 setToken('cashier', null);
                 setAuthed(false);
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-3 text-xs font-semibold text-[#6B6056] hover:text-[#1F1A17]"
+              className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-white/20 bg-transparent px-3 text-xs font-semibold text-white/85 transition active:scale-[0.97] hover:bg-white/10 hover:text-white"
             >
               <LogOut className="h-3.5 w-3.5" /> Lock
             </button>
           </div>
-        </header>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-md space-y-5 px-4 pt-5">
 
         {/* Scanner / Smart Search Switcher */}
         <div data-tour="cashier-scanner-area" className="tb-card p-5">
-          <div data-tour="cashier-mode-switch" className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-[#F3EEE5] p-1 text-xs font-semibold">
+          <div data-tour="cashier-mode-switch" className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-[#EEF1EC] p-1 text-xs font-semibold">
             <button
               type="button"
               onClick={() => {
                 setMode('scan');
                 startCamera();
               }}
-              className={`flex h-9 items-center justify-center gap-1.5 rounded-lg transition ${
-                mode === 'scan' ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'
+              className={`flex h-11 items-center justify-center gap-1.5 rounded-lg transition active:scale-[0.98] ${
+                mode === 'scan' ? 'bg-white text-[#0D241C] shadow-sm' : 'text-[#465850]'
               }`}
             >
               <Camera className="h-4 w-4" /> Scan QR
@@ -558,8 +561,8 @@ export const CashierPage: React.FC = () => {
                 stopCamera();
                 setMode('type');
               }}
-              className={`flex h-9 items-center justify-center gap-1.5 rounded-lg transition ${
-                mode === 'type' ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'
+              className={`flex h-11 items-center justify-center gap-1.5 rounded-lg transition active:scale-[0.98] ${
+                mode === 'type' ? 'bg-white text-[#0D241C] shadow-sm' : 'text-[#465850]'
               }`}
             >
               <Search className="h-4 w-4" /> Code / Phone
@@ -568,22 +571,22 @@ export const CashierPage: React.FC = () => {
 
           {mode === 'scan' ? (
             <div className="space-y-3">
-              <div className="relative overflow-hidden rounded-2xl border-2 border-[#E6DFD3] bg-[#1F1A17]">
+              <div className="relative overflow-hidden rounded-2xl border-2 border-[#D7DDD5] bg-[#0D241C]">
                 <video ref={videoRef} playsInline muted className="h-64 w-full object-cover" />
                 <canvas ref={canvasRef} className="hidden" />
                 {cameraActive && (
                   <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                     <div className="relative h-44 w-44 rounded-2xl border border-white/25">
-                      <span className="absolute -left-0.5 -top-0.5 h-6 w-6 rounded-tl-xl border-l-[3px] border-t-[3px] border-[#E5C687]" />
-                      <span className="absolute -right-0.5 -top-0.5 h-6 w-6 rounded-tr-xl border-r-[3px] border-t-[3px] border-[#E5C687]" />
-                      <span className="absolute -bottom-0.5 -left-0.5 h-6 w-6 rounded-bl-xl border-b-[3px] border-l-[3px] border-[#E5C687]" />
-                      <span className="absolute -bottom-0.5 -right-0.5 h-6 w-6 rounded-br-xl border-b-[3px] border-r-[3px] border-[#E5C687]" />
-                      <span className="absolute left-3 right-3 top-1/2 h-0.5 -translate-y-1/2 animate-pulse rounded-full bg-[#E5C687] shadow-[0_0_10px_#E5C687]" />
+                      <span className="absolute -left-0.5 -top-0.5 h-6 w-6 rounded-tl-xl border-l-[3px] border-t-[3px] border-[#D94F2A]" />
+                      <span className="absolute -right-0.5 -top-0.5 h-6 w-6 rounded-tr-xl border-r-[3px] border-t-[3px] border-[#D94F2A]" />
+                      <span className="absolute -bottom-0.5 -left-0.5 h-6 w-6 rounded-bl-xl border-b-[3px] border-l-[3px] border-[#D94F2A]" />
+                      <span className="absolute -bottom-0.5 -right-0.5 h-6 w-6 rounded-br-xl border-b-[3px] border-r-[3px] border-[#D94F2A]" />
+                      <span className="absolute left-3 right-3 top-1/2 h-0.5 -translate-y-1/2 animate-pulse rounded-full bg-[#D94F2A] shadow-[0_0_10px_#D94F2A]" />
                     </div>
                   </div>
                 )}
                 {!cameraActive && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#1F1A17]/90 p-5 text-center text-[#FAF7F2]">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#0D241C]/90 p-5 text-center text-[#F6F8F7]">
                     <CameraOff className="h-8 w-8 opacity-60" />
                     <p className="text-xs opacity-85">
                       {cameraError || 'Tap Start Camera to scan the guest’s QR pass'}
@@ -599,8 +602,8 @@ export const CashierPage: React.FC = () => {
                 )}
               </div>
 
-              <label className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#D8CEBF] bg-[#FAF7F2] text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]">
-                <Upload className="h-4 w-4 text-[#B58A42]" />
+              <label className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#D7DDD5] bg-[#F6F8F7] text-xs font-semibold text-[#0D241C] transition hover:border-[#D94F2A]">
+                <Upload className="h-4 w-4 text-[#D94F2A]" />
                 Or Upload QR Screenshot / Photo
                 <input type="file" accept="image/*" onChange={handleUploadQrImage} className="hidden" />
               </label>
@@ -622,14 +625,14 @@ export const CashierPage: React.FC = () => {
                   value={codeInput}
                   onChange={(e) => setCodeInput(e.target.value)}
                   placeholder="Pass code, 10-digit WhatsApp mobile, or guest name"
-                  className="tb-input text-sm font-medium"
+                  className="tb-input min-h-[44px] text-sm font-medium"
                 />
-                <button type="submit" disabled={busy} className="tb-btn-primary shrink-0 px-5 text-sm">
+                <button type="submit" disabled={busy} className="tb-btn-primary min-h-[44px] shrink-0 px-5 text-sm font-semibold active:scale-[0.98]">
                   Check
                 </button>
               </div>
               {searchResults.length > 0 && (
-                <div className="divide-y divide-[#E6DFD3] overflow-hidden rounded-xl border border-[#E6DFD3] bg-[#FAF7F2]">
+                <div className="divide-y divide-[#D7DDD5] overflow-hidden rounded-xl border border-[#D7DDD5] bg-[#F6F8F7]">
                   {searchResults.map((g) => (
                     <button
                       key={g.id}
@@ -638,19 +641,19 @@ export const CashierPage: React.FC = () => {
                       className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs transition hover:bg-white"
                     >
                       <div className="min-w-0">
-                        <p className="truncate font-semibold text-[#1F1A17]">{g.name}</p>
-                        <p className="tabular-nums text-[#6B6056]">
+                        <p className="truncate font-semibold text-[#0D241C]">{g.name}</p>
+                        <p className="tabular-nums text-[#465850]">
                           {g.phoneMasked} · {g.couponCode}
                         </p>
                       </div>
-                      <span className="shrink-0 rounded-full bg-[#F7F1E3] px-2 py-0.5 font-semibold text-[#966F2F]">
+                      <span className="shrink-0 rounded-full bg-[#FDF0EB] px-2 py-0.5 font-semibold text-[#BC3F1E]">
                         {g.stampsCount} stamp{g.stampsCount === 1 ? '' : 's'}
                       </span>
                     </button>
                   ))}
                 </div>
               )}
-              <p className="text-[11px] text-[#6B6056]">
+              <p className="text-[11px] text-[#465850]">
                 Type a guest’s name, 10-digit WhatsApp mobile number, or pass code.
               </p>
             </form>
@@ -658,7 +661,7 @@ export const CashierPage: React.FC = () => {
         </div>
 
         {cafeMeta?.planStatus === 'suspended' && (
-          <div className="flex items-start gap-2 rounded-xl border border-[#B24334]/30 bg-[#FAECEA] px-4 py-3 text-xs font-medium text-[#B24334]">
+          <div className="flex items-start gap-2 rounded-xl border border-[#C62828]/30 bg-[#FEECEC] px-4 py-3 text-xs font-medium text-[#C62828]">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>This cafe account is temporarily suspended. Ask the owner to check Billing &amp; Support.</span>
           </div>
@@ -668,8 +671,8 @@ export const CashierPage: React.FC = () => {
           <div
             className={`rounded-xl border px-4 py-3 text-sm font-medium ${
               statusMsg.type === 'ok'
-                ? 'border-[#2D6A4F]/25 bg-[#EAF3EE] text-[#2D6A4F]'
-                : 'border-[#B24334]/25 bg-[#FAECEA] text-[#B24334]'
+                ? 'border-[#146C43]/25 bg-[#E8F6EE] text-[#146C43]'
+                : 'border-[#C62828]/25 bg-[#FEECEC] text-[#C62828]'
             }`}
           >
             {statusMsg.text}
@@ -679,18 +682,18 @@ export const CashierPage: React.FC = () => {
         {lookup && (
           <div
             className={`rounded-2xl border p-5 ${
-              isInvalid ? 'border-[#B24334]/30 bg-[#FAECEA]' : 'border-[#2D6A4F]/30 bg-[#EAF3EE]'
+              isInvalid ? 'border-[#C62828]/30 bg-[#FEECEC]' : 'border-[#146C43]/30 bg-[#E8F6EE]'
             }`}
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-start gap-3">
                 {isInvalid ? (
-                  <XCircle className="mt-0.5 h-7 w-7 shrink-0 text-[#B24334]" strokeWidth={1.75} />
+                  <XCircle className="mt-0.5 h-7 w-7 shrink-0 text-[#C62828]" strokeWidth={1.75} />
                 ) : (
-                  <CheckCircle2 className="mt-0.5 h-7 w-7 shrink-0 text-[#2D6A4F]" strokeWidth={1.75} />
+                  <CheckCircle2 className="mt-0.5 h-7 w-7 shrink-0 text-[#146C43]" strokeWidth={1.75} />
                 )}
                 <div>
-                  <p className={`text-xs font-semibold uppercase tracking-wide ${isInvalid ? 'text-[#B24334]' : 'text-[#2D6A4F]'}`}>
+                  <p className={`text-xs font-semibold uppercase tracking-wide ${isInvalid ? 'text-[#C62828]' : 'text-[#146C43]'}`}>
                     {lookup.alreadyRedeemed
                       ? 'Already Used'
                       : lookup.isExpired
@@ -699,14 +702,14 @@ export const CashierPage: React.FC = () => {
                           ? 'Valid Bonus Voucher'
                           : 'Valid Pass'}
                   </p>
-                  <h2 className="font-display mt-0.5 text-xl font-semibold text-[#1F1A17]">
+                  <h2 className="font-display mt-0.5 text-2xl font-normal text-[#0D241C]">
                     {lookup.offerTitle}
                   </h2>
-                  <p className="mt-0.5 text-xs text-[#6B6056]">
+                  <p className="mt-0.5 text-xs text-[#465850]">
                     {lookup.customerName} ({lookup.phoneMasked}) · <strong>{lookup.code}</strong>
                   </p>
                   {lookup.audienceNote && (
-                    <p className="mt-1.5 inline-block rounded-lg bg-[#FBF2E6] px-2.5 py-1 text-[11px] font-medium text-[#B26A27]">
+                    <p className="mt-1.5 inline-block rounded-lg bg-[#FEF3C7] px-2.5 py-1 text-[11px] font-medium text-[#B45309]">
                       {lookup.audienceNote}
                     </p>
                   )}
@@ -720,25 +723,25 @@ export const CashierPage: React.FC = () => {
                   setBillAmount('');
                   setStatusMsg(null);
                 }}
-                className="shrink-0 rounded-lg border border-[#E6DFD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#6B6056] hover:text-[#1F1A17]"
+                className="shrink-0 rounded-lg border border-[#D7DDD5] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#465850] hover:text-[#0D241C]"
               >
                 Next guest
               </button>
             </div>
 
             {lookup.stampCardEnabled && (
-              <div className="mt-4 flex items-center justify-between rounded-xl border border-[#E6DFD3] bg-white px-3.5 py-2.5 text-xs">
-                <span className="flex items-center gap-1.5 font-medium text-[#1F1A17]">
-                  <Award className="h-4 w-4 text-[#B58A42]" />
+              <div className="mt-4 flex items-center justify-between rounded-xl border border-[#D7DDD5] bg-white px-3.5 py-2.5 text-xs">
+                <span className="flex items-center gap-1.5 font-medium text-[#0D241C]">
+                  <Award className="h-4 w-4 text-[#D94F2A]" />
                   Stamps: <strong className="tabular-nums">{lookup.stampsCount} / {lookup.stampTarget}</strong>
                 </span>
-                <span className="text-[#6B6056]">{lookup.stampReward}</span>
+                <span className="text-[#465850]">{lookup.stampReward}</span>
               </div>
             )}
 
             {rewardReady && (
-              <div className="mt-3 rounded-xl border border-[#B58A42] bg-[#F7F1E3] p-3.5">
-                <p className="flex items-center gap-1.5 text-xs font-semibold text-[#966F2F]">
+              <div className="mt-3 rounded-xl border border-[#D94F2A] bg-[#FDF0EB] p-3.5">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-[#BC3F1E]">
                   <Gift className="h-4 w-4" />
                   Stamp reward unlocked!
                 </p>
@@ -754,9 +757,9 @@ export const CashierPage: React.FC = () => {
             )}
 
             {(!isInvalid || lookup.stampCardEnabled) && (
-            <div className="mt-4 space-y-3 rounded-xl border border-[#E6DFD3] bg-white p-4">
+            <div className="mt-4 space-y-3 rounded-xl border border-[#D7DDD5] bg-white p-4">
               <div>
-                <label className="mb-1 block text-xs font-medium text-[#6B6056]">
+                <label className="mb-1 block text-xs font-medium text-[#465850]">
                   {isInvalid ? 'Optional Bill Amount for Visit Stamp (₹)' : 'Total Bill Amount (₹)'}
                 </label>
                 <input
@@ -773,10 +776,10 @@ export const CashierPage: React.FC = () => {
                       key={amt}
                       type="button"
                       onClick={() => setBillAmount(String(amt))}
-                      className={`tabular-nums rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                      className={`tabular-nums min-h-[44px] rounded-xl border px-3 py-1 text-xs font-semibold transition active:scale-[0.97] ${
                         billAmount === String(amt)
-                          ? 'border-[#B58A42] bg-[#F7F1E3] text-[#1F1A17]'
-                          : 'border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056] hover:border-[#B58A42]'
+                          ? 'border-[#D94F2A] bg-[#FDF0EB] text-[#BC3F1E]'
+                          : 'border-[#D7DDD5] bg-[#F6F8F7] text-[#465850] hover:border-[#D94F2A]'
                       }`}
                     >
                       ₹{amt.toLocaleString('en-IN')}
@@ -789,18 +792,18 @@ export const CashierPage: React.FC = () => {
                 <>
                   {billIsEntered && (
                     lookup.minBill > 0 && !meetsMinBill ? (
-                      <div className="rounded-xl bg-[#FBF2E6] px-3 py-2 text-xs font-medium text-[#B26A27]">
+                      <div className="rounded-xl bg-[#FEF3C7] px-3 py-2 text-xs font-medium text-[#B45309]">
                         Minimum bill of {formatInr(lookup.minBill)} needed for this discount.
                       </div>
                     ) : (
-                      <div className="rounded-xl bg-[#FAF7F2] px-3.5 py-2.5 text-xs">
-                        <div className="flex justify-between text-[#6B6056]">
+                      <div className="rounded-xl bg-[#F6F8F7] px-3.5 py-2.5 text-xs">
+                        <div className="flex justify-between text-[#465850]">
                           <span>Discount applied</span>
-                          <span className="tabular-nums font-semibold text-[#2D6A4F]">
+                          <span className="tabular-nums font-semibold text-[#146C43]">
                             {lookup.discountType === 'free_item' ? 'Free Item' : `-${formatInr(estDiscount)}`}
                           </span>
                         </div>
-                        <div className="mt-1.5 flex justify-between border-t border-[#E6DFD3] pt-1.5 text-sm font-semibold text-[#1F1A17]">
+                        <div className="mt-1.5 flex justify-between border-t border-[#D7DDD5] pt-1.5 text-sm font-semibold text-[#0D241C]">
                           <span>Collect from guest</span>
                           <span className="tabular-nums">{formatInr(netPayable)}</span>
                         </div>
@@ -809,12 +812,12 @@ export const CashierPage: React.FC = () => {
                   )}
 
                   {lookup.stampCardEnabled && (
-                    <label className="flex items-center gap-2 text-xs font-medium text-[#1F1A17]">
+                    <label className="flex items-center gap-2 text-xs font-medium text-[#0D241C]">
                       <input
                         type="checkbox"
                         checked={addStamp}
                         onChange={(e) => setAddStamp(e.target.checked)}
-                        className="h-4 w-4 accent-[#B58A42]"
+                        className="h-4 w-4 accent-[#D94F2A]"
                       />
                       Add +1 Loyalty Stamp for this visit
                     </label>
@@ -824,7 +827,7 @@ export const CashierPage: React.FC = () => {
                     type="button"
                     onClick={handleRedeem}
                     disabled={busy || !billIsEntered || (lookup.minBill > 0 && !meetsMinBill)}
-                    className="w-full rounded-xl bg-[#2D6A4F] py-3 text-sm font-semibold text-white transition hover:bg-[#24553F] disabled:opacity-50"
+                    className="tb-btn-primary min-h-[48px] w-full rounded-xl py-3 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
                   >
                     {busy ? 'Saving…' : 'Mark Used & Save Bill'}
                   </button>
@@ -836,7 +839,7 @@ export const CashierPage: React.FC = () => {
                   type="button"
                   onClick={handleStampOnly}
                   disabled={busy}
-                  className="tb-btn-espresso w-full py-3 text-sm"
+                  className="min-h-[48px] w-full rounded-xl bg-[#146C43] py-3 text-sm font-semibold text-white transition active:scale-[0.98] hover:bg-[#0F5132] disabled:opacity-50"
                 >
                   +1 Repeat Visit Stamp Only
                 </button>
@@ -850,29 +853,29 @@ export const CashierPage: React.FC = () => {
         {recent && (
           <section className="tb-card p-5">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display flex items-center gap-2 text-base font-semibold text-[#1F1A17]">
-                <Clock className="h-4 w-4 text-[#B58A42]" strokeWidth={1.75} />
+              <h2 className="font-display flex items-center gap-2 text-lg font-normal text-[#0D241C]">
+                <Clock className="h-4 w-4 text-[#D94F2A]" strokeWidth={1.75} />
                 Today’s Counter Activity
               </h2>
-              <span className="tabular-nums rounded-full bg-[#EAF3EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#2D6A4F]">
+              <span className="tabular-nums rounded-full bg-[#E8F6EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#146C43]">
                 {recent.todayCount} action{recent.todayCount === 1 ? '' : 's'} · {formatInr(recent.todayCollectedInr)}
               </span>
             </div>
-            <div className="mt-3 divide-y divide-[#E6DFD3]">
+            <div className="mt-3 divide-y divide-[#D7DDD5]">
               {recent.items.length === 0 ? (
-                <p className="py-5 text-center text-xs text-[#6B6056]">
+                <p className="py-5 text-center text-xs text-[#465850]">
                   No redemptions logged yet.
                 </p>
               ) : (
                 recent.items.slice(0, 8).map((item) => (
                   <div key={item.id} className="flex items-center justify-between py-2.5 text-xs">
                     <div className="min-w-0">
-                      <p className="truncate font-semibold text-[#1F1A17]">{item.customerName}</p>
-                      <p className="tabular-nums text-[#6B6056]">
+                      <p className="truncate font-semibold text-[#0D241C]">{item.customerName}</p>
+                      <p className="tabular-nums text-[#465850]">
                         {item.couponCode} · {formatShortDate(item.createdAt)}
                       </p>
                     </div>
-                    <span className="tabular-nums shrink-0 font-semibold text-[#2D6A4F]">
+                    <span className="tabular-nums shrink-0 font-semibold text-[#146C43]">
                       {item.couponCode.endsWith('-REWARD') ? 'Free reward' : formatInr(item.billAmount)}
                     </span>
                   </div>
@@ -882,7 +885,7 @@ export const CashierPage: React.FC = () => {
           </section>
         )}
 
-        <p className="text-center text-[11px] text-[#6B6056]">
+        <p className="text-center text-[11px] text-[#465850]">
           Staff can only verify codes and add visit stamps. Owner controls stay private.
         </p>
       </div>

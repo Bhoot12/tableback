@@ -148,16 +148,16 @@ export const PremiumSelect: React.FC<PremiumSelectProps> = ({
         onKeyDown={handleKeyDown}
         className={`flex w-full items-center justify-between gap-2 border bg-white text-left font-medium transition focus:outline-none ${paddingClass} ${
           open
-            ? 'border-[#B58A42] ring-[3px] ring-[#F7F1E3]'
-            : 'border-[#E6DFD3] hover:border-[#B58A42]/60'
+            ? 'border-[#D94F2A] ring-[3px] ring-[#FDF0EB]'
+            : 'border-[#D7DDD5] hover:border-[#0D241C]/40'
         } ${disabled ? 'cursor-not-allowed opacity-55' : 'cursor-pointer'} ${className}`}
       >
-        <span className={`truncate ${selected ? 'text-[#1F1A17]' : 'text-[#8E8276]'}`}>
+        <span className={`truncate ${selected ? 'text-[#0D241C]' : 'text-[#64746C]'}`}>
           {selected ? selected.label : placeholder}
         </span>
         <ChevronDown
-          className={`h-4 w-4 shrink-0 text-[#966F2F] transition-transform duration-150 ${
-            open ? 'rotate-180' : ''
+          className={`h-4 w-4 shrink-0 text-[#465850] transition-transform duration-150 ${
+            open ? 'rotate-180 text-[#D94F2A]' : ''
           }`}
           strokeWidth={2}
         />
@@ -178,7 +178,7 @@ export const PremiumSelect: React.FC<PremiumSelectProps> = ({
               width: pos.width,
               zIndex: 9999,
             }}
-            className="anim-dropdown-in max-h-60 overflow-y-auto rounded-2xl border border-[#E6DFD3] bg-white p-1.5 shadow-[0_18px_45px_-18px_rgba(31,26,23,0.32)]"
+            className="anim-dropdown-in max-h-60 overflow-y-auto rounded-2xl border border-[#D7DDD5] bg-white p-1.5 shadow-[0_18px_45px_-18px_rgba(13,36,28,0.28)]"
           >
             {options.map((opt, idx) => {
               const isSelected = opt.value === value;
@@ -195,21 +195,21 @@ export const PremiumSelect: React.FC<PremiumSelectProps> = ({
                     size === 'sm' ? 'text-xs' : 'text-[13.5px]'
                   } ${
                     isSelected
-                      ? 'bg-[#F7F1E3] font-semibold text-[#1F1A17]'
+                      ? 'bg-[#FDF0EB] font-semibold text-[#0D241C]'
                       : isActive
-                        ? 'bg-[#FAF7F2] text-[#1F1A17]'
-                        : 'text-[#6B6056] hover:bg-[#FAF7F2] hover:text-[#1F1A17]'
+                        ? 'bg-[#EEF1EC] text-[#0D241C]'
+                        : 'text-[#465850] hover:bg-[#F6F8F7] hover:text-[#0D241C]'
                   }`}
                 >
                   <span className="min-w-0">
                     <span className="block truncate">{opt.label}</span>
                     {opt.hint && (
-                      <span className="block truncate text-[11px] font-normal text-[#8E8276]">
+                      <span className="block truncate text-[11px] font-normal text-[#64746C]">
                         {opt.hint}
                       </span>
                     )}
                   </span>
-                  {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-[#966F2F]" strokeWidth={2.25} />}
+                  {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-[#D94F2A]" strokeWidth={2.25} />}
                 </button>
               );
             })}

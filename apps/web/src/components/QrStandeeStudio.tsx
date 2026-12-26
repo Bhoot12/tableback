@@ -23,12 +23,12 @@ export interface StandeeThemeMeta {
 export const STANDEE_THEMES: StandeeThemeMeta[] = [
   { id: 'cute_crew', name: 'Cute Crew', tag: 'Cute', swatchBg: '#FFF7E8', swatchAccent: '#E08E5A' },
   { id: 'kawaii_boba', name: 'Kawaii Pastel', tag: 'Cute', swatchBg: '#FFF1F2', swatchAccent: '#EC7A96' },
-  { id: 'warm_espresso', name: 'Warm Espresso', tag: 'Classic', swatchBg: '#FAF7F2', swatchAccent: '#B58A42' },
+  { id: 'warm_espresso', name: 'Porcelain Spruce', tag: 'Classic', swatchBg: '#F6F8F7', swatchAccent: '#0D241C' },
   { id: 'midnight_gold', name: 'Midnight Gold', tag: 'Luxury', swatchBg: '#1B1613', swatchAccent: '#D8B165', dark: true },
   { id: 'terracotta_arch', name: 'Jaipur Arch', tag: 'Artisan', swatchBg: '#FBF1E6', swatchAccent: '#B85A3A' },
   { id: 'botanical_sage', name: 'Botanical Sage', tag: 'Fresh', swatchBg: '#EEF5F0', swatchAccent: '#2D6A4F' },
   { id: 'festive_marigold', name: 'Indian Festive', tag: 'Festive', swatchBg: '#FFF6E5', swatchAccent: '#D97706' },
-  { id: 'bold_pop', name: 'Modern Pop', tag: 'Bold', swatchBg: '#FFFFFF', swatchAccent: '#1F1A17' },
+  { id: 'bold_pop', name: 'Modern Pop', tag: 'Bold', swatchBg: '#FFFFFF', swatchAccent: '#D94F2A' },
 ];
 
 export interface StandeeRenderProps {
@@ -105,13 +105,13 @@ export const QrStandeePoster: React.FC<StandeeRenderProps> = ({
       case 'bold_pop':
         return {
           background: '#FFFFFF',
-          borderColor: '#1F1A17',
+          borderColor: '#0D241C',
         };
       case 'warm_espresso':
       default:
         return {
           background: '#FFFFFF',
-          borderColor: '#E6DFD3',
+          borderColor: '#D7DDD5',
         };
     }
   })();
@@ -131,9 +131,9 @@ export const QrStandeePoster: React.FC<StandeeRenderProps> = ({
       case 'festive_marigold':
         return 'bg-gradient-to-r from-[#C85A17] to-[#D98218] text-white';
       case 'bold_pop':
-        return 'bg-[#1F1A17] text-[#FAF7F2]';
+        return 'bg-[#0D241C] text-[#F6F8F7]';
       default:
-        return 'bg-[#F7F1E3] text-[#1F1A17]';
+        return 'bg-[#EEF1EC] text-[#0D241C]';
     }
   })();
 
@@ -151,7 +151,7 @@ export const QrStandeePoster: React.FC<StandeeRenderProps> = ({
       case 'bold_pop':
         return 'text-white/85';
       default:
-        return 'text-[#966F2F]';
+        return 'text-[#D94F2A]';
     }
   })();
 
@@ -170,7 +170,7 @@ export const QrStandeePoster: React.FC<StandeeRenderProps> = ({
       case 'festive_marigold':
         return 'border-[#D97706]';
       default:
-        return 'border-[#1F1A17]';
+        return 'border-[#0D241C]';
     }
   })();
 
@@ -240,14 +240,14 @@ export const QrStandeePoster: React.FC<StandeeRenderProps> = ({
       ) : themeId === 'bold_pop' ? (
         <div
           className="flex items-center justify-between px-6 py-3 text-[11px] font-bold uppercase tracking-widest text-white"
-          style={{ backgroundColor: accentColor || '#1F1A17' }}
+          style={{ backgroundColor: accentColor || '#0D241C' }}
         >
           <span>1. Scan</span>
           <span>→ 2. Unlock</span>
           <span>→ 3. Enjoy</span>
         </div>
       ) : (
-        <div className="h-3.5 w-full" style={{ backgroundColor: accentColor || '#B58A42' }} />
+        <div className="h-3.5 w-full" style={{ backgroundColor: accentColor || '#0D241C' }} />
       )}
 
       {/* Subtle Corner Ornaments */}
@@ -288,21 +288,21 @@ export const QrStandeePoster: React.FC<StandeeRenderProps> = ({
             <img
               src={logoUrl}
               alt={cafeName}
-              className={`h-11 w-11 rounded-xl border object-cover ${isDark ? 'border-[#C9A057]/50' : 'border-[#E6DFD3]'}`}
+              className={`h-11 w-11 rounded-xl border object-cover ${isDark ? 'border-[#C9A057]/50' : 'border-[#D7DDD5]'}`}
             />
           ) : (
             <div
               className="flex h-11 w-11 items-center justify-center rounded-xl font-display text-sm font-semibold text-white shadow-sm"
-              style={{ backgroundColor: isDark ? '#B58A42' : accentColor || '#1F1A17' }}
+              style={{ backgroundColor: isDark ? '#B58A42' : accentColor || '#0D241C' }}
             >
               {logoInitials || 'TB'}
             </div>
           )}
           <div className="text-left">
-            <p className={`font-display text-xl font-semibold leading-tight ${isDark ? 'text-[#FAF7F2]' : 'text-[#1F1A17]'}`}>
+            <p className={`font-display text-xl font-normal leading-tight ${isDark ? 'text-[#F6F8F7]' : 'text-[#0D241C]'}`}>
               {cafeName}
             </p>
-            <p className={`text-xs ${isDark ? 'text-[#D8CEBF]' : 'text-[#6B6056]'}`}>{city}</p>
+            <p className={`text-xs ${isDark ? 'text-[#D7DDD5]' : 'text-[#465850]'}`}>{city}</p>
           </div>
         </div>
 
@@ -333,9 +333,9 @@ export const QrStandeePoster: React.FC<StandeeRenderProps> = ({
             ref={qrWrapRef}
             className={`relative z-10 inline-flex flex-col items-center rounded-2xl border-2 bg-white p-4 shadow-sm ${qrFrameBorder}`}
           >
-            {qrUrl && <QRCodeSVG value={qrUrl} size={176} fgColor="#1F1A17" bgColor="#FFFFFF" level="M" />}
+            {qrUrl && <QRCodeSVG value={qrUrl} size={176} fgColor="#0D241C" bgColor="#FFFFFF" level="M" />}
             {tableCode && (
-              <span className="mt-2.5 rounded-full bg-[#FAF7F2] px-3 py-0.5 text-[11px] font-semibold text-[#6B6056]">
+              <span className="mt-2.5 rounded-full bg-[#F6F8F7] px-3 py-0.5 text-[11px] font-semibold text-[#465850]">
                 {tableLabel || tableCode} · {tableCode}
               </span>
             )}
@@ -351,7 +351,7 @@ export const QrStandeePoster: React.FC<StandeeRenderProps> = ({
           )}
         </div>
 
-        <p className={`mt-4 text-xs ${isDark ? 'text-[#D8CEBF]' : 'text-[#6B6056]'}`}>
+        <p className={`mt-4 text-xs ${isDark ? 'text-[#D7DDD5]' : 'text-[#465850]'}`}>
           Point your phone camera · Instant reward pass · No app download
         </p>
       </div>
@@ -396,7 +396,7 @@ export async function exportStandeePng(params: {
   const isDark = themeId === 'midnight_gold';
 
   // 1. Outer sheet background
-  ctx.fillStyle = isDark ? '#120E0C' : '#FAF7F2';
+  ctx.fillStyle = isDark ? '#0D241C' : '#F6F8F7';
   ctx.fillRect(0, 0, w, h);
 
   // 2. Card body with theme gradient
@@ -428,12 +428,12 @@ export async function exportStandeePng(params: {
   const borderColorMap: Record<StandeeThemeId, string> = {
     cute_crew: '#E89B5B',
     kawaii_boba: '#EC7A96',
-    warm_espresso: '#E6DFD3',
+    warm_espresso: '#D7DDD5',
     midnight_gold: '#C9A057',
     terracotta_arch: '#B85A3A',
     botanical_sage: '#2D6A4F',
     festive_marigold: '#D97706',
-    bold_pop: '#1F1A17',
+    bold_pop: '#0D241C',
   };
 
   ctx.save();
@@ -506,14 +506,14 @@ export async function exportStandeePng(params: {
       ctx.fill();
     }
   } else if (themeId === 'bold_pop') {
-    ctx.fillStyle = accentColor || '#1F1A17';
+    ctx.fillStyle = accentColor || '#0D241C';
     ctx.fillRect(56, 56, w - 112, 78);
     ctx.fillStyle = '#FFFFFF';
     ctx.font = '700 24px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('1. SCAN   →   2. UNLOCK   →   3. ENJOY', w / 2, 104);
   } else {
-    ctx.fillStyle = accentColor || '#B58A42';
+    ctx.fillStyle = accentColor || '#0D241C';
     ctx.fillRect(56, 56, w - 112, 34);
   }
   ctx.restore();
@@ -541,10 +541,10 @@ export async function exportStandeePng(params: {
   }
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = isDark ? '#FAF7F2' : '#1F1A17';
+  ctx.fillStyle = isDark ? '#F6F8F7' : '#0D241C';
   ctx.font = '700 54px Georgia, serif';
-  ctx.fillText(cafeName || 'Your Cafe', w / 2, titleY, w - 200);
-  ctx.fillStyle = isDark ? '#D8CEBF' : '#6B6056';
+  ctx.fillText(cafeName || 'Your Business', w / 2, titleY, w - 200);
+  ctx.fillStyle = isDark ? '#D7DDD5' : '#465850';
   ctx.font = '500 26px system-ui, sans-serif';
   ctx.fillText(city || '', w / 2, titleY + 42, w - 200);
 
@@ -553,12 +553,12 @@ export async function exportStandeePng(params: {
   const offerBgMap: Record<StandeeThemeId, string> = {
     cute_crew: '#FFFFFF',
     kawaii_boba: '#FFFFFF',
-    warm_espresso: '#F7F1E3',
+    warm_espresso: '#EEF1EC',
     midnight_gold: '#2A221D',
     terracotta_arch: '#B85A3A',
     botanical_sage: '#2D6A4F',
     festive_marigold: '#D97706',
-    bold_pop: '#1F1A17',
+    bold_pop: '#0D241C',
   };
   const offerSolidDarkText = themeId === 'cute_crew' || themeId === 'kawaii_boba' || themeId === 'warm_espresso';
   ctx.fillStyle = offerBgMap[themeId];
@@ -571,10 +571,10 @@ export async function exportStandeePng(params: {
     ctx.stroke();
   }
 
-  ctx.fillStyle = offerSolidDarkText ? borderColorMap[themeId] : '#F7E7C4';
+  ctx.fillStyle = offerSolidDarkText ? (themeId === 'warm_espresso' ? '#D94F2A' : borderColorMap[themeId]) : '#F7E7C4';
   ctx.font = '700 22px system-ui, sans-serif';
   ctx.fillText((headline || 'SCAN TO UNLOCK').toUpperCase(), w / 2, offerY + 56, w - 320);
-  ctx.fillStyle = offerSolidDarkText ? '#1F1A17' : '#FFFFFF';
+  ctx.fillStyle = offerSolidDarkText ? '#0D241C' : '#FFFFFF';
   ctx.font = '700 44px Georgia, serif';
   ctx.fillText(offerTitle || '20% OFF your next visit', w / 2, offerY + 122, w - 320);
 
@@ -610,16 +610,16 @@ export async function exportStandeePng(params: {
   // 8. Table Badge + Footer
   const badgeY = qrTop + 520;
   if (tableCode) {
-    ctx.fillStyle = isDark ? '#2A221D' : '#FAF7F2';
+    ctx.fillStyle = isDark ? '#2A221D' : '#F6F8F7';
     ctx.beginPath();
     ctx.roundRect(w / 2 - 200, badgeY, 400, 52, 26);
     ctx.fill();
-    ctx.fillStyle = isDark ? '#E5C687' : '#1F1A17';
+    ctx.fillStyle = isDark ? '#E5C687' : '#0D241C';
     ctx.font = '600 24px system-ui, sans-serif';
     ctx.fillText(`${tableLabel || tableCode} · ${tableCode}`, w / 2, badgeY + 34, 360);
   }
 
-  ctx.fillStyle = isDark ? '#D8CEBF' : '#6B6056';
+  ctx.fillStyle = isDark ? '#D7DDD5' : '#465850';
   ctx.font = '500 22px system-ui, sans-serif';
   ctx.fillText('Point your phone camera · Instant reward pass · No app download', w / 2, h - 98, w - 180);
 

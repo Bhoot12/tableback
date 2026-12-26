@@ -3,21 +3,22 @@
 @tailwind utilities;
 
 :root {
-  --bg-canvas: #FBF9F5;
+  --bg-canvas: #F6F8F7;
   --bg-surface: #FFFFFF;
-  --bg-inset: #F3EDE3;
-  --border-subtle: #E5DDD0;
-  --text-ink: #14110E;
-  --text-muted: #5C534A;
-  --accent-primary: #C87A2B;
-  --accent-primary-hover: #A5611E;
-  --accent-primary-soft: #FDF4E8;
-  --status-sage: #1B5E43;
-  --status-sage-soft: #E6F4EC;
-  --status-warning: #B26A27;
-  --status-warning-soft: #FBF2E6;
-  --status-error: #B24334;
-  --status-error-soft: #FAECEA;
+  --bg-inset: #EEF1EC;
+  --border-subtle: #D7DDD5;
+  --text-ink: #0D241C;
+  --text-muted: #465850;
+  --accent-primary: #D94F2A;
+  --accent-primary-hover: #BC3F1E;
+  --accent-primary-soft: #FDF0EB;
+  --status-sage: #146C43;
+  --status-sage-soft: #E8F6EE;
+  --status-warning: #B45309;
+  --status-warning-soft: #FEF3C7;
+  --status-error: #C62828;
+  --status-error-soft: #FEECEC;
+  --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -28,7 +29,7 @@
 
 html,
 body {
-  font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
   background-color: var(--bg-canvas);
   color: var(--text-ink);
   margin: 0;
@@ -46,9 +47,17 @@ summary {
 
 .font-display,
 .font-serif-display {
-  font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+  font-family: 'Instrument Serif', Georgia, serif;
   font-optical-sizing: auto;
-  letter-spacing: -0.03em;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+}
+
+.font-editorial {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-optical-sizing: auto;
+  letter-spacing: -0.025em;
+  line-height: 1.04;
 }
 
 .font-hand {
@@ -58,6 +67,180 @@ summary {
 .tabular-nums,
 .font-mono-num {
   font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+   Scoped Multi-Vertical Homepage Design System (.tb-home)
+   Porcelain Mineral + Deep Botanical Spruce + Signal Vermilion
+   ============================================================================ */
+.tb-home {
+  --home-canvas: #F6F8F7;
+  --home-surface: #FFFFFF;
+  --home-tint: #EEF1EC;
+  --home-border: #D7DDD5;
+  --home-ink: #0D241C;
+  --home-muted: #465850;
+  --home-accent: #D94F2A;
+  --home-accent-hover: #BC3F1E;
+  --home-accent-soft: #FDF0EB;
+  --home-wa: #146C43;
+  --home-wa-soft: #E8F6EE;
+  --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  background-color: var(--home-canvas);
+  color: var(--home-ink);
+}
+
+.tb-home ::selection {
+  background: var(--home-accent-soft);
+  color: var(--home-ink);
+}
+
+.tb-home :focus-visible {
+  outline: 2px solid var(--home-accent);
+  outline-offset: 2px;
+}
+
+.home-btn-primary {
+  background-color: var(--home-accent);
+  color: #FFFFFF;
+  border-radius: 12px;
+  font-weight: 600;
+  transition: background-color 180ms var(--ease-out-quint), transform 140ms var(--ease-out-quint), box-shadow 180ms var(--ease-out-quint);
+}
+.home-btn-primary:active {
+  transform: scale(0.97);
+}
+.home-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.home-btn-spruce {
+  background-color: var(--home-ink);
+  color: #F7F8F6;
+  border-radius: 12px;
+  font-weight: 600;
+  transition: background-color 180ms var(--ease-out-quint), transform 140ms var(--ease-out-quint);
+}
+.home-btn-spruce:active {
+  transform: scale(0.97);
+}
+.home-btn-spruce:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.home-btn-ghost {
+  background-color: var(--home-surface);
+  color: var(--home-ink);
+  border: 1px solid var(--home-border);
+  border-radius: 12px;
+  font-weight: 600;
+  transition: background-color 180ms var(--ease-out-quint), border-color 180ms var(--ease-out-quint), transform 140ms var(--ease-out-quint);
+}
+.home-btn-ghost:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .home-btn-primary:hover:not(:disabled) {
+    background-color: var(--home-accent-hover);
+  }
+  .home-btn-spruce:hover:not(:disabled) {
+    background-color: #173B2E;
+  }
+  .home-btn-ghost:hover:not(:disabled) {
+    background-color: var(--home-tint);
+    border-color: #B8C4B6;
+  }
+}
+
+.tb-home .home-input,
+.tb-home .tb-input {
+  width: 100%;
+  background: var(--home-surface);
+  border: 1px solid var(--home-border);
+  border-radius: 12px;
+  padding: 0.7rem 0.9rem;
+  font-size: 0.9375rem;
+  color: var(--home-ink);
+  transition: border-color 160ms var(--ease-out-quint), box-shadow 160ms var(--ease-out-quint);
+}
+.tb-home .home-input::placeholder,
+.tb-home .tb-input::placeholder {
+  color: #6E8077;
+}
+.tb-home .home-input:focus,
+.tb-home .tb-input:focus {
+  outline: none;
+  border-color: var(--home-accent);
+  box-shadow: 0 0 0 3px var(--home-accent-soft);
+}
+
+/* Tactile Perforated Pass Ticket for Homepage Hero Studio */
+.home-ticket-perforation {
+  position: relative;
+  border-top: 1.5px dashed #C7D1C6;
+}
+.home-ticket-perforation::before,
+.home-ticket-perforation::after {
+  content: '';
+  position: absolute;
+  top: -10px;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #F4F6F3;
+  border: 1px solid #D7DDD5;
+}
+.home-ticket-perforation::before {
+  left: -26px;
+  clip-path: inset(0 0 0 50%);
+}
+.home-ticket-perforation::after {
+  right: -26px;
+  clip-path: inset(0 50% 0 0);
+}
+
+@keyframes homeModalIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes homeBackdropIn {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes homePassSwap {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.home-modal-backdrop {
+  animation: homeBackdropIn 180ms var(--ease-out-quint) both;
+}
+
+.home-modal-panel {
+  animation: homeModalIn 240ms var(--ease-out-quint) both;
+}
+
+.home-pass-swap {
+  animation: homePassSwap 220ms var(--ease-out-quint) both;
 }
 
 /* Lightweight 2.5% warm paper grain overlay */
@@ -80,11 +263,11 @@ summary {
   }
 
   .tb-card-hover {
-    transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+    transition: border-color 180ms var(--ease-out-quint), box-shadow 180ms var(--ease-out-quint), transform 180ms var(--ease-out-quint);
   }
   .tb-card-hover:hover {
-    border-color: rgba(181, 138, 66, 0.45);
-    box-shadow: 0 12px 32px -18px rgba(31, 26, 23, 0.22);
+    border-color: rgba(13, 36, 28, 0.24);
+    box-shadow: 0 12px 32px -18px rgba(13, 36, 28, 0.18);
     transform: translateY(-2px);
   }
 
@@ -99,13 +282,13 @@ summary {
     color: #FFFFFF;
     border-radius: 12px;
     font-weight: 600;
-    transition: background-color 150ms ease, transform 120ms ease;
+    transition: background-color 160ms var(--ease-out-quint), transform 140ms var(--ease-out-quint);
   }
   .tb-btn-primary:hover {
     background: var(--accent-primary-hover);
   }
   .tb-btn-primary:active {
-    transform: translateY(1px);
+    transform: scale(0.97);
   }
   .tb-btn-primary:disabled {
     opacity: 0.55;
@@ -114,13 +297,16 @@ summary {
 
   .tb-btn-espresso {
     background: var(--text-ink);
-    color: #FAF7F2;
+    color: #F6F8F7;
     border-radius: 12px;
     font-weight: 600;
-    transition: background-color 150ms ease, transform 120ms ease;
+    transition: background-color 160ms var(--ease-out-quint), transform 140ms var(--ease-out-quint);
   }
   .tb-btn-espresso:hover {
-    background: #332B26;
+    background: #16382C;
+  }
+  .tb-btn-espresso:active {
+    transform: scale(0.97);
   }
   .tb-btn-espresso:disabled {
     opacity: 0.55;
@@ -135,10 +321,10 @@ summary {
     padding: 0.7rem 0.9rem;
     font-size: 0.9375rem;
     color: var(--text-ink);
-    transition: border-color 150ms ease, box-shadow 150ms ease;
+    transition: border-color 150ms var(--ease-out-quint), box-shadow 150ms var(--ease-out-quint);
   }
   .tb-input::placeholder {
-    color: #8E8276;
+    color: #64746C;
   }
   .tb-input:focus {
     outline: none;
@@ -162,7 +348,7 @@ summary {
 
 .ticket-perforation {
   position: relative;
-  border-top: 1.5px dashed #D8CEBF;
+  border-top: 1.5px dashed #C7D1C6;
 }
 .ticket-perforation::before,
 .ticket-perforation::after {
@@ -408,8 +594,8 @@ summary {
   background: #FFFFFF;
   padding: 10px;
   border-radius: 20px;
-  border: 1px solid rgba(20, 17, 14, 0.08);
-  box-shadow: 0 28px 64px -32px rgba(20, 17, 14, 0.24), 0 4px 14px -6px rgba(20, 17, 14, 0.07);
+  border: 1px solid rgba(13, 36, 28, 0.08);
+  box-shadow: 0 28px 64px -32px rgba(13, 36, 28, 0.22), 0 4px 14px -6px rgba(13, 36, 28, 0.06);
 }
 @media (min-width: 640px) {
   .tb-gallery-frame {
@@ -470,6 +656,22 @@ summary {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .home-modal-backdrop,
+  .home-modal-panel,
+  .home-pass-swap {
+    animation: none !important;
+    transform: none !important;
+  }
+  .home-btn-primary,
+  .home-btn-spruce,
+  .home-btn-ghost {
+    transition: none !important;
+  }
+  .home-btn-primary:active,
+  .home-btn-spruce:active,
+  .home-btn-ghost:active {
+    transform: none !important;
+  }
   .tb-reveal {
     opacity: 1 !important;
     transform: none !important;
@@ -527,7 +729,7 @@ summary {
   height: 6px;
 }
 ::-webkit-scrollbar-thumb {
-  background: #D8CEBF;
+  background: #C6D0CA;
   border-radius: 999px;
 }
 ::-webkit-scrollbar-track {
@@ -541,7 +743,7 @@ summary {
   main { padding: 0 !important; max-width: none !important; }
   .print-only-card {
     box-shadow: none !important;
-    border: 1.5px solid #D8CEBF !important;
+    border: 1.5px solid #D7DDD5 !important;
     page-break-inside: avoid;
     margin: 0 auto !important;
   }

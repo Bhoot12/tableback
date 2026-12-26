@@ -28,7 +28,6 @@ export default {
           DEFAULT: 'var(--status-error)',
           soft: 'var(--status-error-soft)',
         },
-        // Kept as aliases for any secondary component references
         copper: {
           DEFAULT: 'var(--accent-primary)',
           hover: 'var(--accent-primary-hover)',
@@ -36,7 +35,7 @@ export default {
         },
         pine: {
           DEFAULT: 'var(--status-sage)',
-          hover: '#24553F',
+          hover: '#0F5132',
           soft: 'var(--status-sage-soft)',
         },
         brick: {
@@ -45,8 +44,8 @@ export default {
         },
       },
       fontFamily: {
-        display: ['"Fraunces"', 'Georgia', 'serif'],
-        serif: ['"Fraunces"', 'Georgia', 'serif'],
+        display: ['"Instrument Serif"', 'Georgia', 'serif'],
+        serif: ['"Instrument Serif"', 'Georgia', 'serif'],
         sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
         mono: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
       },

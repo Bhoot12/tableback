@@ -224,11 +224,11 @@ function drawBraidedRope(
   // Soft floor shadow
   ctx.beginPath();
   sampled.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y + 3.5) : ctx.lineTo(pt.x, pt.y + 3.5)));
-  ctx.strokeStyle = 'rgba(59, 47, 38, 0.14)';
+  ctx.strokeStyle = 'rgba(13, 36, 28, 0.14)';
   ctx.lineWidth = 7.5;
   ctx.stroke();
 
-  // Warm cocoa outer outline
+  // Deep spruce braided rope outline
   ctx.beginPath();
   sampled.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
   ctx.strokeStyle = '#7E542B';
@@ -294,9 +294,9 @@ function drawRewardCard(
   ctx.rotate(tilt);
   ctx.scale(scale, scale);
 
-  // Layered warm shadow
+  // Layered spruce shadow
   ctx.save();
-  ctx.shadowColor = 'rgba(31, 26, 23, 0.17)';
+  ctx.shadowColor = 'rgba(13, 36, 28, 0.16)';
   ctx.shadowBlur = 20;
   ctx.shadowOffsetY = 9;
   drawRoundedRectPath(ctx, -w / 2, -h / 2, w, h, 14);
@@ -309,9 +309,9 @@ function drawRewardCard(
   ctx.clip();
 
   // Header band
-  ctx.fillStyle = '#F7F1E3';
+  ctx.fillStyle = '#EEF1EC';
   ctx.fillRect(-w / 2, -h / 2, w, 36);
-  ctx.strokeStyle = '#E6DFD3';
+  ctx.strokeStyle = '#D7DDD5';
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.moveTo(-w / 2, -h / 2 + 36);
@@ -319,11 +319,11 @@ function drawRewardCard(
   ctx.stroke();
 
   drawRoundedRectPath(ctx, -w / 2 + 5, -h / 2 + 5, w - 10, h - 10, 10);
-  ctx.strokeStyle = 'rgba(181, 138, 66, 0.36)';
+  ctx.strokeStyle = 'rgba(217, 79, 42, 0.28)';
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  ctx.fillStyle = '#6B6056';
+  ctx.fillStyle = '#465850';
   ctx.font = '700 10.5px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
@@ -333,31 +333,31 @@ function drawRewardCard(
   drawRoundedRectPath(ctx, w / 2 - 74, -h / 2 + 10, 62, 17, 5);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
-  ctx.strokeStyle = '#DDD3C2';
+  ctx.strokeStyle = '#D7DDD5';
   ctx.lineWidth = 1;
   ctx.stroke();
-  ctx.fillStyle = '#966F2F';
+  ctx.fillStyle = '#BC3F1E';
   ctx.font = '700 6.8px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('REWARD PASS', w / 2 - 43, -h / 2 + 19);
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = '#1F1A17';
-  ctx.font = '700 26px "Fraunces", Georgia, serif';
+  ctx.fillStyle = '#0D241C';
+  ctx.font = '400 28px "Instrument Serif", Georgia, serif';
   ctx.fillText(offerLabel.slice(0, 12), -w / 2 + 14, -h / 2 + 64);
 
   drawRoundedRectPath(ctx, -w / 2 + 14, -h / 2 + 84, 72, 19, 6);
-  ctx.fillStyle = '#FAF7F2';
+  ctx.fillStyle = '#F6F8F7';
   ctx.fill();
-  ctx.strokeStyle = '#E6DFD3';
+  ctx.strokeStyle = '#D7DDD5';
   ctx.lineWidth = 1;
   ctx.stroke();
-  ctx.fillStyle = '#1F1A17';
+  ctx.fillStyle = '#0D241C';
   ctx.font = '700 9.2px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText(codePreview, -w / 2 + 21, -h / 2 + 94);
 
   // Perforation
-  ctx.strokeStyle = '#D5CBB9';
+  ctx.strokeStyle = '#C6D0CA';
   ctx.lineWidth = 1.3;
   ctx.setLineDash([4.5, 4]);
   ctx.beginPath();
@@ -366,7 +366,7 @@ function drawRewardCard(
   ctx.stroke();
   ctx.setLineDash([]);
 
-  ctx.fillStyle = '#7A6E63';
+  ctx.fillStyle = '#465850';
   ctx.font = '600 7.2px "Plus Jakarta Sans", system-ui, sans-serif';
   ctx.fillText('SHOW AT BILLING COUNTER · TABLEBACK', -w / 2 + 14, h / 2 - 15);
 
@@ -375,9 +375,9 @@ function drawRewardCard(
   const qy = -h / 2 + 45;
   const qs = 54;
   drawRoundedRectPath(ctx, qx, qy, qs, qs, 7);
-  ctx.fillStyle = '#FAF7F2';
+  ctx.fillStyle = '#F6F8F7';
   ctx.fill();
-  ctx.strokeStyle = '#E6DFD3';
+  ctx.strokeStyle = '#D7DDD5';
   ctx.lineWidth = 1;
   ctx.stroke();
 
@@ -385,17 +385,17 @@ function drawRewardCard(
   const ox = qx + 4.5;
   const oy = qy + 4.5;
   const drawFinder = (fx: number, fy: number) => {
-    ctx.fillStyle = '#1F1A17';
+    ctx.fillStyle = '#0D241C';
     ctx.fillRect(fx, fy, cell * 3, cell * 3);
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(fx + cell * 0.55, fy + cell * 0.55, cell * 1.9, cell * 1.9);
-    ctx.fillStyle = '#1F1A17';
+    ctx.fillStyle = '#0D241C';
     ctx.fillRect(fx + cell, fy + cell, cell, cell);
   };
   drawFinder(ox, oy);
   drawFinder(ox + cell * 7.5, oy);
   drawFinder(ox, oy + cell * 7.5);
-  ctx.fillStyle = '#1F1A17';
+  ctx.fillStyle = '#0D241C';
   const dots = [
     [4, 1], [5, 0], [5, 2], [4, 4], [5, 5], [6, 4], [7, 5],
     [1, 5], [2, 4], [3, 6], [5, 7], [6, 7], [8, 5], [9, 6],
@@ -404,13 +404,13 @@ function drawRewardCard(
   ];
   dots.forEach(([dx, dy]) => ctx.fillRect(ox + dx * cell, oy + dy * cell, cell - 0.6, cell - 0.6));
 
-  // Diagonal warm gold specular sheen sweep
+  // Diagonal light specular sheen sweep
   if (sheenProgress > 0 && sheenProgress < 1) {
     const sx = -w * 0.8 + sheenProgress * w * 1.8;
     const grad = ctx.createLinearGradient(sx - 38, -h / 2, sx + 38, h / 2);
-    grad.addColorStop(0, 'rgba(255, 248, 232, 0)');
-    grad.addColorStop(0.5, 'rgba(255, 245, 214, 0.65)');
-    grad.addColorStop(1, 'rgba(255, 248, 232, 0)');
+    grad.addColorStop(0, 'rgba(246, 248, 247, 0)');
+    grad.addColorStop(0.5, 'rgba(255, 255, 255, 0.7)');
+    grad.addColorStop(1, 'rgba(246, 248, 247, 0)');
     ctx.fillStyle = grad;
     ctx.fillRect(-w / 2, -h / 2, w, h);
   }
@@ -419,12 +419,12 @@ function drawRewardCard(
 
   // Crisp ink border
   drawRoundedRectPath(ctx, -w / 2, -h / 2, w, h, 14);
-  ctx.strokeStyle = '#251D18';
+  ctx.strokeStyle = '#0D241C';
   ctx.lineWidth = 2.4;
   ctx.stroke();
 
   // Side perforation notches
-  ctx.fillStyle = '#FAF7F2';
+  ctx.fillStyle = '#F6F8F7';
   ctx.beginPath();
   ctx.arc(-w / 2, h / 2 - 31, 6.5, -Math.PI / 2, Math.PI / 2);
   ctx.fill();
@@ -432,23 +432,23 @@ function drawRewardCard(
   ctx.arc(w / 2, h / 2 - 31, 6.5, Math.PI / 2, Math.PI * 1.5);
   ctx.fill();
 
-  // Antique brass grommet eyelet + comic tension ticks during heavy pulls
+  // Vermilion grommet eyelet + comic tension ticks during heavy pulls
   ctx.save();
   ctx.translate(w / 2 + 1, 8);
   ctx.beginPath();
   ctx.arc(0, 0, 7.2, 0, Math.PI * 2);
-  ctx.fillStyle = '#B58A42';
+  ctx.fillStyle = '#D94F2A';
   ctx.fill();
   ctx.lineWidth = 1.6;
-  ctx.strokeStyle = '#75531E';
+  ctx.strokeStyle = '#BC3F1E';
   ctx.stroke();
   ctx.beginPath();
   ctx.arc(0, 0, 3.4, 0, Math.PI * 2);
-  ctx.fillStyle = '#FAF7F2';
+  ctx.fillStyle = '#F6F8F7';
   ctx.fill();
 
   if (tensionGlint > 0.35) {
-    ctx.strokeStyle = `rgba(181, 138, 66, ${tensionGlint * 0.75})`;
+    ctx.strokeStyle = `rgba(217, 79, 42, ${tensionGlint * 0.75})`;
     ctx.lineWidth = 1.7;
     ctx.lineCap = 'round';
     [-0.55, 0, 0.55].forEach((ang) => {
@@ -460,14 +460,14 @@ function drawRewardCard(
   }
   ctx.restore();
 
-  // Rubber Stamp Badge + expanding golden shockwave ring
+  // Rubber Stamp Badge + expanding shockwave ring
   if (stampProgress > 0) {
     const sp = Math.min(1, stampProgress);
     if (sp < 0.75) {
       const rp = sp / 0.75;
       ctx.save();
       ctx.translate(20, 22);
-      ctx.strokeStyle = `rgba(181, 138, 66, ${(1 - rp) * 0.55})`;
+      ctx.strokeStyle = `rgba(217, 79, 42, ${(1 - rp) * 0.55})`;
       ctx.lineWidth = 2.4 * (1 - rp) + 0.6;
       ctx.beginPath();
       ctx.arc(0, 0, 16 + rp * 48, 0, Math.PI * 2);
@@ -489,26 +489,26 @@ function drawRewardCard(
     const sw = 94;
     const sh = 34;
     drawRoundedRectPath(ctx, -sw / 2, -sh / 2, sw, sh, 7);
-    ctx.fillStyle = 'rgba(250, 247, 242, 0.98)';
+    ctx.fillStyle = 'rgba(246, 248, 247, 0.98)';
     ctx.fill();
     ctx.lineWidth = 2.6;
-    ctx.strokeStyle = '#2D6A4F';
+    ctx.strokeStyle = '#146C43';
     ctx.stroke();
 
     drawRoundedRectPath(ctx, -sw / 2 + 4, -sh / 2 + 4, sw - 8, sh - 8, 4);
     ctx.lineWidth = 0.9;
     ctx.setLineDash([3, 2.5]);
-    ctx.strokeStyle = '#B58A42';
+    ctx.strokeStyle = '#D94F2A';
     ctx.stroke();
     ctx.setLineDash([]);
 
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#2D6A4F';
+    ctx.fillStyle = '#146C43';
     ctx.font = '800 12.5px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillText(stampStatus.slice(0, 10).toUpperCase(), 0, -4.5);
 
-    ctx.fillStyle = '#966F2F';
+    ctx.fillStyle = '#BC3F1E';
     ctx.font = '700 6.2px "Plus Jakarta Sans", system-ui, sans-serif';
     ctx.fillText('VERIFIED PASS', 0, 8.5);
     ctx.restore();
@@ -582,7 +582,7 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
     const dust: DustPuff[] = [];
     const emotes: EmoteParticle[] = [];
     const confetti: ConfettiPiece[] = [];
-    const confettiPalette = ['#B58A42', '#2D6A4F', '#C46752', '#1F1A17', '#E5878A', '#E8C57B'];
+    const confettiPalette = ['#D94F2A', '#146C43', '#0D241C', '#E8A87C', '#2E7D6F', '#E5C687'];
 
     let rafId = 0;
     let startTime = performance.now();
@@ -624,8 +624,8 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
                 ? '#D66D5E'
                 : '#E78C80'
               : pick === 'note'
-                ? '#2D6A4F'
-                : '#C89A4A',
+                ? '#146C43'
+                : '#D94F2A',
           life: 0,
           maxLife: 1.05 + Math.random() * 0.55,
         });
@@ -685,12 +685,12 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
       ctx.translate(offsetX, offsetY);
       ctx.scale(scale, scale);
 
-      // Warm subtle ground horizon line
+      // Crisp mineral ground horizon line
       const floorGrad = ctx.createLinearGradient(24, GROUND_Y, VIRTUAL_W - 24, GROUND_Y);
-      floorGrad.addColorStop(0, 'rgba(181, 138, 66, 0)');
-      floorGrad.addColorStop(0.15, 'rgba(181, 138, 66, 0.24)');
-      floorGrad.addColorStop(0.85, 'rgba(181, 138, 66, 0.24)');
-      floorGrad.addColorStop(1, 'rgba(181, 138, 66, 0)');
+      floorGrad.addColorStop(0, 'rgba(13, 36, 28, 0)');
+      floorGrad.addColorStop(0.15, 'rgba(13, 36, 28, 0.16)');
+      floorGrad.addColorStop(0.85, 'rgba(13, 36, 28, 0.16)');
+      floorGrad.addColorStop(1, 'rgba(13, 36, 28, 0)');
       ctx.strokeStyle = floorGrad;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
@@ -949,14 +949,14 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
 
       // 1. Ground contact shadows
       ctx.save();
-      ctx.fillStyle = 'rgba(59, 47, 38, 0.12)';
+      ctx.fillStyle = 'rgba(13, 36, 28, 0.11)';
       ctx.beginPath();
       ctx.ellipse(cardCenterX, GROUND_Y + 1, 114, 7.5, 0, 0, Math.PI * 2);
       ctx.fill();
       crewPoses.forEach(({ cx, hopY, isJoy, member }) => {
         const s = Math.max(0.5, 1 - hopY / 62);
         const rx = (member.id === 'dog' && !isJoy ? 64 : member.id === 'duck' ? 32 : 44) * s;
-        ctx.fillStyle = `rgba(59, 47, 38, ${0.15 * s})`;
+        ctx.fillStyle = `rgba(13, 36, 28, ${0.14 * s})`;
         ctx.beginPath();
         ctx.ellipse(cx, GROUND_Y + 1, rx, 6.5 * s, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -975,7 +975,7 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
         p.y += p.vy * dt;
         p.vx *= 0.93;
         const pr = p.life / p.maxLife;
-        ctx.fillStyle = `rgba(214, 198, 174, ${(1 - pr) * 0.44})`;
+        ctx.fillStyle = `rgba(198, 208, 202, ${(1 - pr) * 0.45})`;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r * (0.7 + pr * 1.15), 0, Math.PI * 2);
         ctx.fill();
@@ -1076,9 +1076,9 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
           const cueAlpha = tugState.effort > 0.15 ? Math.min(1, tugState.effort * 1.4) : 0;
           if (cueAlpha > 0.05) {
             drawSpeechPill(ctx, duckPose.cx - 8, GROUND_Y - duckPose.targetH - 18, label, {
-              bg: tugState.beat === 3 ? '#F7F1E3' : '#FFFFFF',
-              color: tugState.beat === 3 ? '#966F2F' : '#1F1A17',
-              border: tugState.beat === 3 ? '#B58A42' : '#E6DFD3',
+              bg: tugState.beat === 3 ? '#FDF0EB' : '#FFFFFF',
+              color: tugState.beat === 3 ? '#BC3F1E' : '#0D241C',
+              border: tugState.beat === 3 ? '#D94F2A' : '#D7DDD5',
               alpha: cueAlpha,
               scale: 0.9 + cueAlpha * 0.1,
             });
@@ -1089,8 +1089,8 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
           const alpha = Math.min(1, sp.ttl * 2.4);
           drawSpeechPill(ctx, targetPose.cx, GROUND_Y - targetPose.targetH - 22, sp.text, {
             bg: '#FFFFFF',
-            color: '#2D6A4F',
-            border: '#B58A42',
+            color: '#146C43',
+            border: '#D94F2A',
             alpha,
             scale: 0.92 + alpha * 0.08,
           });
@@ -1098,9 +1098,9 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
           const midX = (crewPoses[0].cx + crewPoses[1].cx) * 0.5;
           const fade = Math.min(1, (t - (PULL_END + 0.55)) * 4, (PULL_END + 2.15 - t) * 2.5);
           drawSpeechPill(ctx, midX, GROUND_Y - 152, 'Pass ready!', {
-            bg: '#EAF3EE',
-            color: '#2D6A4F',
-            border: 'rgba(45,106,79,0.35)',
+            bg: '#E8F6EE',
+            color: '#146C43',
+            border: 'rgba(20,108,67,0.35)',
             alpha: Math.max(0, fade),
             scale: 0.92 + Math.max(0, fade) * 0.08,
           });
@@ -1235,7 +1235,7 @@ export const CuteCrewPullAnimation: React.FC<CuteCrewPullAnimationProps> = ({
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
       {!spritesReady && (
-        <div className="absolute inset-0 flex items-center justify-center text-xs font-medium text-[#6B6056]">
+        <div className="absolute inset-0 flex items-center justify-center text-xs font-medium text-[#465850]">
           Waking up the crew…
         </div>
       )}

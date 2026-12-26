@@ -1,7 +1,5 @@
 import React, { useRef, useState } from 'react';
 import { Pause, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import { PeekingCardBuddy } from '../../components/PeekingCardBuddy';
-import { HandwrittenSideNote, ScrollReveal } from './CreativeWidgets';
 
 interface Chapter {
   id: string;
@@ -13,41 +11,48 @@ interface Chapter {
 
 const CHAPTERS: Chapter[] = [
   {
-    id: 'intro',
+    id: 'disappear',
     time: 0,
     timestamp: '0:00',
-    title: 'Why guests walk out and forget',
-    detail: 'What happens when a first-time diner pays on UPI and leaves with no follow-up.',
+    title: 'Why walk-in customers disappear',
+    detail: 'What happens when a first-time client pays on UPI and leaves without a follow-up.',
   },
   {
     id: 'scan',
     time: 7,
     timestamp: '0:07',
-    title: 'Table QR scan to browser pass',
-    detail: 'Guests scan your brass standee and get a reward pass in 20 seconds.',
+    title: '20-sec QR scan to browser pass',
+    detail: 'Customers scan your standee and open a live loyalty pass with zero app download.',
   },
   {
     id: 'counter',
     time: 15,
     timestamp: '0:15',
-    title: '3-second Counter Mode redeem',
-    detail: 'Your barista verifies discounts and punches digital stamps with a Staff PIN.',
+    title: '3-sec Counter Mode redeem',
+    detail: 'Front-desk staff verify discounts and add digital stamps using a separate Staff PIN.',
   },
   {
-    id: 'outreach',
+    id: 'whatsapp',
     time: 24,
     timestamp: '0:24',
     title: 'Birthdays and quiet-week WhatsApp',
-    detail: 'Scheduled invites go out on bundled credits with no Meta API setup.',
+    detail: 'Scheduled nudges run on bundled Meta WhatsApp Cloud credits inside your plan.',
   },
   {
-    id: 'owner',
+    id: 'dashboard',
     time: 33,
     timestamp: '0:33',
     title: 'Owner dashboard and flat plans',
-    detail: 'See table scans, redemptions, and remaining monthly credits in one view.',
+    detail: 'Track counter scans, repeat visits, and remaining monthly credits in one view.',
   },
 ];
+
+function formatClock(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
 
 export const VideoWalkthroughSection: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -55,38 +60,52 @@ export const VideoWalkthroughSection: React.FC = () => {
   const [isMuted, setIsMuted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(48);
-  const [showScript, setShowScript] = useState(false);
-  const [duckBurst, setDuckBurst] = useState(0);
+  const [showTranscript, setShowTranscript] = useState(false);
 
   const activeChapter =
-    [...CHAPTERS].reverse().find((c) => currentTime >= c.time - 0.25) || CHAPTERS[0];
+    [...CHAPTERS].reverse().find((ch) => currentTime >= ch.time - 0.25) || CHAPTERS[0];
 
   const togglePlay = () => {
-    const v = videoRef.current;
-    if (!v) return;
-    if (v.paused) {
-      v.play().catch(() => {});
-      setDuckBurst((n) => n + 1);
+    const el = videoRef.current;
+    if (!el) return;
+    if (el.paused) {
+      el.play().catch(() => {});
     } else {
-      v.pause();
+      el.pause();
     }
   };
 
   const toggleMute = () => {
-    const v = videoRef.current;
-    if (!v) return;
-    v.muted = !v.muted;
-    setIsMuted(v.muted);
+    const el = videoRef.current;
+    if (!el) return;
+    el.muted = !el.muted;
+    setIsMuted(el.muted);
   };
 
   const seekTo = (sec: number) => {
-    const v = videoRef.current;
-    if (!v) return;
-    v.currentTime = sec;
-    setCurrentTime(sec);
-    setDuckBurst((n) => n + 1);
-    if (v.paused) {
-      v.play().catch(() => {});
+    const el = videoRef.current;
+    if (!el) return;
+    const clamped = Math.max(0, Math.min(duration, sec));
+    el.currentTime = clamped;
+    setCurrentTime(clamped);
+    if (el.paused) {
+      el.play().catch(() => {});
+    }
+  };
+
+  const handleScrubberKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      seekTo(currentTime + 5);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      seekTo(currentTime - 5);
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      seekTo(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      seekTo(duration);
     }
   };
 
@@ -96,258 +115,256 @@ export const VideoWalkthroughSection: React.FC = () => {
     <section
       id="walkthrough"
       aria-labelledby="walkthrough-heading"
-      className="relative scroll-mt-20 overflow-hidden border-b border-[#14110E]/10 bg-[#FBF9F5]"
+      className="relative scroll-mt-20 overflow-hidden border-b border-[#D7DDD5] bg-[#F7F8F6]"
     >
-      {/* Bespoke generated sunlit botanical plaster architectural background */}
       <img
-        src="/images/bg-sunlit-plaster.jpg"
+        src="/images/v4-bg-mineral-linen.jpg"
         alt=""
         aria-hidden="true"
         loading="lazy"
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-70"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-80"
       />
 
-      <div className="relative mx-auto max-w-6xl px-6 py-20 sm:px-8 lg:py-28">
-        <ScrollReveal>
-          <div className="flex flex-col justify-between gap-4 border-b border-[#14110E]/10 pb-8 md:flex-row md:items-end">
-            <div className="max-w-xl">
-              <p className="text-xs font-semibold uppercase tracking-widest text-[#A5611E]">
-                Product walkthrough
-              </p>
-              <h2
-                id="walkthrough-heading"
-                className="font-display mt-2 text-3xl font-bold tracking-tight text-[#14110E] sm:text-[42px] sm:leading-[1.08]"
-              >
-                Watch the entire cafe flow in 48 seconds.
-              </h2>
-              <p className="mt-3 text-[15px] leading-relaxed text-[#5C534A]">
-                Tap any timestamp on the left to jump straight to that screen.
-              </p>
-            </div>
-            <div className="flex flex-col items-start gap-2 md:items-end">
-              <HandwrittenSideNote text="48 sec · sound on!" direction="down-left" className="hidden md:inline-flex" />
-              <button
-                type="button"
-                onClick={() => setShowScript((v) => !v)}
-                aria-expanded={showScript}
-                className="text-sm font-semibold text-[#14110E] underline decoration-[#C87A2B] decoration-2 underline-offset-4 transition hover:text-[#A5611E]"
-              >
-                {showScript ? 'Hide text transcript' : 'Read text transcript'}
-              </button>
-            </div>
+      <div className="relative mx-auto max-w-6xl px-6 py-20 sm:px-8 lg:py-24">
+        <div className="flex flex-col justify-between gap-4 border-b border-[#D7DDD5] pb-8 md:flex-row md:items-end">
+          <div className="max-w-2xl">
+            <p className="text-[13px] font-medium text-[#465850]">
+              Product walkthrough
+            </p>
+            <h2
+              id="walkthrough-heading"
+              className="font-editorial mt-2 text-4xl font-normal tracking-tight text-[#0D241C] sm:text-5xl"
+            >
+              See the full walk-in loop in 48 seconds.
+            </h2>
+            <p className="mt-3 text-[15px] leading-relaxed text-[#465850]">
+              Select any chapter to jump straight to that step, whether you run a salon, cafe, spa, boutique, or clinic.
+            </p>
           </div>
-        </ScrollReveal>
 
-        {/* Asymmetric 12-column Studio Cinema Layout with Padded Mat Frame & Peeking Baby Duckling */}
-        <div className="mt-10 grid grid-cols-1 items-end gap-8 lg:grid-cols-12 lg:gap-10">
-          {/* Left 4 cols: Clean Interactive Chapter Rail */}
-          <ScrollReveal delayMs={60} className="order-2 lg:order-1 lg:col-span-4">
-            <div className="rounded-2xl border border-[#14110E]/10 bg-white/90 p-2 shadow-[0_20px_50px_-30px_rgba(20,17,14,0.18)] backdrop-blur-sm">
-              <ol className="divide-y divide-[#14110E]/10">
-                {CHAPTERS.map((ch) => {
-                  const active = activeChapter.id === ch.id;
-                  return (
-                    <li key={ch.id}>
-                      <button
-                        type="button"
-                        onClick={() => seekTo(ch.time)}
-                        className={`group relative flex w-full items-start gap-3.5 rounded-xl px-3.5 py-3.5 text-left transition ${
-                          active ? 'bg-[#FDF4E8]' : 'hover:bg-[#F3EDE3]/60'
-                        }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`absolute bottom-2 left-0 top-2 w-[3px] rounded-full transition ${
-                            active ? 'bg-[#C87A2B]' : 'bg-transparent group-hover:bg-[#14110E]/20'
-                          }`}
-                        />
-                        <span
-                          className={`tabular-nums mt-0.5 rounded-md px-1.5 py-0.5 text-[11px] font-bold ${
-                            active ? 'bg-[#C87A2B] text-white' : 'bg-[#F3EDE3] text-[#5C534A]'
-                          }`}
-                        >
-                          {ch.timestamp}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold leading-snug text-[#14110E]">
-                            {ch.title}
-                          </p>
-                          <p className="mt-1 text-xs leading-relaxed text-[#5C534A]">
-                            {ch.detail}
-                          </p>
-                        </div>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ol>
-            </div>
-          </ScrollReveal>
-
-          {/* Right 8 cols: Peeking Duckling + Studio-Padded Cinema Video Player */}
-          <ScrollReveal delayMs={130} className="order-1 lg:order-2 lg:col-span-8">
-            <div className="relative">
-              {/* Cute living side character peeking snugly right over the top-right edge of the cinema frame */}
-              <div className="relative z-10 mx-auto -mb-2.5 w-60 sm:ml-auto sm:mr-10">
-                <PeekingCardBuddy
-                  character="duck"
-                  mood={isPlaying ? 'excited' : 'happy'}
-                  bubbleText={isPlaying ? 'Look at this!' : 'Press play!'}
-                  burstKey={duckBurst}
-                  className="h-[96px]"
-                />
-              </div>
-
-              {/* Generous Padded White Studio Gallery Mat Frame */}
-              <div className="tb-gallery-frame relative">
-                <div className="group relative overflow-hidden rounded-xl bg-[#14110E]">
-                  <div className="relative aspect-video w-full">
-                    <video
-                      ref={videoRef}
-                      poster="/images/studio-video-poster.jpg"
-                      preload="metadata"
-                      playsInline
-                      onLoadedMetadata={(e) => {
-                        if (e.currentTarget.duration) setDuration(e.currentTarget.duration);
-                      }}
-                      onPlay={() => setIsPlaying(true)}
-                      onPause={() => setIsPlaying(false)}
-                      onEnded={() => setIsPlaying(false)}
-                      onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-                      onClick={togglePlay}
-                      className="h-full w-full cursor-pointer object-cover"
-                      aria-label="TableBack 48-second product walkthrough video"
-                    >
-                      <source src="/videos/tableback-guide.mp4" type="video/mp4" />
-                      Your browser does not support video playback. Use the transcript link to read the walkthrough.
-                    </video>
-
-                    {/* Clean studio poster play trigger over our bespoke travertine + brass QR standee poster */}
-                    {!isPlaying && (
-                      <button
-                        type="button"
-                        onClick={togglePlay}
-                        aria-label="Play 48-second TableBack product film"
-                        className="absolute inset-0 flex flex-col justify-between p-3.5 text-left transition sm:p-7"
-                        style={{
-                          background:
-                            'linear-gradient(180deg, rgba(20,17,14,0.12) 0%, rgba(20,17,14,0.18) 55%, rgba(20,17,14,0.86) 100%)',
-                        }}
-                      >
-                        <div className="flex justify-start">
-                          <span className="tabular-nums rounded-full bg-[#14110E]/75 px-2.5 py-0.5 text-[10px] font-semibold text-[#FBF9F5] backdrop-blur-sm sm:px-3 sm:py-1 sm:text-xs">
-                            0:48 &middot; Full HD Walkthrough
-                          </span>
-                        </div>
-
-                        <div className="flex items-end justify-between gap-3 sm:gap-4">
-                          <div className="min-w-0">
-                            <p className="font-display text-base font-bold leading-snug text-[#FBF9F5] sm:text-3xl sm:leading-tight">
-                              From table scan to repeat regular.
-                            </p>
-                            <p className="mt-1 hidden text-sm text-[#E5DDD0] sm:block">
-                              Watch the guest pass, 3-second Counter Mode, and WhatsApp reminders.
-                            </p>
-                          </div>
-                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#C87A2B] text-white shadow-xl ring-4 ring-white/25 transition duration-200 group-hover:scale-105 group-hover:bg-[#A5611E] sm:h-14 sm:w-14">
-                            <Play className="ml-0.5 h-4 w-4 fill-current sm:h-5 sm:w-5" strokeWidth={1.75} />
-                          </span>
-                        </div>
-                      </button>
-                    )}
-
-                    {/* Floating Cinema Controls while playing */}
-                    {isPlaying && (
-                      <div
-                        className="absolute inset-x-0 bottom-0 px-4 pb-3.5 pt-8"
-                        style={{
-                          background:
-                            'linear-gradient(to top, rgba(20,17,14,0.92) 0%, rgba(20,17,14,0.45) 60%, rgba(20,17,14,0) 100%)',
-                        }}
-                      >
-                        <div
-                          role="slider"
-                          aria-label="Video playback progress"
-                          aria-valuemin={0}
-                          aria-valuemax={Math.round(duration)}
-                          aria-valuenow={Math.round(currentTime)}
-                          tabIndex={0}
-                          onClick={(e) => {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                            seekTo(ratio * duration);
-                          }}
-                          className="mb-3 h-1.5 w-full cursor-pointer overflow-hidden rounded-full bg-white/25"
-                        >
-                          <div
-                            className="h-full bg-[#F2B872] transition-[width] duration-150"
-                            style={{ width: `${progressPct}%` }}
-                          />
-                        </div>
-                        <div className="flex items-center justify-between text-xs text-[#FBF9F5]">
-                          <div className="flex items-center gap-2.5">
-                            <button
-                              type="button"
-                              onClick={togglePlay}
-                              aria-label="Pause walkthrough"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/15 transition hover:bg-white/25"
-                            >
-                              <Pause className="h-3.5 w-3.5" strokeWidth={2} />
-                            </button>
-                            <span className="tabular-nums font-semibold">
-                              0:{String(Math.floor(currentTime)).padStart(2, '0')} / 0:{String(Math.round(duration)).padStart(2, '0')}
-                            </span>
-                            <span className="hidden text-[#DDD4C8] sm:inline">
-                              {activeChapter.title}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={toggleMute}
-                              aria-label={isMuted ? 'Unmute audio' : 'Mute audio'}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/15 transition hover:bg-white/25"
-                            >
-                              {isMuted ? (
-                                <VolumeX className="h-3.5 w-3.5 text-[#F2B872]" strokeWidth={2} />
-                              ) : (
-                                <Volume2 className="h-3.5 w-3.5" strokeWidth={2} />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => seekTo(0)}
-                              aria-label="Replay walkthrough"
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/15 transition hover:bg-white/25"
-                            >
-                              <RotateCcw className="h-3.5 w-3.5" strokeWidth={2} />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </ScrollReveal>
+          <button
+            type="button"
+            onClick={() => setShowTranscript((prev) => !prev)}
+            aria-expanded={showTranscript}
+            aria-controls="walkthrough-transcript"
+            className="shrink-0 self-start text-[14px] font-semibold text-[#0D241C] underline decoration-[#D94F2A] decoration-2 underline-offset-4 transition hover:text-[#BC3F1E] md:self-auto"
+          >
+            {showTranscript ? 'Hide text transcript' : 'Read text transcript'}
+          </button>
         </div>
 
-        {/* Collapsible Transcript */}
-        {showScript && (
-          <div className="mt-8 rounded-2xl border border-[#14110E]/10 bg-white/95 p-6 text-sm leading-relaxed text-[#5C534A] shadow-sm">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="mt-10 grid grid-cols-1 items-start gap-8 lg:grid-cols-12 lg:gap-10">
+          <div className="order-2 lg:order-1 lg:col-span-4">
+            <ol className="divide-y divide-[#D7DDD5] rounded-xl border border-[#D7DDD5] bg-white/95 p-1.5">
+              {CHAPTERS.map((chapter) => {
+                const isActive = activeChapter.id === chapter.id;
+                return (
+                  <li key={chapter.id}>
+                    <button
+                      type="button"
+                      onClick={() => seekTo(chapter.time)}
+                      className={`relative flex w-full items-start gap-3.5 rounded-lg px-3.5 py-3.5 text-left transition active:scale-[0.99] ${
+                        isActive ? 'bg-[#EEF1EC]' : 'hover:bg-[#F7F8F6]'
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`absolute bottom-2.5 left-0 top-2.5 w-[3px] rounded-full transition ${
+                          isActive ? 'bg-[#D94F2A]' : 'bg-transparent'
+                        }`}
+                      />
+                      <span
+                        className={`tabular-nums mt-0.5 shrink-0 rounded-md px-1.5 py-0.5 text-[12px] font-semibold ${
+                          isActive
+                            ? 'bg-[#0D241C] text-white'
+                            : 'bg-[#EEF1EC] text-[#465850]'
+                        }`}
+                      >
+                        {chapter.timestamp}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[14px] font-semibold leading-snug text-[#0D241C]">
+                          {chapter.title}
+                        </p>
+                        <p className="mt-1 text-[13px] leading-relaxed text-[#465850]">
+                          {chapter.detail}
+                        </p>
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+
+          <div className="order-1 lg:order-2 lg:col-span-8">
+            <div className="rounded-xl border border-[#D7DDD5] bg-white p-2.5 sm:p-3">
+              <div className="group relative overflow-hidden rounded-lg bg-[#0D241C]">
+                <div className="relative aspect-video w-full">
+                  <video
+                    ref={videoRef}
+                    poster="/images/v4-video-poster.jpg"
+                    preload="none"
+                    playsInline
+                    onLoadedMetadata={(e) => {
+                      if (Number.isFinite(e.currentTarget.duration) && e.currentTarget.duration > 0) {
+                        setDuration(e.currentTarget.duration);
+                      }
+                    }}
+                    onPlay={() => setIsPlaying(true)}
+                    onPause={() => setIsPlaying(false)}
+                    onEnded={() => setIsPlaying(false)}
+                    onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                    onClick={togglePlay}
+                    aria-label="TableBack 48-second product walkthrough video"
+                    aria-describedby="walkthrough-transcript-note"
+                    className="h-full w-full cursor-pointer object-cover"
+                  >
+                    <source src="/videos/tableback-guide.mp4" type="video/mp4" />
+                  </video>
+
+                  {!isPlaying && (
+                    <button
+                      type="button"
+                      onClick={togglePlay}
+                      aria-label="Play 48-second TableBack product walkthrough"
+                      className="absolute inset-0 flex flex-col justify-between p-4 text-left transition sm:p-6"
+                      style={{
+                        background:
+                          'linear-gradient(180deg, rgba(13,36,28,0.14) 0%, rgba(13,36,28,0.22) 52%, rgba(13,36,28,0.86) 100%)',
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="tabular-nums rounded-md bg-[#0D241C]/80 px-2.5 py-1 text-[12px] font-medium text-[#F7F8F6] backdrop-blur-sm">
+                          {formatClock(duration)} walkthrough
+                        </span>
+                      </div>
+
+                      <div className="flex items-end justify-between gap-4">
+                        <div className="min-w-0">
+                          <p className="font-editorial text-2xl font-normal leading-tight text-white sm:text-3xl">
+                            From counter scan to repeat customer.
+                          </p>
+                          <p className="mt-1 hidden text-[14px] text-[#DCE4DF] sm:block">
+                            Watch the browser pass, 3-second Counter Mode, and WhatsApp follow-ups.
+                          </p>
+                        </div>
+                        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#D94F2A] text-white transition group-hover:bg-[#BC3F1E] sm:h-14 sm:w-14">
+                          <Play className="ml-0.5 h-5 w-5 fill-current" strokeWidth={1.75} />
+                        </span>
+                      </div>
+                    </button>
+                  )}
+
+                  {isPlaying && (
+                    <div
+                      className="absolute inset-x-0 bottom-0 px-4 pb-3.5 pt-10"
+                      style={{
+                        background:
+                          'linear-gradient(to top, rgba(13,36,28,0.94) 0%, rgba(13,36,28,0.5) 60%, rgba(13,36,28,0) 100%)',
+                      }}
+                    >
+                      <div
+                        role="slider"
+                        aria-label="Video playback progress"
+                        aria-valuemin={0}
+                        aria-valuemax={Math.round(duration)}
+                        aria-valuenow={Math.round(currentTime)}
+                        tabIndex={0}
+                        onKeyDown={handleScrubberKeyDown}
+                        onClick={(e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                          seekTo(ratio * duration);
+                        }}
+                        className="mb-3 h-1.5 w-full cursor-pointer overflow-hidden rounded-full bg-white/25"
+                      >
+                        <div
+                          className="h-full bg-[#D94F2A] transition-[width] duration-150 motion-reduce:transition-none"
+                          style={{ width: `${progressPct}%` }}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 text-[12px] text-white">
+                        <div className="flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={togglePlay}
+                            aria-label="Pause walkthrough"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/15 transition hover:bg-white/25 active:scale-[0.96]"
+                          >
+                            <Pause className="h-3.5 w-3.5" strokeWidth={2} />
+                          </button>
+                          <span className="tabular-nums font-semibold">
+                            {formatClock(currentTime)} / {formatClock(duration)}
+                          </span>
+                          <span className="hidden text-[#DCE4DF] sm:inline">
+                            {activeChapter.title}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={toggleMute}
+                            aria-label={isMuted ? 'Unmute video' : 'Mute video'}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/15 transition hover:bg-white/25 active:scale-[0.96]"
+                          >
+                            {isMuted ? (
+                              <VolumeX className="h-3.5 w-3.5 text-[#FDE5DD]" strokeWidth={2} />
+                            ) : (
+                              <Volume2 className="h-3.5 w-3.5" strokeWidth={2} />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => seekTo(0)}
+                            aria-label="Replay walkthrough"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/15 transition hover:bg-white/25 active:scale-[0.96]"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" strokeWidth={2} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <p
+                id="walkthrough-transcript-note"
+                className="mt-2.5 flex items-center justify-between gap-2 px-1 text-[12px] text-[#465850]"
+              >
+                <span>Currently showing: {activeChapter.title}</span>
+                <button
+                  type="button"
+                  onClick={() => setShowTranscript((prev) => !prev)}
+                  className="font-medium text-[#0D241C] underline decoration-[#D7DDD5] underline-offset-4 hover:decoration-[#D94F2A]"
+                >
+                  {showTranscript ? 'Close transcript' : 'Transcript'}
+                </button>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {showTranscript && (
+          <div
+            id="walkthrough-transcript"
+            className="mt-8 rounded-xl border border-[#D7DDD5] bg-white p-6 text-[14px] leading-relaxed text-[#465850]"
+          >
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               <p>
-                <strong className="text-[#14110E]">0:00 Problem:</strong> First-time cafe guests pay and walk out. Without their phone number or birthday, most never come back.
+                <strong className="text-[#0D241C]">0:00 Why customers disappear:</strong> Walk-in clients pay on UPI and leave. Without a phone number or birthday, you have no way to invite them back.
               </p>
               <p>
-                <strong className="text-[#14110E]">0:07 Table QR scan:</strong> Guests scan your printed table standee with their regular phone camera, type their name, mobile number, and birthday, and receive a browser reward pass in 20 seconds with no app download.
+                <strong className="text-[#0D241C]">0:07 20-sec QR scan:</strong> Guests point their regular camera at your standee, enter their name, mobile number, and birthday, and receive a browser loyalty pass with zero app install.
               </p>
               <p>
-                <strong className="text-[#14110E]">0:15 Counter Mode:</strong> Counter staff sign in using a separate Staff PIN on any phone or the Android counter app, scan the guest pass, apply the offer, and add a digital visit stamp in 3 seconds.
+                <strong className="text-[#0D241C]">0:15 Counter Mode redeem:</strong> Staff open Counter Mode with a separate Staff PIN on any phone or the Android counter APK, verify the code, and add a stamp in 3 seconds.
               </p>
               <p>
-                <strong className="text-[#14110E]">0:24 Automated outreach &amp; plans:</strong> TableBack sends WhatsApp birthday invites 7 days early and on the day itself, festival promos for Diwali or Holi, and 30-day win-back reminders using official Meta WhatsApp Cloud credits bundled inside ₹500 (750 msgs), ₹1,000 (1,750 msgs), or ₹2,000 (3,700 msgs) prepaid monthly plans.
+                <strong className="text-[#0D241C]">0:24 WhatsApp and flat plans:</strong> Birthdays, festivals, and 30-day win-backs send over official Meta WhatsApp Cloud credits bundled inside Starter (₹500, 750 msgs), Growth (₹1,000, 1,750 msgs), or Pro (₹2,000, 3,700 msgs).
               </p>
             </div>
           </div>

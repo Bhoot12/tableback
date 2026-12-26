@@ -114,7 +114,7 @@ export const PeekingCardBuddy: React.FC<PeekingCardBuddyProps> = ({
           vx: (Math.random() - 0.5) * 58,
           vy: -36 - Math.random() * 44,
           size: isHeart ? 6.5 + Math.random() * 2.5 : 5.5 + Math.random() * 2.5,
-          color: isHeart ? '#D66D5E' : '#C89A4A',
+          color: isHeart ? '#D66D5E' : '#D94F2A',
           life: 0,
           maxLife: 0.9 + Math.random() * 0.45,
         });
@@ -194,9 +194,9 @@ export const PeekingCardBuddy: React.FC<PeekingCardBuddyProps> = ({
         const bx = Math.min(cssW - 68, cx + 84);
         const by = Math.max(32, cssH * 0.56);
         drawSpeechPill(ctx, bx, by, msg, {
-          bg: useJoy ? '#EAF3EE' : '#FFFFFF',
-          color: useJoy ? '#2D6A4F' : '#1F1A17',
-          border: useJoy ? 'rgba(45, 106, 79, 0.35)' : '#E6DFD3',
+          bg: useJoy ? '#E8F6EE' : '#FFFFFF',
+          color: useJoy ? '#146C43' : '#0D241C',
+          border: useJoy ? 'rgba(20, 108, 67, 0.35)' : '#D7DDD5',
           alpha: 0.98,
           scale: 1,
         });

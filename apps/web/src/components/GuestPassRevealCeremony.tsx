@@ -118,7 +118,7 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
     ro.observe(host);
 
     const particles: BurstParticle[] = [];
-    const palette = ['#B58A42', '#2D6A4F', '#C46752', '#1F1A17', '#E5878A', '#E8C57B'];
+    const palette = ['#D94F2A', '#146C43', '#0D241C', '#E8A87C', '#2E7D6F', '#E5C687'];
 
     const spawnBurst = (cx: number, cy: number, confettiN: number, emoteN: number) => {
       for (let i = 0; i < confettiN; i++) {
@@ -154,7 +154,7 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
           vRot: (Math.random() - 0.5) * 2.2,
           flip: 0,
           vFlip: 0,
-          color: pick === 'heart' ? '#D66D5E' : pick === 'note' ? '#2D6A4F' : '#C89A4A',
+          color: pick === 'heart' ? '#D66D5E' : pick === 'note' ? '#146C43' : '#D94F2A',
           life: 0,
           maxLife: 1.15 + Math.random() * 0.55,
         });
@@ -186,7 +186,7 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
 
       // Ticket shadow
       ctx.save();
-      ctx.shadowColor = 'rgba(31, 26, 23, 0.2)';
+      ctx.shadowColor = 'rgba(13, 36, 28, 0.18)';
       ctx.shadowBlur = 22;
       ctx.shadowOffsetY = 10;
       drawRoundedRectPath(ctx, -tw / 2, -th / 2, tw, th, 14);
@@ -199,16 +199,16 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
       ctx.clip();
 
       // Header band
-      ctx.fillStyle = '#F7F1E3';
+      ctx.fillStyle = '#EEF1EC';
       ctx.fillRect(-tw / 2, -th / 2, tw, 38);
-      ctx.strokeStyle = '#E6DFD3';
+      ctx.strokeStyle = '#D7DDD5';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(-tw / 2, -th / 2 + 38);
       ctx.lineTo(tw / 2, -th / 2 + 38);
       ctx.stroke();
 
-      ctx.fillStyle = '#966F2F';
+      ctx.fillStyle = '#BC3F1E';
       ctx.font = '700 9.5px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
@@ -216,24 +216,24 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
       ctx.fillText(cleanCafe, -tw / 2 + 14, -th / 2 + 19);
 
       // Offer title
-      ctx.fillStyle = '#1F1A17';
-      ctx.font = '700 24px "Fraunces", Georgia, serif';
+      ctx.fillStyle = '#0D241C';
+      ctx.font = '400 26px "Instrument Serif", Georgia, serif';
       ctx.fillText(offerLabel.slice(0, 14), -tw / 2 + 14, -th / 2 + 65);
 
       if (firstName) {
-        ctx.fillStyle = '#6B6056';
+        ctx.fillStyle = '#465850';
         ctx.font = '600 9.5px "Plus Jakarta Sans", system-ui, sans-serif';
         ctx.fillText(`For ${firstName}`, -tw / 2 + 14, -th / 2 + 87);
       }
 
       // Code pill
       drawRoundedRectPath(ctx, -tw / 2 + 14, th / 2 - 42, 82, 22, 6);
-      ctx.fillStyle = '#FAF7F2';
+      ctx.fillStyle = '#F6F8F7';
       ctx.fill();
-      ctx.strokeStyle = '#E6DFD3';
+      ctx.strokeStyle = '#D7DDD5';
       ctx.lineWidth = 1;
       ctx.stroke();
-      ctx.fillStyle = '#1F1A17';
+      ctx.fillStyle = '#0D241C';
       ctx.font = '700 10px "Plus Jakarta Sans", system-ui, sans-serif';
       ctx.fillText(couponCode, -tw / 2 + 22, th / 2 - 31);
 
@@ -242,9 +242,9 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
       const qy = -th / 2 + 48;
       const qs = 52;
       drawRoundedRectPath(ctx, qx, qy, qs, qs, 7);
-      ctx.fillStyle = '#FAF7F2';
+      ctx.fillStyle = '#F6F8F7';
       ctx.fill();
-      ctx.strokeStyle = '#E6DFD3';
+      ctx.strokeStyle = '#D7DDD5';
       ctx.lineWidth = 1;
       ctx.stroke();
 
@@ -252,30 +252,30 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
       const ox = qx + 4.5;
       const oy = qy + 4.5;
       const finder = (fx: number, fy: number) => {
-        ctx.fillStyle = '#1F1A17';
+        ctx.fillStyle = '#0D241C';
         ctx.fillRect(fx, fy, c * 3, c * 3);
         ctx.fillStyle = '#FFFFFF';
         ctx.fillRect(fx + c * 0.55, fy + c * 0.55, c * 1.9, c * 1.9);
-        ctx.fillStyle = '#1F1A17';
+        ctx.fillStyle = '#0D241C';
         ctx.fillRect(fx + c, fy + c, c, c);
       };
       finder(ox, oy);
       finder(ox + c * 7.5, oy);
       finder(ox, oy + c * 7.5);
-      ctx.fillStyle = '#1F1A17';
+      ctx.fillStyle = '#0D241C';
       [
         [4, 1], [5, 0], [5, 2], [4, 4], [5, 5], [6, 4], [7, 5],
         [1, 5], [2, 4], [3, 6], [5, 7], [6, 7], [8, 5], [9, 6],
         [4, 8], [5, 9], [7, 8], [8, 8], [9, 9], [6, 10], [8, 10],
       ].forEach(([dx, dy]) => ctx.fillRect(ox + dx * c, oy + dy * c, c - 0.6, c - 0.6));
 
-      // Diagonal gold foil sweep
+      // Diagonal light foil sweep
       if (sheenProg > 0 && sheenProg < 1) {
         const sx = -tw * 0.8 + sheenProg * tw * 1.8;
         const g = ctx.createLinearGradient(sx - 36, -th / 2, sx + 36, th / 2);
-        g.addColorStop(0, 'rgba(255,248,225,0)');
-        g.addColorStop(0.5, 'rgba(255,244,205,0.72)');
-        g.addColorStop(1, 'rgba(255,248,225,0)');
+        g.addColorStop(0, 'rgba(246,248,247,0)');
+        g.addColorStop(0.5, 'rgba(255,255,255,0.72)');
+        g.addColorStop(1, 'rgba(246,248,247,0)');
         ctx.fillStyle = g;
         ctx.fillRect(-tw / 2, -th / 2, tw, th);
       }
@@ -283,7 +283,7 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
 
       // Border
       drawRoundedRectPath(ctx, -tw / 2, -th / 2, tw, th, 14);
-      ctx.strokeStyle = '#1F1A17';
+      ctx.strokeStyle = '#0D241C';
       ctx.lineWidth = 2.2;
       ctx.stroke();
 
@@ -295,7 +295,7 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
           const rp = sp / 0.72;
           ctx.save();
           ctx.translate(18, 22);
-          ctx.strokeStyle = `rgba(181,138,66,${(1 - rp) * 0.6})`;
+          ctx.strokeStyle = `rgba(217,79,42,${(1 - rp) * 0.6})`;
           ctx.lineWidth = 2.2 * (1 - rp) + 0.6;
           ctx.beginPath();
           ctx.arc(0, 0, 14 + rp * 44, 0, Math.PI * 2);
@@ -308,17 +308,17 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
         ctx.scale(sc, sc);
         ctx.globalAlpha = Math.min(1, sp * 2.2);
         drawRoundedRectPath(ctx, -44, -15, 88, 30, 6);
-        ctx.fillStyle = 'rgba(250,247,242,0.98)';
+        ctx.fillStyle = 'rgba(246,248,247,0.98)';
         ctx.fill();
         ctx.lineWidth = 2.4;
-        ctx.strokeStyle = '#2D6A4F';
+        ctx.strokeStyle = '#146C43';
         ctx.stroke();
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#2D6A4F';
+        ctx.fillStyle = '#146C43';
         ctx.font = '800 11.5px "Plus Jakarta Sans", system-ui, sans-serif';
         ctx.fillText('READY', 0, -3.5);
-        ctx.fillStyle = '#966F2F';
+        ctx.fillStyle = '#BC3F1E';
         ctx.font = '700 6px "Plus Jakarta Sans", system-ui, sans-serif';
         ctx.fillText('PASS UNLOCKED', 0, 7.5);
         ctx.restore();
@@ -402,11 +402,11 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
         spawnBurst(cx + (Math.random() - 0.5) * 140, 165, 0, 2);
       }
 
-      // Warm radial glow behind center stage
+      // Soft radial glow behind center stage
       const glowR = t >= SEAL_POP ? 158 : 120;
       const bgGlow = ctx.createRadialGradient(cx, 175, 10, cx, 175, glowR);
-      bgGlow.addColorStop(0, t >= STAMP_AT ? 'rgba(200, 154, 74, 0.24)' : 'rgba(200, 154, 74, 0.13)');
-      bgGlow.addColorStop(1, 'rgba(250, 247, 242, 0)');
+      bgGlow.addColorStop(0, t >= STAMP_AT ? 'rgba(217, 79, 42, 0.16)' : 'rgba(20, 108, 67, 0.11)');
+      bgGlow.addColorStop(1, 'rgba(246, 248, 247, 0)');
       ctx.fillStyle = bgGlow;
       ctx.beginPath();
       ctx.arc(cx, 175, glowR, 0, Math.PI * 2);
@@ -420,17 +420,17 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
         ctx.rotate(envWiggle);
 
         // Soft floor shadow
-        ctx.fillStyle = 'rgba(59, 47, 38, 0.14)';
+        ctx.fillStyle = 'rgba(13, 36, 28, 0.13)';
         ctx.beginPath();
         ctx.ellipse(0, envH * 0.5 + 10, envW * 0.44, 8, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Back wall of cream linen envelope
+        // Back wall of mineral linen envelope
         drawRoundedRectPath(ctx, -envW / 2, -envH / 2, envW, envH, 14);
-        ctx.fillStyle = '#EFE7D8';
+        ctx.fillStyle = '#E4EAE6';
         ctx.fill();
         ctx.lineWidth = 1.6;
-        ctx.strokeStyle = '#D5C7B0';
+        ctx.strokeStyle = '#C6D0CA';
         ctx.stroke();
 
         // Open top flap (drawn behind ticket once flipped past midpoint!)
@@ -441,9 +441,9 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
           ctx.lineTo(0, -envH / 2 - openH);
           ctx.lineTo(envW / 2 - 4, -envH / 2 + 2);
           ctx.closePath();
-          ctx.fillStyle = '#E8DEC9';
+          ctx.fillStyle = '#DCE3DF';
           ctx.fill();
-          ctx.strokeStyle = '#D5C7B0';
+          ctx.strokeStyle = '#C6D0CA';
           ctx.lineWidth = 1.4;
           ctx.stroke();
         }
@@ -529,9 +529,9 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
         ctx.lineTo(-envW / 2 + 12, envH / 2);
         ctx.quadraticCurveTo(-envW / 2, envH / 2, -envW / 2, envH / 2 - 12);
         ctx.closePath();
-        ctx.fillStyle = '#FAF7F2';
+        ctx.fillStyle = '#F6F8F7';
         ctx.fill();
-        ctx.strokeStyle = '#D8CBB6';
+        ctx.strokeStyle = '#C6D0CA';
         ctx.lineWidth = 1.6;
         ctx.stroke();
 
@@ -540,7 +540,7 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
         ctx.moveTo(-envW / 2 + 8, envH / 2 - 4);
         ctx.lineTo(0, -4);
         ctx.lineTo(envW / 2 - 8, envH / 2 - 4);
-        ctx.strokeStyle = 'rgba(181, 138, 66, 0.25)';
+        ctx.strokeStyle = 'rgba(13, 36, 28, 0.16)';
         ctx.lineWidth = 1.2;
         ctx.stroke();
 
@@ -552,14 +552,14 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
           ctx.lineTo(0, -envH / 2 + closeH);
           ctx.lineTo(envW / 2 - 4, -envH / 2 + 2);
           ctx.closePath();
-          ctx.fillStyle = '#F5EFE4';
+          ctx.fillStyle = '#EEF1EC';
           ctx.fill();
-          ctx.strokeStyle = '#D5C7B0';
+          ctx.strokeStyle = '#C6D0CA';
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
 
-        // Brushed-brass wax seal (pulses before popping cleanly at SEAL_POP!)
+        // Vermilion wax seal (pulses before popping cleanly at SEAL_POP!)
         if (t < SEAL_POP + 0.22) {
           const popP = t < SEAL_POP ? 0 : (t - SEAL_POP) / 0.22;
           const sealScale = t < SEAL_POP ? 1 + Math.sin(t * 10) * 0.05 : 1 + popP * 0.65;
@@ -569,17 +569,17 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
           ctx.globalAlpha = envAlpha * (1 - popP);
           ctx.beginPath();
           ctx.arc(0, 0, 21, 0, Math.PI * 2);
-          ctx.fillStyle = '#B58A42';
+          ctx.fillStyle = '#D94F2A';
           ctx.fill();
           ctx.lineWidth = 2;
-          ctx.strokeStyle = '#8F6828';
+          ctx.strokeStyle = '#BC3F1E';
           ctx.stroke();
           ctx.beginPath();
           ctx.arc(0, 0, 15.5, 0, Math.PI * 2);
-          ctx.strokeStyle = '#F3DFBE';
+          ctx.strokeStyle = '#FDF0EB';
           ctx.lineWidth = 1.1;
           ctx.stroke();
-          drawSparkleStar(ctx, 8.5, '#FAF7F2');
+          drawSparkleStar(ctx, 8.5, '#F6F8F7');
           ctx.restore();
         }
         ctx.restore();
@@ -595,7 +595,7 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
         const duckHop = isJoyCrew ? Math.abs(Math.sin(t * 6.0 + 1.4)) * 14 + tapArc * 26 : 0;
 
         // Ground shadows
-        ctx.fillStyle = 'rgba(59, 47, 38, 0.14)';
+        ctx.fillStyle = 'rgba(13, 36, 28, 0.13)';
         ctx.beginPath();
         ctx.ellipse(pupX, groundY + 1, 34, 5.5, 0, 0, Math.PI * 2);
         ctx.fill();
@@ -632,17 +632,17 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
           const a = Math.min(1, (t - 0.35) * 4, (SEAL_POP - t) * 4);
           drawSpeechPill(ctx, cx, 78, firstName ? `For ${firstName}!` : 'Special treat!', {
             bg: '#FFFFFF',
-            color: '#966F2F',
-            border: '#B58A42',
+            color: '#BC3F1E',
+            border: '#D94F2A',
             alpha: Math.max(0, a),
             scale: 0.9 + Math.max(0, a) * 0.1,
           });
         } else if (t >= STAMP_AT + 0.15) {
           const a = Math.min(1, (t - (STAMP_AT + 0.15)) * 4);
           drawSpeechPill(ctx, cx, 42, 'Your QR pass is ready!', {
-            bg: '#EAF3EE',
-            color: '#2D6A4F',
-            border: 'rgba(45, 106, 79, 0.35)',
+            bg: '#E8F6EE',
+            color: '#146C43',
+            border: 'rgba(20, 108, 67, 0.35)',
             alpha: a,
             scale: 0.92 + a * 0.08,
           });
@@ -720,7 +720,7 @@ export const GuestPassRevealCeremony: React.FC<GuestPassRevealCeremonyProps> = (
     >
       <canvas ref={canvasRef} className="block h-full w-full" />
       {!ready && (
-        <div className="absolute inset-0 flex items-center justify-center text-xs font-medium text-[#6B6056]">
+        <div className="absolute inset-0 flex items-center justify-center text-xs font-medium text-[#465850]">
           Unsealing your reward pass…
         </div>
       )}

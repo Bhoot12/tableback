@@ -1,25 +1,26 @@
-# TableBack Design System — Warm Tactile Cafe Editorial
+# TableBack Design System — Porcelain Mineral & Deep Botanical Spruce
 
-Unified across Landing (`/`), Guest Pass (`/q/:slug`), Owner Dashboard (`/dashboard`), Staff Counter Mode (`/c/:slug/cashier`), and Founder Admin (`/admin`).
+Unified across Landing (`/`), Guest Pass (`/q/:slug`), Owner Dashboard (`/dashboard`), Staff Counter Mode (`/c/:slug/cashier`), Animation Studio (`/preview-animation`), and Founder HQ Admin (`/admin`).
 
 ## Palette
-- **Canvas:** `#FAF7F2` (warm cream paper)
-- **Surface:** `#FFFFFF` (hairline bordered cards, `1px solid #E6DFD3`)
-- **Inset / Linen:** `#F3EEE5`
-- **Primary Ink:** `#1F1A17` (deep espresso)
-- **Muted Ink:** `#6B6056` (warm slate, ≥5.5:1 contrast)
-- **Primary Accent:** `#B58A42` (brushed brass/gold; hover `#966F2F`, soft `#F7F1E3`)
-- **Success / Live:** `#2D6A4F` (botanical sage; soft `#EAF3EE`)
-- **Warning:** `#B26A27` (warm ochre; soft `#FBF2E6`)
-- **Error:** `#B24334` (terracotta; soft `#FAECEA`)
+- **Canvas:** `#F6F8F7` (Porcelain Mineral)
+- **Surface / Cards:** `#FFFFFF` (hairline bordered cards, `1px solid #D7DDD5`)
+- **Inset / Soft Fill:** `#EEF1EC`
+- **Borders / Dividers:** `#D7DDD5`
+- **Primary Ink / Dark Chrome:** `#0D241C` (Deep Botanical Spruce, hover `#16382C`)
+- **Muted Text:** `#465850` (Slate Moss; subtle `#64746C`)
+- **Primary Accent:** `#D94F2A` (Signal Vermilion; hover/text `#BC3F1E`, soft `#FDF0EB`)
+- **Success / WhatsApp / Verified:** `#146C43` (WhatsApp Forest; soft `#E8F6EE`)
+- **Warning:** `#B45309` (soft `#FEF3C7`)
+- **Error / Destructive:** `#C62828` (soft `#FEECEC`)
 
 ## Typography
-- **Display Serif:** `Fraunces` (`letter-spacing: -0.02em`)
-- **Body / UI Sans:** `Plus Jakarta Sans` with `tabular-nums` for figures, codes, and INR amounts
+- **Display Serif:** `Instrument Serif` (weight 400, `letter-spacing: -0.025em`, `line-height: 1.04`)
+- **Body / UI / Tables Sans:** `Plus Jakarta Sans` with `tabular-nums` for figures, codes, and INR amounts
 
 ## Craft Principles
-- Subtle 2.8% warm paper grain overlay (`paper-grain`)
+- Subtle tactile depth via clean hairline borders (`#D7DDD5`) and spruce-tinted shadows
 - Perforated ticket styling (`ticket-pass` / `ticket-perforation`) for customer reward passes
-- Real cafe photography + owner-uploaded logos & cover photos
-- Tactile plush/felt Three.js 3D figurines with coordinated physics & `prefers-reduced-motion` support
+- Multi-vertical local business readiness (salons, cafes, spas, boutiques, restaurants, clinics, fitness, pet care)
+- Tactile `:active` scale feedback (`scale(0.97)`) and `prefers-reduced-motion` support
 - Isolated `@media print` rules for clean A5 Counter QR Standee printing

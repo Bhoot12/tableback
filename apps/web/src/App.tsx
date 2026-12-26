@@ -12,8 +12,8 @@ const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default:
 const APP_MODE = import.meta.env.VITE_APP_MODE || 'public';
 
 const PageFallback: React.FC = () => (
-  <div className="flex min-h-screen items-center justify-center bg-[#FAF7F2]">
-    <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#E6DFD3] border-t-[#B58A42]" />
+  <div className="flex min-h-screen items-center justify-center bg-[#F6F8F7]">
+    <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#D7DDD5] border-t-[#D94F2A]" />
   </div>
 );
 

@@ -307,28 +307,28 @@ export const SpotlightTour: React.FC<{
           y="0"
           width="100%"
           height="100%"
-          fill="rgba(23, 19, 16, 0.62)"
+          fill="rgba(13, 36, 28, 0.62)"
           mask="url(#tb-spotlight-mask)"
         />
       </svg>
 
-      {/* Glowing Animated Gold Focus Ring Around the Highlighted Feature */}
+      {/* Glowing Animated Vermilion Focus Ring Around the Highlighted Feature */}
       {rect && (
         <div
-          className="pointer-events-none fixed rounded-2xl border-2 border-[#D4A44E]"
+          className="pointer-events-none fixed rounded-2xl border-2 border-[#D94F2A]"
           style={{
             top: rect.top,
             left: rect.left,
             width: rect.width,
             height: rect.height,
-            boxShadow: '0 0 0 4px rgba(181, 138, 66, 0.28), 0 12px 32px rgba(0, 0, 0, 0.22)',
+            boxShadow: '0 0 0 4px rgba(217, 79, 42, 0.25), 0 12px 32px rgba(13, 36, 28, 0.24)',
             transition: 'all 320ms cubic-bezier(0.22, 1, 0.36, 1)',
           }}
         >
           {/* Subtle pulsing corner beacon */}
           <span className="absolute -right-1.5 -top-1.5 flex h-3.5 w-3.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#D4A44E] opacity-75" />
-            <span className="relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-white bg-[#B58A42]" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#D94F2A] opacity-75" />
+            <span className="relative inline-flex h-3.5 w-3.5 rounded-full border-2 border-white bg-[#D94F2A]" />
           </span>
         </div>
       )}
@@ -337,7 +337,7 @@ export const SpotlightTour: React.FC<{
       <div
         ref={popoverRef}
         onClick={(e) => e.stopPropagation()}
-        className="fixed z-[101] w-[min(336px,calc(100vw-24px))] rounded-2xl border border-[#E6DFD3] bg-white p-4 shadow-[0_22px_50px_-12px_rgba(23,19,16,0.38)]"
+        className="fixed z-[101] w-[min(336px,calc(100vw-24px))] rounded-2xl border border-[#D7DDD5] bg-white p-4 shadow-[0_22px_50px_-12px_rgba(13,36,28,0.34)]"
         style={{
           top: pos.top,
           left: pos.left,
@@ -347,39 +347,39 @@ export const SpotlightTour: React.FC<{
         {/* Directional Pointer Caret */}
         {rect && pos.placement === 'bottom' && pos.arrowLeft !== undefined && (
           <div
-            className="pointer-events-none absolute -top-2 h-3.5 w-3.5 -translate-x-1/2 rotate-45 border-l border-t border-[#E6DFD3] bg-white"
+            className="pointer-events-none absolute -top-2 h-3.5 w-3.5 -translate-x-1/2 rotate-45 border-l border-t border-[#D7DDD5] bg-white"
             style={{ left: pos.arrowLeft }}
           />
         )}
         {rect && pos.placement === 'top' && pos.arrowLeft !== undefined && (
           <div
-            className="pointer-events-none absolute -bottom-2 h-3.5 w-3.5 -translate-x-1/2 rotate-45 border-b border-r border-[#E6DFD3] bg-white"
+            className="pointer-events-none absolute -bottom-2 h-3.5 w-3.5 -translate-x-1/2 rotate-45 border-b border-r border-[#D7DDD5] bg-white"
             style={{ left: pos.arrowLeft }}
           />
         )}
         {rect && pos.placement === 'right' && pos.arrowTop !== undefined && (
           <div
-            className="pointer-events-none absolute -left-2 h-3.5 w-3.5 -translate-y-1/2 rotate-45 border-b border-l border-[#E6DFD3] bg-white"
+            className="pointer-events-none absolute -left-2 h-3.5 w-3.5 -translate-y-1/2 rotate-45 border-b border-l border-[#D7DDD5] bg-white"
             style={{ top: pos.arrowTop }}
           />
         )}
         {rect && pos.placement === 'left' && pos.arrowTop !== undefined && (
           <div
-            className="pointer-events-none absolute -right-2 h-3.5 w-3.5 -translate-y-1/2 rotate-45 border-r border-t border-[#E6DFD3] bg-white"
+            className="pointer-events-none absolute -right-2 h-3.5 w-3.5 -translate-y-1/2 rotate-45 border-r border-t border-[#D7DDD5] bg-white"
             style={{ top: pos.arrowTop }}
           />
         )}
 
         {/* Top Meta Bar */}
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F7F1E3] px-2.5 py-0.5 text-[11px] font-semibold text-[#966F2F]">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FDF0EB] px-2.5 py-0.5 text-[11px] font-semibold text-[#BC3F1E]">
             <Sparkles className="h-3 w-3" strokeWidth={2} />
             {step.badge} · {stepIdx + 1}/{steps.length}
           </span>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-[#8E8276] transition hover:bg-[#F3EEE5] hover:text-[#1F1A17]"
+            className="rounded-lg p-1 text-[#64746C] transition hover:bg-[#EEF1EC] hover:text-[#0D241C]"
             aria-label="Skip tour"
             title="Skip tour (Esc)"
           >
@@ -388,15 +388,15 @@ export const SpotlightTour: React.FC<{
         </div>
 
         {/* Concise Coachmark Copy */}
-        <h3 className="font-display mt-2.5 text-lg font-semibold leading-snug text-[#1F1A17]">
+        <h3 className="font-display mt-2.5 text-xl font-normal leading-snug text-[#0D241C]">
           {step.title}
         </h3>
-        <p className="mt-1.5 text-xs leading-relaxed text-[#6B6056]">
+        <p className="mt-1.5 text-xs leading-relaxed text-[#465850]">
           {step.body}
         </p>
 
         {/* Interactive Step Dots + Controls */}
-        <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#F0EAE0] pt-3">
+        <div className="mt-4 flex items-center justify-between gap-2 border-t border-[#EEF1EC] pt-3">
           <div className="flex items-center gap-1" role="tablist" aria-label="Tour progress">
             {steps.map((s, idx) => (
               <button
@@ -406,10 +406,10 @@ export const SpotlightTour: React.FC<{
                 aria-label={`Go to step ${idx + 1}: ${s.title}`}
                 className={`h-1.5 rounded-full transition-all ${
                   idx === stepIdx
-                    ? 'w-5 bg-[#B58A42]'
+                    ? 'w-5 bg-[#D94F2A]'
                     : idx < stepIdx
-                      ? 'w-1.5 bg-[#2D6A4F]'
-                      : 'w-1.5 bg-[#E0D7C8] hover:bg-[#C6B8A2]'
+                      ? 'w-1.5 bg-[#146C43]'
+                      : 'w-1.5 bg-[#D7DDD5] hover:bg-[#A8B7AE]'
                 }`}
               />
             ))}
@@ -420,7 +420,7 @@ export const SpotlightTour: React.FC<{
               <button
                 type="button"
                 onClick={goPrev}
-                className="inline-flex items-center gap-1 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-2.5 py-1.5 text-xs font-semibold text-[#1F1A17] transition hover:border-[#B58A42]"
+                className="inline-flex items-center gap-1 rounded-xl border border-[#D7DDD5] bg-[#F6F8F7] px-2.5 py-1.5 text-xs font-semibold text-[#0D241C] transition hover:border-[#0D241C]/40"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 Back
@@ -429,7 +429,7 @@ export const SpotlightTour: React.FC<{
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-xl px-2.5 py-1.5 text-xs font-medium text-[#6B6056] hover:text-[#1F1A17]"
+                className="rounded-xl px-2.5 py-1.5 text-xs font-medium text-[#465850] hover:text-[#0D241C]"
               >
                 Skip
               </button>

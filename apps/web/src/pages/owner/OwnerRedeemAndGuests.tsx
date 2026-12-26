@@ -418,8 +418,8 @@ export const OwnerRedeemTab: React.FC<{
     <div className="mx-auto max-w-2xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-3xl font-semibold text-[#1F1A17]">Redeem a pass</h1>
-          <p className="mt-1 text-sm text-[#6B6056]">
+          <h1 className="font-display text-3xl font-normal text-[#0D241C]">Redeem a pass</h1>
+          <p className="mt-1 text-sm text-[#465850]">
             Scan a QR pass, upload a screenshot, or search by pass code, mobile number, or guest name.
           </p>
         </div>
@@ -432,16 +432,16 @@ export const OwnerRedeemTab: React.FC<{
                 setCopiedStaff(true);
                 setTimeout(() => setCopiedStaff(false), 1800);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-white px-3 py-2 text-xs font-medium text-[#1F1A17] hover:border-[#B58A42]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7DDD5] bg-white px-3 py-2 text-xs font-medium text-[#0D241C] hover:border-[#D94F2A]"
             >
-              {copiedStaff ? <Check className="h-3.5 w-3.5 text-[#2D6A4F]" /> : <Copy className="h-3.5 w-3.5" />}
+              {copiedStaff ? <Check className="h-3.5 w-3.5 text-[#146C43]" /> : <Copy className="h-3.5 w-3.5" />}
               {copiedStaff ? 'Staff link copied' : 'Copy Staff link'}
             </button>
             <a
               href={`/c/${cafeSlug}/cashier`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-3 py-2 text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]"
+              className="inline-flex items-center gap-1 rounded-xl border border-[#D7DDD5] bg-[#F6F8F7] px-3 py-2 text-xs font-semibold text-[#0D241C] hover:border-[#D94F2A]"
             >
               Staff Mode
               <ExternalLink className="h-3.5 w-3.5" />
@@ -454,23 +454,23 @@ export const OwnerRedeemTab: React.FC<{
       <div data-tour="redeem-box" className="tb-card p-6">
         {cameraActive ? (
           <div className="space-y-3">
-            <div className="relative overflow-hidden rounded-2xl border-2 border-[#E6DFD3] bg-[#1F1A17]">
+            <div className="relative overflow-hidden rounded-2xl border-2 border-[#D7DDD5] bg-[#0D241C]">
               <video ref={videoRef} playsInline muted className="h-64 w-full object-cover" />
               <canvas ref={canvasRef} className="hidden" />
               <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                 <div className="relative h-44 w-44 rounded-2xl border border-white/25">
-                  <span className="absolute -left-0.5 -top-0.5 h-6 w-6 rounded-tl-xl border-l-[3px] border-t-[3px] border-[#E5C687]" />
-                  <span className="absolute -right-0.5 -top-0.5 h-6 w-6 rounded-tr-xl border-r-[3px] border-t-[3px] border-[#E5C687]" />
-                  <span className="absolute -bottom-0.5 -left-0.5 h-6 w-6 rounded-bl-xl border-b-[3px] border-l-[3px] border-[#E5C687]" />
-                  <span className="absolute -bottom-0.5 -right-0.5 h-6 w-6 rounded-br-xl border-b-[3px] border-r-[3px] border-[#E5C687]" />
-                  <span className="absolute left-3 right-3 top-1/2 h-0.5 -translate-y-1/2 animate-pulse rounded-full bg-[#E5C687] shadow-[0_0_10px_#E5C687]" />
+                  <span className="absolute -left-0.5 -top-0.5 h-6 w-6 rounded-tl-xl border-l-[3px] border-t-[3px] border-[#D94F2A]" />
+                  <span className="absolute -right-0.5 -top-0.5 h-6 w-6 rounded-tr-xl border-r-[3px] border-t-[3px] border-[#D94F2A]" />
+                  <span className="absolute -bottom-0.5 -left-0.5 h-6 w-6 rounded-bl-xl border-b-[3px] border-l-[3px] border-[#D94F2A]" />
+                  <span className="absolute -bottom-0.5 -right-0.5 h-6 w-6 rounded-br-xl border-b-[3px] border-r-[3px] border-[#D94F2A]" />
+                  <span className="absolute left-3 right-3 top-1/2 h-0.5 -translate-y-1/2 animate-pulse rounded-full bg-[#D94F2A] shadow-[0_0_12px_#D94F2A]" />
                 </div>
               </div>
             </div>
             <button
               type="button"
               onClick={stopCamera}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#E6DFD3] bg-white py-2.5 text-sm font-medium text-[#1F1A17]"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#D7DDD5] bg-white py-2.5 text-sm font-medium text-[#0D241C]"
             >
               <CameraOff className="h-4 w-4" strokeWidth={1.75} />
               Close camera
@@ -481,19 +481,19 @@ export const OwnerRedeemTab: React.FC<{
             <button
               type="button"
               onClick={startCamera}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] py-3.5 text-sm font-semibold text-[#1F1A17] transition hover:border-[#B58A42]"
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#D7DDD5] bg-[#F6F8F7] py-3.5 text-sm font-semibold text-[#0D241C] transition hover:border-[#D94F2A]"
             >
-              <Camera className="h-4 w-4 text-[#B58A42]" strokeWidth={1.75} />
+              <Camera className="h-4 w-4 text-[#D94F2A]" strokeWidth={1.75} />
               Scan with Camera
             </button>
-            <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#D8CEBF] bg-white py-3.5 text-sm font-semibold text-[#1F1A17] transition hover:border-[#B58A42]">
-              <Upload className="h-4 w-4 text-[#B58A42]" strokeWidth={1.75} />
+            <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#D7DDD5] bg-white py-3.5 text-sm font-semibold text-[#0D241C] transition hover:border-[#D94F2A]">
+              <Upload className="h-4 w-4 text-[#D94F2A]" strokeWidth={1.75} />
               Upload QR Photo
               <input type="file" accept="image/*" onChange={handleUploadQr} className="hidden" />
             </label>
           </div>
         )}
-        {cameraErr && <p className="mt-2.5 text-xs text-[#B24334]">{cameraErr}</p>}
+        {cameraErr && <p className="mt-2.5 text-xs text-[#C62828]">{cameraErr}</p>}
 
         <form
           onSubmit={(e) => {
@@ -504,9 +504,9 @@ export const OwnerRedeemTab: React.FC<{
               performLookup(codeInput);
             }
           }}
-          className="mt-5 space-y-2.5 border-t border-[#E6DFD3] pt-5"
+          className="mt-5 space-y-2.5 border-t border-[#D7DDD5] pt-5"
         >
-          <label className="block text-xs font-medium text-[#6B6056]">
+          <label className="block text-xs font-medium text-[#465850]">
             Or search by pass code, 10-digit phone, or guest name
           </label>
           <div className="flex gap-2">
@@ -521,7 +521,7 @@ export const OwnerRedeemTab: React.FC<{
             </button>
           </div>
           {searchResults.length > 0 && (
-            <div className="divide-y divide-[#E6DFD3] overflow-hidden rounded-xl border border-[#E6DFD3] bg-[#FAF7F2]">
+            <div className="divide-y divide-[#D7DDD5] overflow-hidden rounded-xl border border-[#D7DDD5] bg-[#F6F8F7]">
               {searchResults.map((g) => (
                 <button
                   key={g.id}
@@ -530,12 +530,12 @@ export const OwnerRedeemTab: React.FC<{
                   className="flex w-full items-center justify-between px-4 py-2.5 text-left text-xs transition hover:bg-white"
                 >
                   <div className="min-w-0">
-                    <p className="truncate font-semibold text-[#1F1A17]">{g.name}</p>
-                    <p className="tabular-nums text-[#6B6056]">
+                    <p className="truncate font-semibold text-[#0D241C]">{g.name}</p>
+                    <p className="tabular-nums text-[#465850]">
                       {g.phoneMasked} · {g.couponCode} · {g.alreadyRedeemed ? 'Used' : 'Unused'}
                     </p>
                   </div>
-                  <span className="shrink-0 rounded-full bg-[#F7F1E3] px-2.5 py-0.5 font-semibold text-[#966F2F]">
+                  <span className="shrink-0 rounded-full bg-[#FDF0EB] px-2.5 py-0.5 font-semibold text-[#BC3F1E]">
                     {g.stampsCount} stamp{g.stampsCount === 1 ? '' : 's'}
                   </span>
                 </button>
@@ -546,7 +546,7 @@ export const OwnerRedeemTab: React.FC<{
       </div>
 
       {lookupErr && (
-        <div className="flex items-start gap-3 rounded-2xl border border-[#B24334]/25 bg-[#FAECEA] p-5 text-[#B24334]">
+        <div className="flex items-start gap-3 rounded-2xl border border-[#C62828]/25 bg-[#FEECEC] p-5 text-[#C62828]">
           <XCircle className="mt-0.5 h-5 w-5 shrink-0" strokeWidth={1.75} />
           <div>
             <p className="text-sm font-semibold">Cannot verify code</p>
@@ -558,17 +558,17 @@ export const OwnerRedeemTab: React.FC<{
       {lookup && (
         <div
           className={`rounded-2xl border p-6 ${
-            isInvalid ? 'border-[#B24334]/25 bg-[#FAECEA]' : 'border-[#2D6A4F]/30 bg-[#EAF3EE]'
+            isInvalid ? 'border-[#C62828]/25 bg-[#FEECEC]' : 'border-[#146C43]/30 bg-[#E8F6EE]'
           }`}
         >
           <div className="flex items-start gap-3">
             {isInvalid ? (
-              <XCircle className="mt-0.5 h-6 w-6 shrink-0 text-[#B24334]" strokeWidth={1.75} />
+              <XCircle className="mt-0.5 h-6 w-6 shrink-0 text-[#C62828]" strokeWidth={1.75} />
             ) : (
-              <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-[#2D6A4F]" strokeWidth={1.75} />
+              <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-[#146C43]" strokeWidth={1.75} />
             )}
             <div className="min-w-0 flex-1">
-              <p className={`text-xs font-semibold uppercase tracking-wide ${isInvalid ? 'text-[#B24334]' : 'text-[#2D6A4F]'}`}>
+              <p className={`text-xs font-semibold uppercase tracking-wide ${isInvalid ? 'text-[#C62828]' : 'text-[#146C43]'}`}>
                 {lookup.alreadyRedeemed
                   ? 'Welcome pass already used'
                   : lookup.isExpired
@@ -577,15 +577,15 @@ export const OwnerRedeemTab: React.FC<{
                       ? 'Valid bonus voucher — ready to redeem'
                       : 'Valid pass — ready to redeem'}
               </p>
-              <p className="font-display mt-1 text-2xl font-semibold text-[#1F1A17]">
+              <p className="font-display mt-1 text-2xl font-normal text-[#0D241C]">
                 {lookup.offerTitle}
               </p>
-              <p className="mt-1 text-xs text-[#6B6056]">
+              <p className="mt-1 text-xs text-[#465850]">
                 {lookup.customerName} ({lookup.phoneMasked}) · Code <strong>{lookup.code}</strong>
                 {lookup.minBill > 0 ? ` · Min bill ${formatInr(lookup.minBill)}` : ''}
               </p>
               {lookup.audienceNote && (
-                <p className="mt-1.5 inline-block rounded-lg bg-[#FBF2E6] px-2.5 py-1 text-[11px] font-medium text-[#B26A27]">
+                <p className="mt-1.5 inline-block rounded-lg bg-[#FEF3C7] px-2.5 py-1 text-[11px] font-medium text-[#B45309]">
                   {lookup.audienceNote}
                 </p>
               )}
@@ -598,25 +598,25 @@ export const OwnerRedeemTab: React.FC<{
                 setBillAmount('');
                 setLookupErr('');
               }}
-              className="shrink-0 rounded-lg border border-[#E6DFD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#6B6056] hover:text-[#1F1A17]"
+              className="shrink-0 rounded-lg border border-[#D7DDD5] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#465850] hover:text-[#0D241C]"
             >
               Next guest
             </button>
           </div>
 
           {lookup.stampCardEnabled && (
-            <div className="mt-4 flex items-center justify-between rounded-xl border border-[#E6DFD3] bg-white px-4 py-2.5 text-xs">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#1F1A17]">
-                <Award className="h-4 w-4 text-[#B58A42]" strokeWidth={1.75} />
+            <div className="mt-4 flex items-center justify-between rounded-xl border border-[#D7DDD5] bg-white px-4 py-2.5 text-xs">
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#0D241C]">
+                <Award className="h-4 w-4 text-[#D94F2A]" strokeWidth={1.75} />
                 Visit stamps: <span className="tabular-nums">{lookup.stampsCount} / {lookup.stampTarget}</span>
               </span>
-              <span className="text-[#6B6056]">Reward: {lookup.stampReward}</span>
+              <span className="text-[#465850]">Reward: {lookup.stampReward}</span>
             </div>
           )}
 
           {rewardReady && (
-            <div className="mt-3 rounded-xl border border-[#B58A42] bg-[#F7F1E3] p-4">
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-[#966F2F]">
+            <div className="mt-3 rounded-xl border border-[#D94F2A] bg-[#FDF0EB] p-4">
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-[#BC3F1E]">
                 <Gift className="h-4 w-4" />
                 Stamp reward unlocked!
               </p>
@@ -632,10 +632,10 @@ export const OwnerRedeemTab: React.FC<{
           )}
 
           {(!isInvalid || lookup.stampCardEnabled) && (
-          <div className="mt-4 space-y-3 rounded-xl border border-[#E6DFD3] bg-white p-4">
+          <div className="mt-4 space-y-3 rounded-xl border border-[#D7DDD5] bg-white p-4">
             <div>
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-[#6B6056]">
+                <span className="mb-1 block text-xs font-medium text-[#465850]">
                   {isInvalid ? 'Optional bill amount for visit stamp (₹)' : 'Bill Amount before discount (₹)'}
                 </span>
                 <input
@@ -655,8 +655,8 @@ export const OwnerRedeemTab: React.FC<{
                     onClick={() => setBillAmount(String(amt))}
                     className={`tabular-nums rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
                       billAmount === String(amt)
-                        ? 'border-[#B58A42] bg-[#F7F1E3] text-[#1F1A17]'
-                        : 'border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056] hover:border-[#B58A42]'
+                        ? 'border-[#D94F2A] bg-[#FDF0EB] text-[#0D241C]'
+                        : 'border-[#D7DDD5] bg-[#F6F8F7] text-[#465850] hover:border-[#D94F2A]'
                     }`}
                   >
                     ₹{amt.toLocaleString('en-IN')}
@@ -669,18 +669,18 @@ export const OwnerRedeemTab: React.FC<{
               <>
                 {billIsEntered && (
                   lookup.minBill > 0 && !meetsMinBill ? (
-                    <p className="rounded-xl bg-[#FBF2E6] px-3 py-2 text-xs font-medium text-[#B26A27]">
+                    <p className="rounded-xl bg-[#FEF3C7] px-3 py-2 text-xs font-medium text-[#B45309]">
                       Minimum bill of {formatInr(lookup.minBill)} is required to apply this discount.
                     </p>
                   ) : (
-                    <div className="rounded-xl bg-[#FAF7F2] px-4 py-3 text-xs">
-                      <div className="flex justify-between text-[#6B6056]">
+                    <div className="rounded-xl bg-[#F6F8F7] px-4 py-3 text-xs">
+                      <div className="flex justify-between text-[#465850]">
                         <span>Discount applied</span>
-                        <span className="tabular-nums font-semibold text-[#2D6A4F]">
+                        <span className="tabular-nums font-semibold text-[#146C43]">
                           {lookup.discountType === 'free_item' ? 'Complimentary item' : `-${formatInr(estDiscount)}`}
                         </span>
                       </div>
-                      <div className="mt-1.5 flex justify-between border-t border-[#E6DFD3] pt-1.5 text-sm font-semibold text-[#1F1A17]">
+                      <div className="mt-1.5 flex justify-between border-t border-[#D7DDD5] pt-1.5 text-sm font-semibold text-[#0D241C]">
                         <span>Collect from guest</span>
                         <span className="tabular-nums">{formatInr(netPayable)}</span>
                       </div>
@@ -689,12 +689,12 @@ export const OwnerRedeemTab: React.FC<{
                 )}
 
                 {lookup.stampCardEnabled && (
-                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#1F1A17]">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#0D241C]">
                     <input
                       type="checkbox"
                       checked={addStamp}
                       onChange={(e) => setAddStamp(e.target.checked)}
-                      className="h-4 w-4 accent-[#B58A42]"
+                      className="h-4 w-4 accent-[#D94F2A]"
                     />
                     Also add +1 visit stamp for this order
                   </label>
@@ -704,7 +704,7 @@ export const OwnerRedeemTab: React.FC<{
                   type="button"
                   disabled={busy || !billIsEntered || (lookup.minBill > 0 && !meetsMinBill)}
                   onClick={handleRedeem}
-                  className="w-full rounded-xl bg-[#2D6A4F] py-3 text-sm font-semibold text-white transition hover:bg-[#24553F] disabled:opacity-55"
+                  className="w-full rounded-xl bg-[#146C43] py-3 text-sm font-semibold text-white transition hover:bg-[#0F5132] disabled:opacity-55"
                 >
                   {busy ? 'Saving…' : 'Mark Redeemed & Save Bill'}
                 </button>
@@ -730,30 +730,30 @@ export const OwnerRedeemTab: React.FC<{
       {recent && (
         <section className="tb-card p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display flex items-center gap-2 text-base font-semibold text-[#1F1A17]">
-              <Clock className="h-4 w-4 text-[#B58A42]" strokeWidth={1.75} />
+            <h2 className="font-display flex items-center gap-2 text-base font-normal text-[#0D241C]">
+              <Clock className="h-4 w-4 text-[#D94F2A]" strokeWidth={1.75} />
               Today’s Counter Activity
             </h2>
-            <span className="tabular-nums rounded-full bg-[#EAF3EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#2D6A4F]">
+            <span className="tabular-nums rounded-full bg-[#E8F6EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#146C43]">
               {recent.todayCount} action{recent.todayCount === 1 ? '' : 's'} · {formatInr(recent.todayCollectedInr)}
             </span>
           </div>
-          <div className="mt-3 divide-y divide-[#E6DFD3]">
+          <div className="mt-3 divide-y divide-[#D7DDD5]">
             {recent.items.length === 0 ? (
-              <p className="py-5 text-center text-xs text-[#6B6056]">
+              <p className="py-5 text-center text-xs text-[#465850]">
                 No redemptions logged yet.
               </p>
             ) : (
               recent.items.map((item) => (
                 <div key={item.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
                   <div className="min-w-0">
-                    <p className="truncate font-semibold text-[#1F1A17]">{item.customerName}</p>
-                    <p className="tabular-nums text-[#6B6056]">
+                    <p className="truncate font-semibold text-[#0D241C]">{item.customerName}</p>
+                    <p className="tabular-nums text-[#465850]">
                       {item.couponCode} · {item.redeemedBy} · {formatShortDate(item.createdAt)}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <span className="tabular-nums font-semibold text-[#2D6A4F]">
+                    <span className="tabular-nums font-semibold text-[#146C43]">
                       {item.couponCode.endsWith('-REWARD') ? 'Free reward' : formatInr(item.billAmount)}
                     </span>
                     {confirmUndoId === item.id ? (
@@ -761,14 +761,14 @@ export const OwnerRedeemTab: React.FC<{
                         <button
                           type="button"
                           onClick={() => handleUndoRedemption(item.id)}
-                          className="rounded-lg bg-[#B24334] px-2 py-1 text-[11px] font-semibold text-white"
+                          className="rounded-lg bg-[#C62828] px-2 py-1 text-[11px] font-semibold text-white"
                         >
                           Confirm
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmUndoId(null)}
-                          className="rounded-lg border border-[#E6DFD3] px-2 py-1 text-[11px] text-[#6B6056]"
+                          className="rounded-lg border border-[#D7DDD5] px-2 py-1 text-[11px] text-[#465850]"
                         >
                           Cancel
                         </button>
@@ -777,7 +777,7 @@ export const OwnerRedeemTab: React.FC<{
                       <button
                         type="button"
                         onClick={() => setConfirmUndoId(item.id)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#E6DFD3] px-2 py-1 text-[11px] font-medium text-[#6B6056] hover:border-[#B24334] hover:text-[#B24334]"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#D7DDD5] px-2 py-1 text-[11px] font-medium text-[#465850] hover:border-[#C62828] hover:text-[#C62828]"
                         title="Undo redemption"
                       >
                         <Undo2 className="h-3 w-3" /> Undo
@@ -1054,8 +1054,8 @@ export const OwnerCustomersTab: React.FC<{
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl font-semibold text-[#1F1A17]">Guest Directory</h1>
-          <p className="mt-1 text-sm text-[#6B6056]">
+          <h1 className="font-display text-3xl font-normal text-[#0D241C]">Guest Directory</h1>
+          <p className="mt-1 text-sm text-[#465850]">
             {customers.length.toLocaleString('en-IN')} guest{customers.length === 1 ? '' : 's'} shown · Click any guest to edit, stamp, or view history
           </p>
         </div>
@@ -1074,7 +1074,7 @@ export const OwnerCustomersTab: React.FC<{
           <button
             type="button"
             onClick={exportCsv}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-white px-4 py-2.5 text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7DDD5] bg-white px-4 py-2.5 text-xs font-semibold text-[#0D241C] hover:border-[#D94F2A]"
           >
             <Download className="h-3.5 w-3.5" strokeWidth={1.75} />
             Export CSV
@@ -1085,7 +1085,7 @@ export const OwnerCustomersTab: React.FC<{
       {/* Search & Segment Filters */}
       <div className="space-y-3">
         <div className="relative w-full">
-          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8E8276]" strokeWidth={1.75} />
+          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64746C]" strokeWidth={1.75} />
           <input
             className="tb-input pl-10"
             placeholder="Search by name, WhatsApp mobile, or pass code"
@@ -1108,8 +1108,8 @@ export const OwnerCustomersTab: React.FC<{
               onClick={() => setFilter(f.id as typeof filter)}
               className={`shrink-0 rounded-xl border px-3.5 py-2 text-xs font-medium transition ${
                 filter === f.id
-                  ? 'border-[#B58A42] bg-[#F7F1E3] text-[#1F1A17]'
-                  : 'border-[#E6DFD3] bg-white text-[#6B6056] hover:text-[#1F1A17]'
+                  ? 'border-[#D94F2A] bg-[#FDF0EB] text-[#0D241C]'
+                  : 'border-[#D7DDD5] bg-white text-[#465850] hover:text-[#0D241C]'
               }`}
             >
               {f.label}
@@ -1123,7 +1123,7 @@ export const OwnerCustomersTab: React.FC<{
         <div className="overflow-x-auto">
           <table className="w-full min-w-[680px] border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-xs font-medium text-[#6B6056]">
+              <tr className="border-b border-[#D7DDD5] bg-[#F6F8F7] text-xs font-medium text-[#465850]">
                 <th className="px-5 py-3">Guest</th>
                 <th className="px-5 py-3">Mobile</th>
                 <th className="px-5 py-3">Birthday</th>
@@ -1131,16 +1131,16 @@ export const OwnerCustomersTab: React.FC<{
                 <th className="px-5 py-3 text-right">Visits / Spend</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E6DFD3]">
+            <tbody className="divide-y divide-[#D7DDD5]">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-5 py-10 text-center text-sm text-[#6B6056]">
+                  <td colSpan={5} className="px-5 py-10 text-center text-sm text-[#465850]">
                     Loading guests…
                   </td>
                 </tr>
               ) : customers.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-5 py-12 text-center text-sm text-[#6B6056]">
+                  <td colSpan={5} className="px-5 py-12 text-center text-sm text-[#465850]">
                     No guests found for this filter yet.
                   </td>
                 </tr>
@@ -1151,40 +1151,40 @@ export const OwnerCustomersTab: React.FC<{
                     <tr
                       key={c.id}
                       onClick={() => openDetail(c.id)}
-                      className="cursor-pointer transition hover:bg-[#FAF7F2]"
+                      className="cursor-pointer transition hover:bg-[#F6F8F7]"
                     >
                       <td className="px-5 py-3.5">
-                        <p className="font-semibold text-[#1F1A17]">{c.name}</p>
-                        <p className="text-xs text-[#6B6056]">
+                        <p className="font-semibold text-[#0D241C]">{c.name}</p>
+                        <p className="text-xs text-[#465850]">
                           {c.tableCode ? `Table ${c.tableCode}` : 'Walk-in QR'}
                         </p>
                       </td>
-                      <td className="tabular-nums px-5 py-3.5 text-xs text-[#6B6056]">+91 {c.phone}</td>
-                      <td className="tabular-nums px-5 py-3.5 text-xs text-[#6B6056]">{c.birthday || '—'}</td>
+                      <td className="tabular-nums px-5 py-3.5 text-xs text-[#465850]">+91 {c.phone}</td>
+                      <td className="tabular-nums px-5 py-3.5 text-xs text-[#465850]">{c.birthday || '—'}</td>
                       <td className="px-5 py-3.5">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="tabular-nums rounded-md bg-[#F3EEE5] px-2 py-0.5 text-xs font-semibold text-[#1F1A17]">
+                          <span className="tabular-nums rounded-md bg-[#EEF1EC] px-2 py-0.5 text-xs font-semibold text-[#0D241C]">
                             {c.couponCode}
                           </span>
                           <span
                             className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
                               c.couponRedeemedAt
-                                ? 'bg-[#EAF3EE] text-[#2D6A4F]'
-                                : 'bg-[#F7F1E3] text-[#966F2F]'
+                                ? 'bg-[#E8F6EE] text-[#146C43]'
+                                : 'bg-[#FDF0EB] text-[#BC3F1E]'
                             }`}
                           >
                             {c.couponRedeemedAt ? 'Redeemed' : 'Unused'}
                           </span>
                           {!optedIn && (
-                            <span className="rounded-full bg-[#FAECEA] px-2 py-0.5 text-[11px] font-medium text-[#B24334]">
+                            <span className="rounded-full bg-[#FEECEC] px-2 py-0.5 text-[11px] font-medium text-[#C62828]">
                               Opted out
                             </span>
                           )}
                         </div>
                       </td>
                       <td className="tabular-nums px-5 py-3.5 text-right">
-                        <p className="font-semibold text-[#1F1A17]">{formatInr(c.totalSpend || 0)}</p>
-                        <p className="text-xs text-[#6B6056]">{c.totalVisits || 1} visit(s)</p>
+                        <p className="font-semibold text-[#0D241C]">{formatInr(c.totalSpend || 0)}</p>
+                        <p className="text-xs text-[#465850]">{c.totalVisits || 1} visit(s)</p>
                       </td>
                     </tr>
                   );
@@ -1198,7 +1198,7 @@ export const OwnerCustomersTab: React.FC<{
       {/* Add / Bulk Import Guest Modal */}
       {showAdd && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1A17]/40 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D241C]/40 p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Add Guests"
@@ -1206,27 +1206,27 @@ export const OwnerCustomersTab: React.FC<{
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md space-y-4 rounded-2xl border border-[#E6DFD3] bg-white p-6"
+            className="w-full max-w-md space-y-4 rounded-2xl border border-[#D7DDD5] bg-white p-6"
           >
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-xl font-semibold text-[#1F1A17]">Add Guests</h2>
-              <button type="button" onClick={() => setShowAdd(false)} className="rounded-lg p-1 text-[#6B6056] hover:bg-[#F3EEE5]">
+              <h2 className="font-display text-xl font-normal text-[#0D241C]">Add Guests</h2>
+              <button type="button" onClick={() => setShowAdd(false)} className="rounded-lg p-1 text-[#465850] hover:bg-[#EEF1EC]">
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#F3EEE5] p-1 text-xs font-semibold">
+            <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#EEF1EC] p-1 text-xs font-semibold">
               <button
                 type="button"
                 onClick={() => setAddMode('single')}
-                className={`rounded-lg py-2 transition ${addMode === 'single' ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'}`}
+                className={`rounded-lg py-2 transition ${addMode === 'single' ? 'bg-white text-[#0D241C] shadow-sm' : 'text-[#465850]'}`}
               >
                 Single Guest
               </button>
               <button
                 type="button"
                 onClick={() => setAddMode('bulk')}
-                className={`rounded-lg py-2 transition ${addMode === 'bulk' ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'}`}
+                className={`rounded-lg py-2 transition ${addMode === 'bulk' ? 'bg-white text-[#0D241C] shadow-sm' : 'text-[#465850]'}`}
               >
                 Bulk CSV / Paste
               </button>
@@ -1235,15 +1235,15 @@ export const OwnerCustomersTab: React.FC<{
             {addMode === 'single' ? (
               <form onSubmit={handleAddGuest} className="space-y-4">
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-[#6B6056]">Guest Name *</label>
+                  <label className="mb-1 block text-xs font-medium text-[#465850]">Guest Name *</label>
                   <input className="tb-input" value={addName} onChange={(e) => setAddName(e.target.value)} placeholder="Guest full name" required />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-[#6B6056]">10-digit WhatsApp Mobile *</label>
+                  <label className="mb-1 block text-xs font-medium text-[#465850]">10-digit WhatsApp Mobile *</label>
                   <input className="tb-input tabular-nums" value={addPhone} onChange={(e) => setAddPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="10-digit WhatsApp number" required />
                 </div>
                 <div>
-                  <span className="mb-1 block text-xs font-medium text-[#6B6056]">Birthday (optional)</span>
+                  <span className="mb-1 block text-xs font-medium text-[#465850]">Birthday (optional)</span>
                   <div className="grid grid-cols-2 gap-2">
                     <PremiumSelect
                       size="sm"
@@ -1277,13 +1277,13 @@ export const OwnerCustomersTab: React.FC<{
               </form>
             ) : (
               <form onSubmit={handleBulkImport} className="space-y-4">
-                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#D8CEBF] bg-[#FAF7F2] px-4 py-3 text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]">
-                  <Upload className="h-4 w-4 text-[#B58A42]" />
+                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#D7DDD5] bg-[#F6F8F7] px-4 py-3 text-xs font-semibold text-[#0D241C] hover:border-[#D94F2A]">
+                  <Upload className="h-4 w-4 text-[#D94F2A]" />
                   Upload .csv file (Name, WhatsApp Phone, Birthday)
                   <input type="file" accept=".csv,text/csv,text/plain" onChange={handleCsvFileUpload} className="hidden" />
                 </label>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-[#6B6056]">
+                  <label className="mb-1 block text-xs font-medium text-[#465850]">
                     Or paste lines below (comma-separated)
                   </label>
                   <textarea
@@ -1293,8 +1293,8 @@ export const OwnerCustomersTab: React.FC<{
                     value={bulkText}
                     onChange={(e) => setBulkText(e.target.value)}
                   />
-                  <p className="mt-1 text-[11px] text-[#6B6056]">
-                    Parsed rows ready to import: <strong className="tabular-nums text-[#1F1A17]">{parsedBulkRows.length}</strong> (max 200 per batch)
+                  <p className="mt-1 text-[11px] text-[#465850]">
+                    Parsed rows ready to import: <strong className="tabular-nums text-[#0D241C]">{parsedBulkRows.length}</strong> (max 200 per batch)
                   </p>
                 </div>
                 <button
@@ -1313,27 +1313,27 @@ export const OwnerCustomersTab: React.FC<{
       {/* Guest Detail Slide-Over Drawer */}
       {selectedId && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-[#1F1A17]/35"
+          className="fixed inset-0 z-50 flex justify-end bg-[#0D241C]/35"
           role="dialog"
           aria-modal="true"
           aria-label="Guest Profile"
           onClick={() => setSelectedId(null)}
         >
           <div
-            className="h-full w-full max-w-md overflow-y-auto border-l border-[#E6DFD3] bg-[#FAF7F2] p-6"
+            className="h-full w-full max-w-md overflow-y-auto border-l border-[#D7DDD5] bg-[#F6F8F7] p-6"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#E6DFD3] pb-4">
-              <h2 className="font-display text-xl font-semibold text-[#1F1A17]">Guest Profile</h2>
-              <button type="button" onClick={() => setSelectedId(null)} className="rounded-lg p-1.5 text-[#6B6056] hover:bg-[#F3EEE5]">
+            <div className="flex items-center justify-between border-b border-[#D7DDD5] pb-4">
+              <h2 className="font-display text-xl font-normal text-[#0D241C]">Guest Profile</h2>
+              <button type="button" onClick={() => setSelectedId(null)} className="rounded-lg p-1.5 text-[#465850] hover:bg-[#EEF1EC]">
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {!detail ? (
               <div className="mt-6 space-y-3">
-                <div className="h-20 animate-pulse rounded-xl bg-[#F3EEE5]" />
-                <div className="h-32 animate-pulse rounded-xl bg-[#F3EEE5]" />
+                <div className="h-20 animate-pulse rounded-xl bg-[#EEF1EC]" />
+                <div className="h-32 animate-pulse rounded-xl bg-[#EEF1EC]" />
               </div>
             ) : (
               <div className="mt-5 space-y-5">
@@ -1341,15 +1341,15 @@ export const OwnerCustomersTab: React.FC<{
                   {editMode ? (
                     <form onSubmit={saveEditGuest} className="space-y-3">
                       <div className="flex items-center justify-between">
-                        <p className="text-xs font-semibold uppercase tracking-wide text-[#966F2F]">Edit Guest</p>
-                        <button type="button" onClick={() => setEditMode(false)} className="text-xs text-[#6B6056] hover:text-[#1F1A17]">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-[#BC3F1E]">Edit Guest</p>
+                        <button type="button" onClick={() => setEditMode(false)} className="text-xs text-[#465850] hover:text-[#0D241C]">
                           Cancel
                         </button>
                       </div>
                       <input className="tb-input text-sm" value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Name" required />
                       <input className="tb-input tabular-nums text-sm" value={editPhone} onChange={(e) => setEditPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="10-digit WhatsApp phone" required />
                       <div>
-                        <span className="mb-1 block text-[11px] text-[#6B6056]">Birthday</span>
+                        <span className="mb-1 block text-[11px] text-[#465850]">Birthday</span>
                         <div className="grid grid-cols-2 gap-2">
                           <PremiumSelect
                             size="sm"
@@ -1378,12 +1378,12 @@ export const OwnerCustomersTab: React.FC<{
                         </div>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
-                        <label className="block text-[11px] text-[#6B6056]">
+                        <label className="block text-[11px] text-[#465850]">
                           Stamps count
                           <input type="number" min={0} max={100} className="tb-input tabular-nums mt-0.5 text-sm" value={editStamps} onChange={(e) => setEditStamps(Number(e.target.value))} />
                         </label>
-                        <label className="flex items-center gap-2 self-end pb-2 text-xs font-medium text-[#1F1A17]">
-                          <input type="checkbox" checked={editOptIn} onChange={(e) => setEditOptIn(e.target.checked)} className="h-4 w-4 accent-[#2D6A4F]" />
+                        <label className="flex items-center gap-2 self-end pb-2 text-xs font-medium text-[#0D241C]">
+                          <input type="checkbox" checked={editOptIn} onChange={(e) => setEditOptIn(e.target.checked)} className="h-4 w-4 accent-[#146C43]" />
                           Opted in
                         </label>
                       </div>
@@ -1395,14 +1395,14 @@ export const OwnerCustomersTab: React.FC<{
                     <>
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="font-display truncate text-xl font-semibold text-[#1F1A17]">
+                          <p className="font-display truncate text-xl font-normal text-[#0D241C]">
                             {String(detail.customer.name)}
                           </p>
-                          <p className="tabular-nums mt-0.5 text-xs text-[#6B6056]">
+                          <p className="tabular-nums mt-0.5 text-xs text-[#465850]">
                             +91 {String(detail.customer.phone)}
                           </p>
                           {Boolean(detail.customer.custom_answer) && (
-                            <p className="mt-1 inline-block rounded-lg bg-[#F7F1E3] px-2 py-0.5 text-[11px] font-medium text-[#966F2F]">
+                            <p className="mt-1 inline-block rounded-lg bg-[#FDF0EB] px-2 py-0.5 text-[11px] font-medium text-[#BC3F1E]">
                               Note: {String(detail.customer.custom_answer)}
                             </p>
                           )}
@@ -1413,23 +1413,23 @@ export const OwnerCustomersTab: React.FC<{
                             populateEditFields(detail.customer);
                             setEditMode(true);
                           }}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#E6DFD3] px-2.5 py-1 text-xs font-medium text-[#1F1A17] hover:border-[#B58A42]"
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#D7DDD5] px-2.5 py-1 text-xs font-medium text-[#0D241C] hover:border-[#D94F2A]"
                         >
                           <Pencil className="h-3 w-3" /> Edit
                         </button>
                       </div>
-                      <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#E6DFD3] pt-3 text-center text-xs">
+                      <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[#D7DDD5] pt-3 text-center text-xs">
                         <div>
-                          <p className="text-[#6B6056]">Code</p>
-                          <p className="tabular-nums font-semibold text-[#1F1A17]">{String(detail.customer.coupon_code)}</p>
+                          <p className="text-[#465850]">Code</p>
+                          <p className="tabular-nums font-semibold text-[#0D241C]">{String(detail.customer.coupon_code)}</p>
                         </div>
                         <div>
-                          <p className="text-[#6B6056]">Stamps</p>
-                          <p className="tabular-nums font-semibold text-[#966F2F]">{Number(detail.customer.stamps_count || 0)}</p>
+                          <p className="text-[#465850]">Stamps</p>
+                          <p className="tabular-nums font-semibold text-[#BC3F1E]">{Number(detail.customer.stamps_count || 0)}</p>
                         </div>
                         <div>
-                          <p className="text-[#6B6056]">Spend</p>
-                          <p className="tabular-nums font-semibold text-[#2D6A4F]">{formatInr(Number(detail.customer.total_spend || 0))}</p>
+                          <p className="text-[#465850]">Spend</p>
+                          <p className="tabular-nums font-semibold text-[#146C43]">{formatInr(Number(detail.customer.total_spend || 0))}</p>
                         </div>
                       </div>
                       <button
@@ -1438,7 +1438,7 @@ export const OwnerCustomersTab: React.FC<{
                         onClick={() => addQuickStamp(String(detail.customer.coupon_code))}
                         className="tb-btn-espresso mt-3 inline-flex w-full items-center justify-center gap-1.5 py-2 text-xs"
                       >
-                        <Award className="h-3.5 w-3.5 text-[#E5C687]" />
+                        <Award className="h-3.5 w-3.5 text-[#F3B3A1]" />
                         +1 Visit Stamp
                       </button>
                     </>
@@ -1446,23 +1446,23 @@ export const OwnerCustomersTab: React.FC<{
                 </div>
 
                 <div>
-                  <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#6B6056]">
+                  <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#465850]">
                     <Receipt className="h-3.5 w-3.5" /> Redemptions ({detail.redemptions.length})
                   </h3>
                   <div className="mt-2 space-y-2">
                     {detail.redemptions.length === 0 ? (
-                      <p className="rounded-xl border border-[#E6DFD3] bg-white p-3 text-xs text-[#6B6056]">
+                      <p className="rounded-xl border border-[#D7DDD5] bg-white p-3 text-xs text-[#465850]">
                         No redemptions recorded yet.
                       </p>
                     ) : (
                       detail.redemptions.map((r) => (
-                        <div key={r.id} className="flex items-center justify-between gap-2 rounded-xl border border-[#E6DFD3] bg-white px-3.5 py-2.5 text-xs">
+                        <div key={r.id} className="flex items-center justify-between gap-2 rounded-xl border border-[#D7DDD5] bg-white px-3.5 py-2.5 text-xs">
                           <div>
-                            <p className="font-semibold text-[#1F1A17]">{r.couponCode}</p>
-                            <p className="text-[#6B6056]">{formatShortDate(r.createdAt)}</p>
+                            <p className="font-semibold text-[#0D241C]">{r.couponCode}</p>
+                            <p className="text-[#465850]">{formatShortDate(r.createdAt)}</p>
                           </div>
                           <div className="flex items-center gap-2">
-                            <span className="tabular-nums font-semibold text-[#2D6A4F]">
+                            <span className="tabular-nums font-semibold text-[#146C43]">
                               {r.couponCode.endsWith('-REWARD') ? 'Reward' : formatInr(r.billAmount)}
                             </span>
                             {confirmUndoRedId === r.id ? (
@@ -1471,14 +1471,14 @@ export const OwnerCustomersTab: React.FC<{
                                   type="button"
                                   disabled={drawerBusy}
                                   onClick={() => undoGuestRedemption(r.id)}
-                                  className="rounded-md bg-[#B24334] px-2 py-0.5 text-[11px] font-semibold text-white"
+                                  className="rounded-md bg-[#C62828] px-2 py-0.5 text-[11px] font-semibold text-white"
                                 >
                                   Confirm
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setConfirmUndoRedId(null)}
-                                  className="rounded-md border border-[#E6DFD3] px-1.5 py-0.5 text-[11px] text-[#6B6056]"
+                                  className="rounded-md border border-[#D7DDD5] px-1.5 py-0.5 text-[11px] text-[#465850]"
                                 >
                                   No
                                 </button>
@@ -1487,7 +1487,7 @@ export const OwnerCustomersTab: React.FC<{
                               <button
                                 type="button"
                                 onClick={() => setConfirmUndoRedId(r.id)}
-                                className="inline-flex items-center gap-1 rounded-md border border-[#E6DFD3] px-1.5 py-0.5 text-[11px] text-[#6B6056] hover:border-[#B24334] hover:text-[#B24334]"
+                                className="inline-flex items-center gap-1 rounded-md border border-[#D7DDD5] px-1.5 py-0.5 text-[11px] text-[#465850] hover:border-[#C62828] hover:text-[#C62828]"
                                 title="Undo"
                               >
                                 <Undo2 className="h-3 w-3" /> Undo
@@ -1501,22 +1501,22 @@ export const OwnerCustomersTab: React.FC<{
                 </div>
 
                 <div>
-                  <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#6B6056]">
+                  <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#465850]">
                     <MessageSquare className="h-3.5 w-3.5" /> Message History ({detail.messages.length})
                   </h3>
                   <div className="mt-2 space-y-2">
                     {detail.messages.length === 0 ? (
-                      <p className="rounded-xl border border-[#E6DFD3] bg-white p-3 text-xs text-[#6B6056]">
+                      <p className="rounded-xl border border-[#D7DDD5] bg-white p-3 text-xs text-[#465850]">
                         No messages sent to this guest yet.
                       </p>
                     ) : (
                       detail.messages.map((m) => (
-                        <div key={m.id} className="rounded-xl border border-[#E6DFD3] bg-white p-3 text-xs">
+                        <div key={m.id} className="rounded-xl border border-[#D7DDD5] bg-white p-3 text-xs">
                           <div className="flex items-center justify-between">
-                            <span className="font-semibold uppercase text-[#966F2F]">{m.channel}</span>
-                            <span className="text-[#6B6056]">{m.status} · {formatShortDate(m.createdAt)}</span>
+                            <span className="font-semibold uppercase text-[#BC3F1E]">{m.channel}</span>
+                            <span className="text-[#465850]">{m.status} · {formatShortDate(m.createdAt)}</span>
                           </div>
-                          <p className="mt-1.5 leading-relaxed text-[#1F1A17]">{m.body}</p>
+                          <p className="mt-1.5 leading-relaxed text-[#0D241C]">{m.body}</p>
                         </div>
                       ))
                     )}
@@ -1524,21 +1524,21 @@ export const OwnerCustomersTab: React.FC<{
                 </div>
 
                 {confirmDelete ? (
-                  <div className="flex items-center gap-2 rounded-xl border border-[#B24334]/30 bg-[#FAECEA] p-3">
-                    <p className="flex-1 text-xs font-medium text-[#B24334]">
+                  <div className="flex items-center gap-2 rounded-xl border border-[#C62828]/30 bg-[#FEECEC] p-3">
+                    <p className="flex-1 text-xs font-medium text-[#C62828]">
                       Delete {String(detail.customer.name)}?
                     </p>
                     <button
                       type="button"
                       onClick={() => deleteGuest(String(detail.customer.id), String(detail.customer.name))}
-                      className="rounded-lg bg-[#B24334] px-3 py-1.5 text-xs font-semibold text-white"
+                      className="rounded-lg bg-[#C62828] px-3 py-1.5 text-xs font-semibold text-white"
                     >
                       Confirm delete
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
-                      className="rounded-lg border border-[#E6DFD3] bg-white px-2.5 py-1.5 text-xs font-medium text-[#6B6056]"
+                      className="rounded-lg border border-[#D7DDD5] bg-white px-2.5 py-1.5 text-xs font-medium text-[#465850]"
                     >
                       Cancel
                     </button>
@@ -1547,7 +1547,7 @@ export const OwnerCustomersTab: React.FC<{
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(true)}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#B24334]/30 bg-[#FAECEA] py-2.5 text-xs font-semibold text-[#B24334] hover:bg-[#F5DCD8]"
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#C62828]/30 bg-[#FEECEC] py-2.5 text-xs font-semibold text-[#C62828] hover:bg-[#FADBD8]"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                     Delete guest entry

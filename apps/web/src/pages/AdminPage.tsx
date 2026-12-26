@@ -622,16 +622,16 @@ export const AdminPage: React.FC = () => {
 
   if (!authed) {
     return (
-      <div className="paper-grain flex min-h-screen items-center justify-center bg-[#FAF7F2] px-5 text-[#1F1A17]">
-        <div className="tb-card w-full max-w-sm p-7 sm:p-8">
+      <div className="flex min-h-screen items-center justify-center bg-[#0D241C] px-5 py-10 text-[#0D241C]">
+        <div className="w-full max-w-sm rounded-2xl border border-[#D7DDD5]/20 bg-white p-7 shadow-2xl sm:p-8">
           <BrandLogo size="sm" subtext="Founder Console" />
-          <h1 className="font-display mt-6 text-2xl font-semibold">Admin sign in</h1>
-          <p className="mt-1 text-xs text-[#6B6056]">
+          <h1 className="font-display mt-6 text-3xl font-normal text-[#0D241C]">Admin sign in</h1>
+          <p className="mt-1 text-xs text-[#465850]">
             Restricted to TableBack administrators.
           </p>
 
           {authErr && (
-            <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#B24334]/25 bg-[#FAECEA] px-3 py-2.5 text-xs text-[#B24334]">
+            <div className="mt-4 flex items-start gap-2 rounded-xl border border-[#C62828]/25 bg-[#FEECEC] px-3 py-2.5 text-xs text-[#C62828]">
               <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
               <span>{authErr}</span>
             </div>
@@ -639,10 +639,10 @@ export const AdminPage: React.FC = () => {
 
           <form onSubmit={handleLogin} className="mt-5 space-y-4">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">Admin ID</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#465850]">Admin ID</label>
               <input
                 type="text"
-                className="tb-input"
+                className="tb-input min-h-[44px]"
                 autoComplete="username"
                 placeholder="admin@tableback.in"
                 value={email}
@@ -651,17 +651,17 @@ export const AdminPage: React.FC = () => {
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">Password</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#465850]">Password</label>
               <input
                 type="password"
-                className="tb-input"
+                className="tb-input min-h-[44px]"
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
               />
             </div>
-            <button type="submit" disabled={authBusy} className="tb-btn-espresso w-full py-3 text-sm">
+            <button type="submit" disabled={authBusy} className="tb-btn-primary min-h-[46px] w-full py-3 text-sm font-semibold active:scale-[0.98]">
               {authBusy ? 'Signing in…' : 'Sign in'}
             </button>
           </form>
@@ -683,24 +683,24 @@ export const AdminPage: React.FC = () => {
 
   const badgeClass = (status: string) => {
     const s = (status || '').toUpperCase();
-    if (s === 'PASS' || s === 'OK' || s === 'SENT' || s === 'DELIVERED') return 'bg-[#EAF3EE] text-[#2D6A4F]';
-    if (s === 'MISSING_CREDENTIAL') return 'bg-[#FBF2E6] text-[#B26A27]';
-    return 'bg-[#FAECEA] text-[#B24334]';
+    if (s === 'PASS' || s === 'OK' || s === 'SENT' || s === 'DELIVERED') return 'bg-[#E8F6EE] text-[#146C43]';
+    if (s === 'MISSING_CREDENTIAL') return 'bg-[#FEF3C7] text-[#B45309]';
+    return 'bg-[#FEECEC] text-[#C62828]';
   };
 
   return (
-    <div className="paper-grain min-h-screen bg-[#FAF7F2] text-[#1F1A17]">
-      <header className="border-b border-[#E6DFD3] bg-white">
+    <div className="min-h-screen bg-[#F6F8F7] text-[#0D241C]">
+      <header className="border-b border-white/10 bg-[#0D241C] text-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
-          <BrandLogo size="sm" subtext="Founder Admin" />
-          <div className="flex items-center gap-3">
+          <BrandLogo size="sm" subtext="Founder Admin" inverted />
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => {
                 loadAll();
                 runHealth();
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-3 py-1.5 text-xs font-medium text-[#1F1A17] hover:border-[#B58A42]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-medium text-white transition active:scale-[0.97] hover:bg-white/15"
             >
               <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
               Refresh
@@ -711,14 +711,14 @@ export const AdminPage: React.FC = () => {
                 setToken('admin', null);
                 setAuthed(false);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[#6B6056] hover:bg-[#FAECEA] hover:text-[#B24334]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-white/15 px-3 py-1.5 text-xs font-medium text-white/85 transition active:scale-[0.97] hover:bg-[#C62828] hover:border-[#C62828] hover:text-white"
             >
               <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
               Sign out
             </button>
           </div>
         </div>
-        <div className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-5 pb-2 sm:px-8">
+        <div className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-5 pb-3 sm:px-8">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -727,14 +727,20 @@ export const AdminPage: React.FC = () => {
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                  active ? 'bg-[#F7F1E3] text-[#1F1A17]' : 'text-[#6B6056] hover:text-[#1F1A17]'
+                className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition active:scale-[0.98] ${
+                  active
+                    ? 'bg-[#D94F2A] text-white shadow-sm'
+                    : 'text-white/75 hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
                 {item.label}
                 {item.badge && (
-                  <span className="tabular-nums rounded-full bg-[#B58A42] px-1.5 py-0.5 text-[10px] text-white">
+                  <span
+                    className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] ${
+                      active ? 'bg-white text-[#D94F2A]' : 'bg-[#D94F2A] text-white'
+                    }`}
+                  >
                     {item.badge}
                   </span>
                 )}
@@ -749,8 +755,8 @@ export const AdminPage: React.FC = () => {
           <div
             className={`mb-5 flex items-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium ${
               toast.type === 'ok'
-                ? 'border-[#2D6A4F]/25 bg-[#EAF3EE] text-[#2D6A4F]'
-                : 'border-[#B24334]/25 bg-[#FAECEA] text-[#B24334]'
+                ? 'border-[#146C43]/25 bg-[#E8F6EE] text-[#146C43]'
+                : 'border-[#C62828]/25 bg-[#FEECEC] text-[#C62828]'
             }`}
           >
             {toast.type === 'ok' ? (
@@ -768,26 +774,26 @@ export const AdminPage: React.FC = () => {
             {adminKpis && (
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                 <div className="tb-card p-5">
-                  <p className="text-xs text-[#6B6056]">Active Cafes</p>
-                  <p className="font-display tabular-nums mt-1 text-3xl font-semibold text-[#1F1A17]">
-                    {adminKpis.activeCafes} <span className="text-sm font-normal text-[#6B6056]">/ {adminKpis.totalCafes}</span>
+                  <p className="text-xs text-[#465850]">Active Cafes</p>
+                  <p className="font-display tabular-nums mt-1 text-3xl font-normal text-[#0D241C]">
+                    {adminKpis.activeCafes} <span className="font-sans text-sm font-normal text-[#465850]">/ {adminKpis.totalCafes}</span>
                   </p>
                 </div>
                 <div className="tb-card p-5">
-                  <p className="text-xs text-[#6B6056]">Est. Monthly MRR</p>
-                  <p className="font-display tabular-nums mt-1 text-3xl font-semibold text-[#2D6A4F]">
+                  <p className="text-xs text-[#465850]">Est. Monthly MRR</p>
+                  <p className="font-display tabular-nums mt-1 text-3xl font-normal text-[#146C43]">
                     {formatInr(adminKpis.mrrInr)}
                   </p>
                 </div>
                 <div className="tb-card p-5">
-                  <p className="text-xs text-[#6B6056]">Pending UPI Approvals</p>
-                  <p className="font-display tabular-nums mt-1 text-3xl font-semibold text-[#B26A27]">
+                  <p className="text-xs text-[#465850]">Pending UPI Approvals</p>
+                  <p className="font-display tabular-nums mt-1 text-3xl font-normal text-[#B45309]">
                     {adminKpis.pendingUpiCount}
                   </p>
                 </div>
                 <div className="tb-card p-5">
-                  <p className="text-xs text-[#6B6056]">Total Messages Logged</p>
-                  <p className="font-display tabular-nums mt-1 text-3xl font-semibold text-[#1F1A17]">
+                  <p className="text-xs text-[#465850]">Total Messages Logged</p>
+                  <p className="font-display tabular-nums mt-1 text-3xl font-normal text-[#0D241C]">
                     {adminKpis.totalMessages.toLocaleString('en-IN')}
                   </p>
                 </div>
@@ -795,7 +801,7 @@ export const AdminPage: React.FC = () => {
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h1 className="font-display text-2xl font-semibold">Cafes ({cafes.length})</h1>
+              <h1 className="font-display text-2xl font-normal">Cafes ({cafes.length})</h1>
               <button
                 type="button"
                 onClick={() => setShowCreate((v) => !v)}
@@ -809,7 +815,7 @@ export const AdminPage: React.FC = () => {
             {/* Search & Status Filter Pills */}
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <div className="relative flex-1">
-                <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8E8276]" strokeWidth={1.75} />
+                <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64746C]" strokeWidth={1.75} />
                 <input
                   className="tb-input pl-10 text-sm"
                   placeholder="Search name, handle, or city..."
@@ -832,8 +838,8 @@ export const AdminPage: React.FC = () => {
                     onClick={() => setCafeStatusFilter(f.id)}
                     className={`shrink-0 rounded-xl border px-3.5 py-2 text-xs font-medium transition ${
                       cafeStatusFilter === f.id
-                        ? 'border-[#B58A42] bg-[#F7F1E3] text-[#1F1A17]'
-                        : 'border-[#E6DFD3] bg-white text-[#6B6056] hover:text-[#1F1A17]'
+                        ? 'border-[#D94F2A] bg-[#FDF0EB] text-[#0D241C]'
+                        : 'border-[#D7DDD5] bg-white text-[#465850] hover:text-[#0D241C]'
                     }`}
                   >
                     {f.label}
@@ -865,7 +871,7 @@ export const AdminPage: React.FC = () => {
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056]">
+                    <tr className="border-b border-[#D7DDD5] bg-[#F6F8F7] text-[#465850]">
                       <th className="px-3.5 py-3 font-medium">Cafe</th>
                       <th className="px-3 py-3 font-medium">Plan</th>
                       <th className="px-3 py-3 font-medium">Status</th>
@@ -874,7 +880,7 @@ export const AdminPage: React.FC = () => {
                       <th className="px-3.5 py-3 text-right font-medium">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E6DFD3]">
+                  <tbody className="divide-y divide-[#D7DDD5]">
                     {(() => {
                       const filteredCafes = cafes.filter((c) => {
                         const q = cafeQuery.trim().toLowerCase();
@@ -888,7 +894,7 @@ export const AdminPage: React.FC = () => {
                       if (filteredCafes.length === 0) {
                         return (
                           <tr>
-                            <td colSpan={6} className="px-5 py-10 text-center text-[#6B6056]">
+                            <td colSpan={6} className="px-5 py-10 text-center text-[#465850]">
                               No cafes match the current search or filter.
                             </td>
                           </tr>
@@ -897,25 +903,25 @@ export const AdminPage: React.FC = () => {
                       return filteredCafes.map((c) => (
                       <tr key={c.id}>
                         <td className="px-3.5 py-3">
-                          <p className="font-semibold text-[#1F1A17]">{c.name}</p>
-                          <p className="text-[#6B6056]">/q/{c.slug} · {c.city}</p>
+                          <p className="font-semibold text-[#0D241C]">{c.name}</p>
+                          <p className="text-[#465850]">/q/{c.slug} · {c.city}</p>
                         </td>
-                        <td className="tabular-nums whitespace-nowrap px-3 py-3 uppercase text-[#1F1A17]">
+                        <td className="tabular-nums whitespace-nowrap px-3 py-3 uppercase text-[#0D241C]">
                           {c.planTier} ({formatInr(c.monthlyPriceInr)})
                         </td>
                         <td className="px-3 py-3">
-                          <span className={`rounded-full px-2.5 py-0.5 font-medium ${c.planStatus === 'active' ? 'bg-[#EAF3EE] text-[#2D6A4F]' : 'bg-[#FAECEA] text-[#B24334]'}`}>
+                          <span className={`rounded-full px-2.5 py-0.5 font-medium ${c.planStatus === 'active' ? 'bg-[#E8F6EE] text-[#146C43]' : 'bg-[#FEECEC] text-[#C62828]'}`}>
                             {c.planStatus}
                           </span>
                         </td>
-                        <td className="tabular-nums px-3 py-3 text-[#1F1A17]">{c.guests}</td>
-                        <td className="tabular-nums whitespace-nowrap px-3 py-3 text-[#6B6056]">{formatShortDate(c.planExpiresAt)}</td>
+                        <td className="tabular-nums px-3 py-3 text-[#0D241C]">{c.guests}</td>
+                        <td className="tabular-nums whitespace-nowrap px-3 py-3 text-[#465850]">{formatShortDate(c.planExpiresAt)}</td>
                         <td className="px-3.5 py-3 text-right">
                           <div className="flex flex-wrap items-center justify-end gap-1.5">
                           <button
                             type="button"
                             onClick={() => impersonateCafe(c)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#E6DFD3] bg-[#FAF7F2] px-2.5 py-1 font-medium text-[#1F1A17] hover:border-[#B58A42]"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#D7DDD5] bg-[#F6F8F7] px-2.5 py-1 font-medium text-[#0D241C] hover:border-[#D94F2A]"
                             title="Open Owner Dashboard"
                           >
                             <ExternalLink className="h-3 w-3" />
@@ -924,7 +930,7 @@ export const AdminPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => openEditModal(c)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-[#E6DFD3] bg-white px-2.5 py-1 font-medium text-[#1F1A17] hover:border-[#B58A42]"
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#D7DDD5] bg-white px-2.5 py-1 font-medium text-[#0D241C] hover:border-[#D94F2A]"
                           >
                             <Pencil className="h-3 w-3" />
                             Edit / PINs
@@ -932,21 +938,21 @@ export const AdminPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => openSenderModal(c)}
-                            className="rounded-lg border border-[#B58A42]/40 bg-[#F7F1E3] px-2.5 py-1 font-medium text-[#966F2F] hover:border-[#B58A42]"
+                            className="rounded-lg border border-[#D94F2A]/40 bg-[#FDF0EB] px-2.5 py-1 font-medium text-[#BC3F1E] hover:border-[#D94F2A]"
                           >
                             Sender
                           </button>
                           <button
                             type="button"
                             onClick={() => cafeAction(c.id, 'extend_30d')}
-                            className="rounded-lg border border-[#E6DFD3] px-2.5 py-1 font-medium hover:border-[#B58A42]"
+                            className="rounded-lg border border-[#D7DDD5] px-2.5 py-1 font-medium hover:border-[#D94F2A]"
                           >
                             +30d
                           </button>
                           <button
                             type="button"
                             onClick={() => cafeAction(c.id, c.planStatus === 'active' ? 'suspend' : 'activate')}
-                            className="rounded-lg border border-[#E6DFD3] px-2.5 py-1 font-medium hover:border-[#B24334]"
+                            className="rounded-lg border border-[#D7DDD5] px-2.5 py-1 font-medium hover:border-[#C62828]"
                           >
                             {c.planStatus === 'active' ? 'Suspend' : 'Activate'}
                           </button>
@@ -955,14 +961,14 @@ export const AdminPage: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => deleteCafe(c)}
-                                className="rounded-lg bg-[#B24334] px-2 py-1 text-[11px] font-semibold text-white"
+                                className="rounded-lg bg-[#C62828] px-2 py-1 text-[11px] font-semibold text-white"
                               >
                                 Confirm
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="rounded-lg border border-[#E6DFD3] px-2 py-1 text-[11px] text-[#6B6056]"
+                                className="rounded-lg border border-[#D7DDD5] px-2 py-1 text-[11px] text-[#465850]"
                               >
                                 Cancel
                               </button>
@@ -971,7 +977,7 @@ export const AdminPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(c.id)}
-                              className="inline-flex items-center rounded-lg border border-[#E6DFD3] p-1 text-[#6B6056] hover:border-[#B24334] hover:text-[#B24334]"
+                              className="inline-flex items-center rounded-lg border border-[#D7DDD5] p-1 text-[#465850] hover:border-[#C62828] hover:text-[#C62828]"
                               title="Delete cafe"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -994,8 +1000,8 @@ export const AdminPage: React.FC = () => {
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h1 className="font-display text-2xl font-semibold">WhatsApp Fleet &amp; 24/7 Guard</h1>
-                <p className="text-xs text-[#6B6056]">
+                <h1 className="font-display text-2xl font-normal">WhatsApp Fleet &amp; 24/7 Guard</h1>
+                <p className="text-xs text-[#465850]">
                   Central kill-switch, platform daily send cap, and per-cafe Meta verification &amp; hard API locks.
                 </p>
               </div>
@@ -1003,7 +1009,7 @@ export const AdminPage: React.FC = () => {
                 type="button"
                 onClick={() => updateGlobalControls({ paused: !globalWa.paused })}
                 className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white transition ${
-                  globalWa.paused ? 'bg-[#2D6A4F] hover:bg-[#24553F]' : 'bg-[#B24334] hover:bg-[#913529]'
+                  globalWa.paused ? 'bg-[#146C43] hover:bg-[#0F5132]' : 'bg-[#C62828] hover:bg-[#9E1F1F]'
                 }`}
               >
                 {globalWa.paused ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
@@ -1012,26 +1018,26 @@ export const AdminPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              <div className={`tb-card p-5 ${globalWa.paused ? 'border-[#B24334] bg-[#FAECEA]' : ''}`}>
-                <p className="text-xs text-[#6B6056]">Global Switch</p>
-                <p className={`font-display mt-1 text-2xl font-semibold ${globalWa.paused ? 'text-[#B24334]' : 'text-[#2D6A4F]'}`}>
+              <div className={`tb-card p-5 ${globalWa.paused ? 'border-[#C62828] bg-[#FEECEC]' : ''}`}>
+                <p className="text-xs text-[#465850]">Global Switch</p>
+                <p className={`font-display mt-1 text-2xl font-normal ${globalWa.paused ? 'text-[#C62828]' : 'text-[#146C43]'}`}>
                   {globalWa.paused ? 'PAUSED (LOCKED)' : 'LIVE 24/7'}
                 </p>
               </div>
               <div className="tb-card p-5">
-                <p className="text-xs text-[#6B6056]">Sent Today vs Daily Cap</p>
-                <p className="font-display tabular-nums mt-1 text-2xl font-semibold text-[#1F1A17]">
+                <p className="text-xs text-[#465850]">Sent Today vs Daily Cap</p>
+                <p className="font-display tabular-nums mt-1 text-2xl font-normal text-[#0D241C]">
                   {globalWa.sentToday.toLocaleString('en-IN')} / {globalWa.dailyCap.toLocaleString('en-IN')}
                 </p>
-                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#F3EEE5]">
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#EEF1EC]">
                   <div
-                    className={`h-full rounded-full ${globalWa.sentToday >= globalWa.dailyCap ? 'bg-[#B24334]' : 'bg-[#2D6A4F]'}`}
+                    className={`h-full rounded-full ${globalWa.sentToday >= globalWa.dailyCap ? 'bg-[#C62828]' : 'bg-[#146C43]'}`}
                     style={{ width: `${Math.min(100, globalWa.dailyCap > 0 ? Math.round((globalWa.sentToday / globalWa.dailyCap) * 100) : 100)}%` }}
                   />
                 </div>
               </div>
               <div className="tb-card flex flex-col justify-between gap-2 p-5">
-                <label className="text-xs text-[#6B6056]">Platform Daily WhatsApp Cap</label>
+                <label className="text-xs text-[#465850]">Platform Daily WhatsApp Cap</label>
                 <div className="flex gap-2">
                   <input
                     type="number"
@@ -1056,7 +1062,7 @@ export const AdminPage: React.FC = () => {
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[820px] border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056]">
+                    <tr className="border-b border-[#D7DDD5] bg-[#F6F8F7] text-[#465850]">
                       <th className="px-4 py-3 font-medium">Cafe</th>
                       <th className="px-3 py-3 font-medium">Mode / Number</th>
                       <th className="px-3 py-3 font-medium">Meta Verification</th>
@@ -1066,38 +1072,38 @@ export const AdminPage: React.FC = () => {
                       <th className="px-4 py-3 text-right font-medium">Controls</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E6DFD3]">
+                  <tbody className="divide-y divide-[#D7DDD5]">
                     {fleetCafes.map((fc) => (
                       <tr key={fc.id}>
                         <td className="px-4 py-3">
-                          <p className="font-semibold text-[#1F1A17]">{fc.name}</p>
-                          <p className="text-[#6B6056]">/q/{fc.slug} · {fc.planTier.toUpperCase()}</p>
+                          <p className="font-semibold text-[#0D241C]">{fc.name}</p>
+                          <p className="text-[#465850]">/q/{fc.slug} · {fc.planTier.toUpperCase()}</p>
                         </td>
                         <td className="px-3 py-3">
-                          <p className="font-medium text-[#1F1A17]">{fc.waMode}</p>
-                          <p className="tabular-nums text-[#6B6056]">{fc.waDisplayPhone || 'Shared line'}</p>
+                          <p className="font-medium text-[#0D241C]">{fc.waMode}</p>
+                          <p className="tabular-nums text-[#465850]">{fc.waDisplayPhone || 'Shared line'}</p>
                         </td>
                         <td className="px-3 py-3">
-                          <span className={`rounded-full px-2 py-0.5 font-semibold ${fc.waVerificationStatus === 'verified' ? 'bg-[#EAF3EE] text-[#2D6A4F]' : 'bg-[#FBF2E6] text-[#B26A27]'}`}>
+                          <span className={`rounded-full px-2 py-0.5 font-semibold ${fc.waVerificationStatus === 'verified' ? 'bg-[#E8F6EE] text-[#146C43]' : 'bg-[#FEF3C7] text-[#B45309]'}`}>
                             {fc.waVerificationStatus}
                           </span>
-                          <span className="ml-1.5 text-[10px] text-[#6B6056]">{fc.waQualityRating}</span>
+                          <span className="ml-1.5 text-[10px] text-[#465850]">{fc.waQualityRating}</span>
                         </td>
                         <td className="tabular-nums px-3 py-3">
-                          <span className="font-semibold text-[#1F1A17]">{fc.waMarketingRemaining}</span>
-                          <span className="text-[#6B6056]"> / {fc.waMarketingCap}{fc.waMarketingTopup > 0 ? ` (+${fc.waMarketingTopup} topup)` : ''}</span>
+                          <span className="font-semibold text-[#0D241C]">{fc.waMarketingRemaining}</span>
+                          <span className="text-[#465850]"> / {fc.waMarketingCap}{fc.waMarketingTopup > 0 ? ` (+${fc.waMarketingTopup} topup)` : ''}</span>
                         </td>
                         <td className="tabular-nums px-3 py-3">
-                          <span className="font-semibold text-[#1F1A17]">{fc.waUtilityRemaining}</span>
-                          <span className="text-[#6B6056]"> / {fc.waUtilityCap}{fc.waUtilityTopup > 0 ? ` (+${fc.waUtilityTopup} topup)` : ''}</span>
+                          <span className="font-semibold text-[#0D241C]">{fc.waUtilityRemaining}</span>
+                          <span className="text-[#465850]"> / {fc.waUtilityCap}{fc.waUtilityTopup > 0 ? ` (+${fc.waUtilityTopup} topup)` : ''}</span>
                         </td>
                         <td className="px-3 py-3">
                           {fc.waApiLocked ? (
-                            <span className="rounded-full bg-[#FAECEA] px-2.5 py-0.5 font-semibold text-[#B24334]" title={fc.waApiLockReason || ''}>
+                            <span className="rounded-full bg-[#FEECEC] px-2.5 py-0.5 font-semibold text-[#C62828]" title={fc.waApiLockReason || ''}>
                               LOCKED
                             </span>
                           ) : (
-                            <span className="rounded-full bg-[#EAF3EE] px-2.5 py-0.5 font-semibold text-[#2D6A4F]">
+                            <span className="rounded-full bg-[#E8F6EE] px-2.5 py-0.5 font-semibold text-[#146C43]">
                               OPEN
                             </span>
                           )}
@@ -1109,8 +1115,8 @@ export const AdminPage: React.FC = () => {
                               onClick={() => cafeAction(fc.id, fc.waApiLocked ? 'unlock_api' : 'lock_api')}
                               className={`rounded-lg border px-2.5 py-1 font-semibold ${
                                 fc.waApiLocked
-                                  ? 'border-[#2D6A4F]/40 bg-[#EAF3EE] text-[#2D6A4F]'
-                                  : 'border-[#B24334]/40 bg-[#FAECEA] text-[#B24334]'
+                                  ? 'border-[#146C43]/40 bg-[#E8F6EE] text-[#146C43]'
+                                  : 'border-[#C62828]/40 bg-[#FEECEC] text-[#C62828]'
                               }`}
                             >
                               {fc.waApiLocked ? 'Unlock API' : 'Lock API'}
@@ -1118,7 +1124,7 @@ export const AdminPage: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => cafeAction(fc.id, 'reset_quota')}
-                              className="rounded-lg border border-[#E6DFD3] bg-white px-2.5 py-1 font-medium text-[#1F1A17] hover:border-[#B58A42]"
+                              className="rounded-lg border border-[#D7DDD5] bg-white px-2.5 py-1 font-medium text-[#0D241C] hover:border-[#D94F2A]"
                             >
                               Reset Quota
                             </button>
@@ -1136,12 +1142,12 @@ export const AdminPage: React.FC = () => {
         {/* PAYMENTS */}
         {tab === 'payments' && (
           <div className="space-y-5">
-            <h1 className="font-display text-2xl font-semibold">Manual UPI queue &amp; Razorpay history</h1>
+            <h1 className="font-display text-2xl font-normal">Manual UPI queue &amp; Razorpay history</h1>
             <div className="tb-card overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056]">
+                    <tr className="border-b border-[#D7DDD5] bg-[#F6F8F7] text-[#465850]">
                       <th className="px-3.5 py-3 font-medium">Invoice / Cafe</th>
                       <th className="px-3 py-3 font-medium">Plan</th>
                       <th className="px-3 py-3 font-medium">Amount</th>
@@ -1150,10 +1156,10 @@ export const AdminPage: React.FC = () => {
                       <th className="px-3.5 py-3 text-right font-medium">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E6DFD3]">
+                  <tbody className="divide-y divide-[#D7DDD5]">
                     {payments.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="px-5 py-10 text-center text-[#6B6056]">
+                        <td colSpan={6} className="px-5 py-10 text-center text-[#465850]">
                           No payments submitted yet.
                         </td>
                       </tr>
@@ -1161,25 +1167,25 @@ export const AdminPage: React.FC = () => {
                       payments.map((p) => (
                         <tr key={p.id}>
                           <td className="px-3.5 py-3">
-                            <p className="tabular-nums font-semibold text-[#1F1A17]">{p.invoiceNumber}</p>
-                            <p className="text-[#6B6056]">{p.cafeName}</p>
+                            <p className="tabular-nums font-semibold text-[#0D241C]">{p.invoiceNumber}</p>
+                            <p className="text-[#465850]">{p.cafeName}</p>
                           </td>
-                          <td className="whitespace-nowrap px-3 py-3 text-[#1F1A17]">
+                          <td className="whitespace-nowrap px-3 py-3 text-[#0D241C]">
                             {p.kind === 'topup' ? `Top-Up (${p.topupPack || 'pack'})` : `${p.planTier || p.kind} (${p.months}m)`}
                           </td>
-                          <td className="tabular-nums whitespace-nowrap px-3 py-3 font-semibold text-[#1F1A17]">{formatInr(p.amountInr)}</td>
-                          <td className="tabular-nums px-3 py-3 text-[#6B6056]">
+                          <td className="tabular-nums whitespace-nowrap px-3 py-3 font-semibold text-[#0D241C]">{formatInr(p.amountInr)}</td>
+                          <td className="tabular-nums px-3 py-3 text-[#465850]">
                             <p>{p.method}{p.utrNumber ? ` · ${p.utrNumber}` : ''}</p>
-                            {p.screenshotNote && <p className="text-[11px] text-[#8E8276]">{p.screenshotNote}</p>}
+                            {p.screenshotNote && <p className="text-[11px] text-[#64746C]">{p.screenshotNote}</p>}
                           </td>
                           <td className="px-3 py-3">
                             <span
                               className={`inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 font-medium ${
                                 p.status === 'PENDING_VERIFICATION'
-                                  ? 'bg-[#FBF2E6] text-[#B26A27]'
+                                  ? 'bg-[#FEF3C7] text-[#B45309]'
                                   : p.status === 'REJECTED'
-                                    ? 'bg-[#FAECEA] text-[#B24334]'
-                                    : 'bg-[#EAF3EE] text-[#2D6A4F]'
+                                    ? 'bg-[#FEECEC] text-[#C62828]'
+                                    : 'bg-[#E8F6EE] text-[#146C43]'
                               }`}
                             >
                               {p.status === 'PENDING_VERIFICATION' ? 'PENDING' : p.status}
@@ -1192,7 +1198,7 @@ export const AdminPage: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => decidePayment(p.id, true)}
-                                  className="inline-flex items-center gap-1 rounded-lg bg-[#2D6A4F] px-2.5 py-1.5 font-semibold text-white hover:bg-[#24553F]"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[#146C43] px-2.5 py-1.5 font-semibold text-white hover:bg-[#0F5132]"
                                 >
                                   <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                                   Approve
@@ -1200,7 +1206,7 @@ export const AdminPage: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={() => decidePayment(p.id, false)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-[#B24334]/30 px-2.5 py-1.5 font-medium text-[#B24334]"
+                                  className="inline-flex items-center gap-1 rounded-lg border border-[#C62828]/30 px-2.5 py-1.5 font-medium text-[#C62828]"
                                 >
                                   <XCircle className="h-3.5 w-3.5" strokeWidth={1.75} />
                                   Reject
@@ -1222,11 +1228,11 @@ export const AdminPage: React.FC = () => {
         {/* PLAN CAPS */}
         {tab === 'plans' && (
           <div className="space-y-5">
-            <h1 className="font-display text-2xl font-semibold">Editable plan caps</h1>
+            <h1 className="font-display text-2xl font-normal">Editable plan caps</h1>
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {plans.map((p, idx) => (
                 <div key={p.tier} className="tb-card space-y-3 p-6">
-                  <h2 className="font-display text-xl font-semibold text-[#1F1A17]">{p.name}</h2>
+                  <h2 className="font-display text-xl font-normal text-[#0D241C]">{p.name}</h2>
                   {(
                     [
                       ['priceMonthlyInr', 'Monthly price (₹)'],
@@ -1236,7 +1242,7 @@ export const AdminPage: React.FC = () => {
                     ] as Array<[keyof PlanRow, string]>
                   ).map(([key, label]) => (
                     <label key={key} className="block">
-                      <span className="mb-1 block text-xs text-[#6B6056]">{label}</span>
+                      <span className="mb-1 block text-xs text-[#465850]">{label}</span>
                       <input
                         type="number"
                         className="tb-input tabular-nums"
@@ -1267,8 +1273,8 @@ export const AdminPage: React.FC = () => {
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h1 className="font-display text-2xl font-semibold">Live Channel Diagnostics</h1>
-                <p className="text-xs text-[#6B6056]">
+                <h1 className="font-display text-2xl font-normal">Live Channel Diagnostics</h1>
+                <p className="text-xs text-[#465850]">
                   Honest server-side checks against master server credentials.
                 </p>
               </div>
@@ -1295,21 +1301,21 @@ export const AdminPage: React.FC = () => {
                 ].map(({ label, data }) => (
                   <div key={label} className="tb-card p-5">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-semibold text-[#1F1A17]">{label}</p>
+                      <p className="text-sm font-semibold text-[#0D241C]">{label}</p>
                       <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badgeClass(data.status)}`}>
                         {data.status}
                       </span>
                     </div>
-                    <p className="mt-2 text-xs leading-relaxed text-[#6B6056]">
+                    <p className="mt-2 text-xs leading-relaxed text-[#465850]">
                       {data.message || data.error || 'No details returned.'}
                     </p>
                     {data.httpStatus !== undefined && (
-                      <p className="tabular-nums mt-1 text-[11px] text-[#6B6056]">
+                      <p className="tabular-nums mt-1 text-[11px] text-[#465850]">
                         HTTP {data.httpStatus}
                       </p>
                     )}
                     {data.latencyMs !== undefined && (
-                      <p className="tabular-nums mt-1 text-[11px] text-[#6B6056]">
+                      <p className="tabular-nums mt-1 text-[11px] text-[#465850]">
                         Latency {data.latencyMs} ms
                       </p>
                     )}
@@ -1319,9 +1325,9 @@ export const AdminPage: React.FC = () => {
             )}
 
             <form onSubmit={sendDiagnosticTest} className="tb-card space-y-4 p-6">
-              <h2 className="font-display text-lg font-semibold">Live Meta WhatsApp test send</h2>
+              <h2 className="font-display text-lg font-normal">Live Meta WhatsApp test send</h2>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div className="tb-input flex items-center text-sm font-semibold text-[#2D6A4F]">
+                <div className="tb-input flex items-center text-sm font-semibold text-[#146C43]">
                   Meta WhatsApp Cloud
                 </div>
                 <input
@@ -1336,7 +1342,7 @@ export const AdminPage: React.FC = () => {
                 </button>
               </div>
               {testResult && (
-                <pre className="tb-inset max-h-64 overflow-auto p-4 text-[11px] text-[#1F1A17]">
+                <pre className="tb-inset max-h-64 overflow-auto p-4 text-[11px] text-[#0D241C]">
                   {testResult}
                 </pre>
               )}
@@ -1348,12 +1354,12 @@ export const AdminPage: React.FC = () => {
         {tab === 'logs' && (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h1 className="font-display text-2xl font-semibold">Logs, Credit Ledger &amp; Cron</h1>
+              <h1 className="font-display text-2xl font-normal">Logs, Credit Ledger &amp; Cron</h1>
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => runCronDryRun(true)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-white px-4 py-2 text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D7DDD5] bg-white px-4 py-2 text-xs font-semibold text-[#0D241C] hover:border-[#D94F2A]"
                 >
                   <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
                   Cron Dry-Run
@@ -1366,14 +1372,14 @@ export const AdminPage: React.FC = () => {
                         setConfirmLiveCron(false);
                         runCronDryRun(false);
                       }}
-                      className="rounded-xl bg-[#B24334] px-3.5 py-2 text-xs font-semibold text-white"
+                      className="rounded-xl bg-[#C62828] px-3.5 py-2 text-xs font-semibold text-white"
                     >
                       Confirm Live Send
                     </button>
                     <button
                       type="button"
                       onClick={() => setConfirmLiveCron(false)}
-                      className="rounded-xl border border-[#E6DFD3] bg-white px-3 py-2 text-xs font-medium text-[#6B6056]"
+                      className="rounded-xl border border-[#D7DDD5] bg-white px-3 py-2 text-xs font-medium text-[#465850]"
                     >
                       Cancel
                     </button>
@@ -1392,19 +1398,19 @@ export const AdminPage: React.FC = () => {
             </div>
 
             {cronOutput && (
-              <pre className="tb-inset max-h-64 overflow-auto p-4 text-[11px] text-[#1F1A17]">
+              <pre className="tb-inset max-h-64 overflow-auto p-4 text-[11px] text-[#0D241C]">
                 {cronOutput}
               </pre>
             )}
 
             <div className="tb-card overflow-hidden">
-              <div className="border-b border-[#E6DFD3] px-5 py-3.5">
-                <h2 className="font-display text-base font-semibold">Message logs ({msgLogs.length})</h2>
+              <div className="border-b border-[#D7DDD5] px-5 py-3.5">
+                <h2 className="font-display text-base font-normal">Message logs ({msgLogs.length})</h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[740px] border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056]">
+                    <tr className="border-b border-[#D7DDD5] bg-[#F6F8F7] text-[#465850]">
                       <th className="px-4 py-2.5">Cafe</th>
                       <th className="px-4 py-2.5">Channel</th>
                       <th className="px-4 py-2.5">Recipient</th>
@@ -1413,18 +1419,18 @@ export const AdminPage: React.FC = () => {
                       <th className="px-4 py-2.5">Time</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E6DFD3]">
+                  <tbody className="divide-y divide-[#D7DDD5]">
                     {msgLogs.map((m) => (
                       <tr key={m.id}>
-                        <td className="px-4 py-2.5 font-medium text-[#1F1A17]">{m.cafeSlug}</td>
-                        <td className="px-4 py-2.5 uppercase text-[#6B6056]">{m.channel}</td>
-                        <td className="tabular-nums px-4 py-2.5 text-[#1F1A17]">{m.recipient}</td>
+                        <td className="px-4 py-2.5 font-medium text-[#0D241C]">{m.cafeSlug}</td>
+                        <td className="px-4 py-2.5 uppercase text-[#465850]">{m.channel}</td>
+                        <td className="tabular-nums px-4 py-2.5 text-[#0D241C]">{m.recipient}</td>
                         <td className="px-4 py-2.5 font-medium">{m.status}</td>
-                        <td className="max-w-xs truncate px-4 py-2.5 text-[#6B6056]">
+                        <td className="max-w-xs truncate px-4 py-2.5 text-[#465850]">
                           {m.providerHttpStatus ? `HTTP ${m.providerHttpStatus} · ` : ''}
                           {m.providerErrorDetail || m.reason || '—'}
                         </td>
-                        <td className="tabular-nums px-4 py-2.5 text-[#6B6056]">{formatShortDate(m.createdAt)}</td>
+                        <td className="tabular-nums px-4 py-2.5 text-[#465850]">{formatShortDate(m.createdAt)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1433,13 +1439,13 @@ export const AdminPage: React.FC = () => {
             </div>
 
             <div className="tb-card overflow-hidden">
-              <div className="border-b border-[#E6DFD3] px-5 py-3.5">
-                <h2 className="font-display text-base font-semibold">Prepaid Credit Ledger ({ledger.length})</h2>
+              <div className="border-b border-[#D7DDD5] px-5 py-3.5">
+                <h2 className="font-display text-base font-normal">Prepaid Credit Ledger ({ledger.length})</h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[600px] border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056]">
+                    <tr className="border-b border-[#D7DDD5] bg-[#F6F8F7] text-[#465850]">
                       <th className="px-4 py-2.5">Cafe</th>
                       <th className="px-4 py-2.5">Channel</th>
                       <th className="px-4 py-2.5">Delta</th>
@@ -1448,22 +1454,22 @@ export const AdminPage: React.FC = () => {
                       <th className="px-4 py-2.5">Date</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E6DFD3]">
+                  <tbody className="divide-y divide-[#D7DDD5]">
                     {ledger.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="px-4 py-6 text-center text-[#6B6056]">No credit ledger entries yet.</td>
+                        <td colSpan={6} className="px-4 py-6 text-center text-[#465850]">No credit ledger entries yet.</td>
                       </tr>
                     ) : (
                       ledger.slice(0, 30).map((e) => (
                         <tr key={e.id}>
-                          <td className="px-4 py-2.5 font-medium text-[#1F1A17]">{e.cafeSlug}</td>
-                          <td className="px-4 py-2.5 uppercase text-[#6B6056]">{e.channel}</td>
-                          <td className={`tabular-nums px-4 py-2.5 font-semibold ${e.delta >= 0 ? 'text-[#2D6A4F]' : 'text-[#B24334]'}`}>
+                          <td className="px-4 py-2.5 font-medium text-[#0D241C]">{e.cafeSlug}</td>
+                          <td className="px-4 py-2.5 uppercase text-[#465850]">{e.channel}</td>
+                          <td className={`tabular-nums px-4 py-2.5 font-semibold ${e.delta >= 0 ? 'text-[#146C43]' : 'text-[#C62828]'}`}>
                             {e.delta >= 0 ? `+${e.delta}` : e.delta}
                           </td>
-                          <td className="tabular-nums px-4 py-2.5 text-[#1F1A17]">{e.balanceAfter}</td>
-                          <td className="max-w-xs truncate px-4 py-2.5 text-[#6B6056]">{e.reason}</td>
-                          <td className="tabular-nums px-4 py-2.5 text-[#6B6056]">{formatShortDate(e.createdAt)}</td>
+                          <td className="tabular-nums px-4 py-2.5 text-[#0D241C]">{e.balanceAfter}</td>
+                          <td className="max-w-xs truncate px-4 py-2.5 text-[#465850]">{e.reason}</td>
+                          <td className="tabular-nums px-4 py-2.5 text-[#465850]">{formatShortDate(e.createdAt)}</td>
                         </tr>
                       ))
                     )}
@@ -1473,35 +1479,35 @@ export const AdminPage: React.FC = () => {
             </div>
 
             <div className="tb-card overflow-hidden">
-              <div className="border-b border-[#E6DFD3] px-5 py-3.5">
-                <h2 className="font-display text-base font-semibold">Inbound Webhook Events ({webhookEvents.length})</h2>
+              <div className="border-b border-[#D7DDD5] px-5 py-3.5">
+                <h2 className="font-display text-base font-normal">Inbound Webhook Events ({webhookEvents.length})</h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[600px] border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056]">
+                    <tr className="border-b border-[#D7DDD5] bg-[#F6F8F7] text-[#465850]">
                       <th className="px-4 py-2.5">Provider</th>
                       <th className="px-4 py-2.5">Event Type</th>
                       <th className="px-4 py-2.5">Signature</th>
                       <th className="px-4 py-2.5">Time</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E6DFD3]">
+                  <tbody className="divide-y divide-[#D7DDD5]">
                     {webhookEvents.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="px-4 py-6 text-center text-[#6B6056]">No webhook events received yet.</td>
+                        <td colSpan={4} className="px-4 py-6 text-center text-[#465850]">No webhook events received yet.</td>
                       </tr>
                     ) : (
                       webhookEvents.map((w) => (
                         <tr key={w.id}>
-                          <td className="px-4 py-2.5 font-semibold uppercase text-[#1F1A17]">{w.provider}</td>
-                          <td className="px-4 py-2.5 text-[#6B6056]">{w.eventType}</td>
+                          <td className="px-4 py-2.5 font-semibold uppercase text-[#0D241C]">{w.provider}</td>
+                          <td className="px-4 py-2.5 text-[#465850]">{w.eventType}</td>
                           <td className="px-4 py-2.5">
-                            <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${w.signatureValid ? 'bg-[#EAF3EE] text-[#2D6A4F]' : 'bg-[#FAECEA] text-[#B24334]'}`}>
+                            <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${w.signatureValid ? 'bg-[#E8F6EE] text-[#146C43]' : 'bg-[#FEECEC] text-[#C62828]'}`}>
                               {w.signatureValid ? 'Verified' : 'Invalid'}
                             </span>
                           </td>
-                          <td className="tabular-nums px-4 py-2.5 text-[#6B6056]">{formatShortDate(w.createdAt)}</td>
+                          <td className="tabular-nums px-4 py-2.5 text-[#465850]">{formatShortDate(w.createdAt)}</td>
                         </tr>
                       ))
                     )}
@@ -1511,26 +1517,26 @@ export const AdminPage: React.FC = () => {
             </div>
 
             <div className="tb-card overflow-hidden">
-              <div className="border-b border-[#E6DFD3] px-5 py-3.5">
-                <h2 className="font-display text-base font-semibold">Audit log ({auditLogs.length})</h2>
+              <div className="border-b border-[#D7DDD5] px-5 py-3.5">
+                <h2 className="font-display text-base font-normal">Audit log ({auditLogs.length})</h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[600px] border-collapse text-left text-xs">
                   <thead>
-                    <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056]">
+                    <tr className="border-b border-[#D7DDD5] bg-[#F6F8F7] text-[#465850]">
                       <th className="px-4 py-2.5">Action</th>
                       <th className="px-4 py-2.5">Actor</th>
                       <th className="px-4 py-2.5">Cafe</th>
                       <th className="px-4 py-2.5">Time</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#E6DFD3]">
+                  <tbody className="divide-y divide-[#D7DDD5]">
                     {auditLogs.map((a) => (
                       <tr key={a.id}>
-                        <td className="px-4 py-2.5 font-medium text-[#1F1A17]">{a.action}</td>
-                        <td className="px-4 py-2.5 text-[#6B6056]">{a.actorRole}</td>
-                        <td className="px-4 py-2.5 text-[#6B6056]">{a.cafeSlug || '—'}</td>
-                        <td className="tabular-nums px-4 py-2.5 text-[#6B6056]">{formatShortDate(a.createdAt)}</td>
+                        <td className="px-4 py-2.5 font-medium text-[#0D241C]">{a.action}</td>
+                        <td className="px-4 py-2.5 text-[#465850]">{a.actorRole}</td>
+                        <td className="px-4 py-2.5 text-[#465850]">{a.cafeSlug || '—'}</td>
+                        <td className="tabular-nums px-4 py-2.5 text-[#465850]">{formatShortDate(a.createdAt)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1544,7 +1550,7 @@ export const AdminPage: React.FC = () => {
       {/* Edit Cafe, PIN Reset & Top-Up Grant Modal */}
       {editCafe && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1A17]/40 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D241C]/40 p-4"
           role="dialog"
           aria-modal="true"
           onClick={() => setEditCafe(null)}
@@ -1552,19 +1558,19 @@ export const AdminPage: React.FC = () => {
           <form
             onSubmit={saveEditCafe}
             onClick={(e) => e.stopPropagation()}
-            className="max-h-[90vh] w-full max-w-lg space-y-5 overflow-y-auto rounded-2xl border border-[#E6DFD3] bg-white p-6"
+            className="max-h-[90vh] w-full max-w-lg space-y-5 overflow-y-auto rounded-2xl border border-[#D7DDD5] bg-white p-6"
           >
-            <div className="flex items-start justify-between gap-3 border-b border-[#E6DFD3] pb-3">
+            <div className="flex items-start justify-between gap-3 border-b border-[#D7DDD5] pb-3">
               <div>
-                <h2 className="font-display text-xl font-semibold text-[#1F1A17]">
+                <h2 className="font-display text-xl font-normal text-[#0D241C]">
                   Edit &amp; PINs — {editCafe.name}
                 </h2>
-                <p className="text-xs text-[#6B6056]">/q/{editCafe.slug}</p>
+                <p className="text-xs text-[#465850]">/q/{editCafe.slug}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditCafe(null)}
-                className="rounded-lg border border-[#E6DFD3] px-2.5 py-1 text-xs font-medium text-[#6B6056] hover:text-[#1F1A17]"
+                className="rounded-lg border border-[#D7DDD5] px-2.5 py-1 text-xs font-medium text-[#465850] hover:text-[#0D241C]"
               >
                 Close
               </button>
@@ -1572,18 +1578,18 @@ export const AdminPage: React.FC = () => {
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-[#6B6056]">Cafe Name</span>
+                <span className="mb-1 block text-xs font-medium text-[#465850]">Cafe Name</span>
                 <input className="tb-input text-sm" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} required />
               </label>
               <div className="block">
-                <span className="mb-1 block text-xs font-medium text-[#6B6056]">City</span>
+                <span className="mb-1 block text-xs font-medium text-[#465850]">City</span>
                 <CityAutocompleteInput value={editForm.city} onChange={(val) => setEditForm({ ...editForm, city: val })} required />
               </div>
             </div>
 
-            <div className="space-y-2 border-t border-[#E6DFD3] pt-4">
+            <div className="space-y-2 border-t border-[#D7DDD5] pt-4">
               <div className="block">
-                <span className="mb-1 block text-xs font-medium text-[#6B6056]">Plan Tier</span>
+                <span className="mb-1 block text-xs font-medium text-[#465850]">Plan Tier</span>
                 <PremiumSelect
                   ariaLabel="Edit plan tier"
                   value={editForm.planTier}
@@ -1591,20 +1597,20 @@ export const AdminPage: React.FC = () => {
                   options={PLAN_OPTIONS}
                 />
               </div>
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-[#6B6056]">
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-[#465850]">
                 <input
                   type="checkbox"
                   checked={editForm.refillQuota}
                   onChange={(e) => setEditForm({ ...editForm, refillQuota: e.target.checked })}
-                  className="h-4 w-4 accent-[#B58A42]"
+                  className="h-4 w-4 accent-[#D94F2A]"
                 />
                 Also reset monthly credits to new plan caps
               </label>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 border-t border-[#E6DFD3] pt-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 border-t border-[#D7DDD5] pt-4 sm:grid-cols-2">
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-[#6B6056]">Reset Owner PIN (optional)</span>
+                <span className="mb-1 block text-xs font-medium text-[#465850]">Reset Owner PIN (optional)</span>
                 <input
                   type="password"
                   inputMode="numeric"
@@ -1615,7 +1621,7 @@ export const AdminPage: React.FC = () => {
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-[#6B6056]">Reset Staff PIN (optional)</span>
+                <span className="mb-1 block text-xs font-medium text-[#465850]">Reset Staff PIN (optional)</span>
                 <input
                   type="password"
                   inputMode="numeric"
@@ -1631,8 +1637,8 @@ export const AdminPage: React.FC = () => {
               {editBusy ? 'Saving…' : 'Save Cafe Changes'}
             </button>
 
-            <div className="space-y-2 border-t border-[#E6DFD3] pt-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#966F2F]">Grant WhatsApp Top-Up Pack</p>
+            <div className="space-y-2 border-t border-[#D7DDD5] pt-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#BC3F1E]">Grant WhatsApp Top-Up Pack</p>
               <div className="flex flex-wrap gap-2">
                 {(['wa_250', 'wa_600', 'wa_util_500'] as const).map((pack) => (
                   <button
@@ -1640,7 +1646,7 @@ export const AdminPage: React.FC = () => {
                     type="button"
                     disabled={editBusy}
                     onClick={() => grantTopupPack(pack)}
-                    className="rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-3 py-2 text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]"
+                    className="rounded-xl border border-[#D7DDD5] bg-[#F6F8F7] px-3 py-2 text-xs font-semibold text-[#0D241C] hover:border-[#D94F2A]"
                   >
                     + {pack.replace('_', ' ').toUpperCase()}
                   </button>
@@ -1653,24 +1659,24 @@ export const AdminPage: React.FC = () => {
 
       {/* Option B: Dedicated Per-Cafe Sender & Limits Modal */}
       {senderCafe && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1F1A17]/40 p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#0D241C]/40 p-4" role="dialog" aria-modal="true">
           <form
             onSubmit={saveSenderSettings}
-            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#E6DFD3] bg-white p-6 space-y-5"
+            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#D7DDD5] bg-white p-6 space-y-5"
           >
-            <div className="flex items-start justify-between gap-3 border-b border-[#E6DFD3] pb-3">
+            <div className="flex items-start justify-between gap-3 border-b border-[#D7DDD5] pb-3">
               <div>
-                <h2 className="font-display text-xl font-semibold text-[#1F1A17]">
+                <h2 className="font-display text-xl font-normal text-[#0D241C]">
                   Sender &amp; limits — {senderCafe.name}
                 </h2>
-                <p className="text-xs text-[#6B6056]">
+                <p className="text-xs text-[#465850]">
                   Encrypted at rest. Leave tokens blank to keep existing values; switch to central to use your master account.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSenderCafe(null)}
-                className="rounded-lg border border-[#E6DFD3] px-2.5 py-1 text-xs font-medium text-[#6B6056] hover:text-[#1F1A17]"
+                className="rounded-lg border border-[#D7DDD5] px-2.5 py-1 text-xs font-medium text-[#465850] hover:text-[#0D241C]"
               >
                 Close
               </button>
@@ -1679,7 +1685,7 @@ export const AdminPage: React.FC = () => {
             {/* Meta WhatsApp Sender */}
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-sm font-semibold text-[#1F1A17]">Meta WhatsApp sender</span>
+                <span className="text-sm font-semibold text-[#0D241C]">Meta WhatsApp sender</span>
                 <div className="w-56 shrink-0">
                   <PremiumSelect
                     size="sm"
@@ -1704,12 +1710,12 @@ export const AdminPage: React.FC = () => {
                   />
                 </div>
               )}
-              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#B24334]">
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#C62828]">
                 <input
                   type="checkbox"
                   checked={senderForm.waApiLocked}
                   onChange={(e) => setSenderForm({ ...senderForm, waApiLocked: e.target.checked })}
-                  className="h-4 w-4 accent-[#B24334]"
+                  className="h-4 w-4 accent-[#C62828]"
                 />
                 Lock WhatsApp API for this cafe (strict restriction)
               </label>
@@ -1724,15 +1730,15 @@ export const AdminPage: React.FC = () => {
             </div>
 
             {/* Custom Remaining Caps */}
-            <div className="space-y-2.5 border-t border-[#E6DFD3] pt-4">
-              <span className="text-sm font-semibold text-[#1F1A17]">Remaining WhatsApp limits</span>
+            <div className="space-y-2.5 border-t border-[#D7DDD5] pt-4">
+              <span className="text-sm font-semibold text-[#0D241C]">Remaining WhatsApp limits</span>
               <div className="grid grid-cols-2 gap-2.5">
                 <label className="block">
-                  <span className="mb-1 block text-[11px] text-[#6B6056]">WA Campaigns</span>
+                  <span className="mb-1 block text-[11px] text-[#465850]">WA Campaigns</span>
                   <input type="number" className="tb-input tabular-nums text-xs" value={senderForm.waMarketingRemaining} onChange={(e) => setSenderForm({ ...senderForm, waMarketingRemaining: Number(e.target.value) })} />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[11px] text-[#6B6056]">WA Pass Receipts</span>
+                  <span className="mb-1 block text-[11px] text-[#465850]">WA Pass Receipts</span>
                   <input type="number" className="tb-input tabular-nums text-xs" value={senderForm.waUtilityRemaining} onChange={(e) => setSenderForm({ ...senderForm, waUtilityRemaining: Number(e.target.value) })} />
                 </label>
               </div>

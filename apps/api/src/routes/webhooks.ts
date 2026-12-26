@@ -7,14 +7,14 @@ import { newId } from '../lib/crypto.js';
 
 function recordWebhookEvent(
   db: AppDb,
-  provider: 'meta' | 'brevo' | 'razorpay',
+  provider: 'meta' | 'razorpay',
   eventId: string,
   eventType: string,
   payloadJson: string,
   signatureValid: boolean
 ): boolean {
   const exists = db.prepare('SELECT id FROM webhook_events WHERE event_id = ?').get(eventId);
-  if (exists) return false; // duplicate event — already received
+  if (exists) return false;
   const now = new Date().toISOString();
   db.prepare(
     `INSERT INTO webhook_events (id, provider, event_id, event_type, payload_json, signature_valid, processed_at, created_at)
@@ -45,7 +45,8 @@ export function createWebhooksRouter(db: AppDb): Router {
     res.status(403).send('Verification token mismatch');
   });
 
-  // --- 2. META WHATSAPP DELIVERY STATUS & STOP OPT-OUT (POST) ---
+  // --- 2. META WHATSAPP MULTI-TENANT WEBHOOK (POST) ---
+  // Routes delivery receipts, STOP opt-outs, phone quality alerts & account updates across hundreds of cafes.
   router.post('/meta', (req, res) => {
     const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from(JSON.stringify(req.body || {}));
     const sig = req.headers['x-hub-signature-256'] as string | undefined;
@@ -59,8 +60,15 @@ export function createWebhooksRouter(db: AppDb): Router {
     const rawText = rawBody.toString('utf8');
     let payload: {
       entry?: Array<{
+        id?: string;
         changes?: Array<{
+          field?: string;
           value?: {
+            event?: string;
+            display_phone_number?: string;
+            current_limit?: string;
+            quality_rating?: string;
+            metadata?: { phone_number_id?: string; display_phone_number?: string };
             statuses?: Array<{
               id?: string;
               status?: string;
@@ -94,13 +102,70 @@ export function createWebhooksRouter(db: AppDb): Router {
     const now = new Date().toISOString();
     let updatedStatuses = 0;
     let suppressedContacts = 0;
+    let qualityUpdates = 0;
 
     for (const entry of payload.entry || []) {
+      const wabaId = entry.id ? String(entry.id) : null;
+
       for (const change of entry.changes || []) {
         const val = change.value;
         if (!val) continue;
 
-        // Map delivery statuses: sent, delivered, read, failed
+        const phoneNumberId = val.metadata?.phone_number_id ? String(val.metadata.phone_number_id) : null;
+
+        // Resolve matching tenant cafe_id for multi-tenant routing
+        let matchedCafeId: string | null = null;
+        if (phoneNumberId) {
+          const chRow = db
+            .prepare('SELECT cafe_id FROM cafe_channels WHERE wa_phone_number_id = ? LIMIT 1')
+            .get(phoneNumberId) as { cafe_id: string } | undefined;
+          matchedCafeId = chRow?.cafe_id || null;
+        }
+        if (!matchedCafeId && wabaId) {
+          const chRow = db
+            .prepare('SELECT cafe_id FROM cafe_channels WHERE wa_waba_id = ? LIMIT 1')
+            .get(wabaId) as { cafe_id: string } | undefined;
+          matchedCafeId = chRow?.cafe_id || null;
+        }
+
+        // A. Phone Number Quality & Account Update events
+        if (change.field === 'phone_number_quality_update' && matchedCafeId) {
+          const newQuality = (val.event || val.quality_rating || 'UNKNOWN').toUpperCase();
+          const mappedQuality = newQuality.includes('GREEN')
+            ? 'GREEN'
+            : newQuality.includes('YELLOW') || newQuality.includes('FLAGGED')
+              ? 'YELLOW'
+              : newQuality.includes('RED') || newQuality.includes('BANNED')
+                ? 'RED'
+                : newQuality;
+          db.prepare(
+            'UPDATE cafe_channels SET wa_quality_rating = ?, wa_last_health_check_at = ?, updated_at = ? WHERE cafe_id = ?'
+          ).run(mappedQuality, now, now, matchedCafeId);
+          db.prepare(
+            "INSERT INTO audit_logs (id, cafe_id, actor_role, action, details_json, created_at) VALUES (?, ?, 'meta_webhook', 'WA_QUALITY_UPDATE', ?, ?)"
+          ).run(newId('aud'), matchedCafeId, JSON.stringify({ quality: mappedQuality, currentLimit: val.current_limit }), now);
+          qualityUpdates++;
+        }
+
+        if (change.field === 'account_update' && matchedCafeId) {
+          const evt = String(val.event || '').toUpperCase();
+          const nextStatus =
+            evt.includes('BAN') || evt.includes('DISABLE') || evt.includes('RESTRICT')
+              ? 'restricted'
+              : evt.includes('VERIF') || evt.includes('APPROV')
+                ? 'verified'
+                : null;
+          if (nextStatus) {
+            db.prepare(
+              'UPDATE cafe_channels SET wa_verification_status = ?, updated_at = ? WHERE cafe_id = ?'
+            ).run(nextStatus, now, matchedCafeId);
+          }
+          db.prepare(
+            "INSERT INTO audit_logs (id, cafe_id, actor_role, action, details_json, created_at) VALUES (?, ?, 'meta_webhook', 'WA_ACCOUNT_UPDATE', ?, ?)"
+          ).run(newId('aud'), matchedCafeId, JSON.stringify({ event: evt }), now);
+        }
+
+        // B. Delivery statuses: sent, delivered, read, failed
         for (const st of val.statuses || []) {
           if (!st.id || !st.status) continue;
           const mappedStatus = st.status.toUpperCase();
@@ -120,95 +185,32 @@ export function createWebhooksRouter(db: AppDb): Router {
           updatedStatuses++;
         }
 
-        // Auto-suppress on incoming STOP / UNSUBSCRIBE message
+        // C. Auto-suppress on incoming STOP / UNSUBSCRIBE message (tenant-scoped when matched)
         for (const msg of val.messages || []) {
           const text = (msg.text?.body || '').trim().toUpperCase();
           if (msg.from && (text === 'STOP' || text === 'UNSUBSCRIBE' || text === 'OPT OUT')) {
             const phone10 = msg.from.replace(/\D/g, '').slice(-10);
-            const info = db
-              .prepare(
-                `UPDATE customers
-                 SET opt_in = 0, unsubscribed_at = ?, wa_suppressed_at = ?
-                 WHERE phone = ?`
-              )
-              .run(now, now, phone10);
+            const info = matchedCafeId
+              ? db
+                  .prepare(
+                    'UPDATE customers SET opt_in = 0, unsubscribed_at = ?, wa_suppressed_at = ? WHERE cafe_id = ? AND phone = ?'
+                  )
+                  .run(now, now, matchedCafeId, phone10)
+              : db
+                  .prepare(
+                    'UPDATE customers SET opt_in = 0, unsubscribed_at = ?, wa_suppressed_at = ? WHERE phone = ?'
+                  )
+                  .run(now, now, phone10);
             if (Number(info.changes) > 0) suppressedContacts += Number(info.changes);
           }
         }
       }
     }
 
-    res.status(200).json({ ok: true, updatedStatuses, suppressedContacts });
+    res.status(200).json({ ok: true, updatedStatuses, suppressedContacts, qualityUpdates });
   });
 
-  // --- 3. BREVO TRANSACTIONAL EMAIL WEBHOOK (POST) ---
-  router.post('/brevo', (req, res) => {
-    const brevoSecret = process.env.BREVO_WEBHOOK_SECRET?.trim();
-    if (brevoSecret) {
-      const provided = String(req.headers['x-brevo-secret'] || req.query.secret || '').trim();
-      let valid = false;
-      try {
-        const a = Buffer.from(brevoSecret, 'utf8');
-        const b = Buffer.from(provided, 'utf8');
-        valid = a.length === b.length && crypto.timingSafeEqual(a, b);
-      } catch {
-        valid = false;
-      }
-      if (!valid) {
-        res.status(401).json({ error: { code: 'INVALID_WEBHOOK_SECRET', message: 'Invalid Brevo webhook secret' } });
-        return;
-      }
-    }
-    const body = (req.body || {}) as {
-      event?: string;
-      email?: string;
-      'message-id'?: string;
-      reason?: string;
-      id?: string | number;
-    };
-
-    const eventType = String(body.event || 'unknown').toLowerCase();
-    const messageId = body['message-id'] ? String(body['message-id']) : null;
-    const email = body.email ? String(body.email).toLowerCase().trim() : null;
-    const eventKey = `brevo_${body.id || messageId || ''}_${eventType}_${email || ''}`.slice(0, 120);
-
-    const isNew = recordWebhookEvent(db, 'brevo', eventKey, eventType, JSON.stringify(body), true);
-    if (!isNew) {
-      res.status(200).json({ ok: true, duplicate: true });
-      return;
-    }
-
-    const now = new Date().toISOString();
-    if (messageId) {
-      const mapped =
-        eventType === 'delivered'
-          ? 'DELIVERED'
-          : eventType === 'hard_bounce' || eventType === 'hardbounce'
-            ? 'BOUNCED'
-            : eventType === 'soft_bounce' || eventType === 'softbounce'
-              ? 'SOFT_BOUNCE'
-              : eventType === 'spam' || eventType === 'complaint'
-                ? 'COMPLAINED'
-                : eventType.toUpperCase();
-      db.prepare(
-        `UPDATE message_logs
-         SET status = ?, provider_error_detail = COALESCE(?, provider_error_detail)
-         WHERE provider_message_id = ?`
-      ).run(mapped, body.reason || null, messageId);
-    }
-
-    let suppressed = false;
-    if (email && ['hard_bounce', 'hardbounce', 'spam', 'complaint', 'unsubscribed'].includes(eventType)) {
-      const info = db
-        .prepare('UPDATE customers SET email_suppressed_at = ?, opt_in = CASE WHEN ? = \'spam\' THEN 0 ELSE opt_in END WHERE LOWER(email) = ?')
-        .run(now, eventType, email);
-      suppressed = info.changes > 0;
-    }
-
-    res.status(200).json({ ok: true, eventType, suppressed });
-  });
-
-  // --- 4. RAZORPAY BILLING WEBHOOK (POST) ---
+  // --- 3. RAZORPAY BILLING WEBHOOK (POST) ---
   router.post('/razorpay', (req, res) => {
     const secret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
     if (!secret) {

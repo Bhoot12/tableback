@@ -13,35 +13,38 @@ import {
   sanitizeCsvCell,
 } from '../lib/securityHelpers.js';
 import { guestFormConfigSchema, parseGuestFormConfig } from '../lib/guestForm.js';
-import { calculatePlanCheckout, PLANS, TOPUP_PACKS, type Channel, type PlanTier, type TopUpPackId } from '../services/plans.js';
-import { enforceQuotaAndExpiry, getQuotaSnapshot, refundLegacyQuota } from '../services/quota.js';
-import { analyzeSmsText, interpolateTemplate, isWithinPromoWindowIST, mapToDltTemplate } from '../services/smsParser.js';
+import { calculatePlanCheckout, listPlanConfigs, PLANS, TOPUP_PACKS, type PlanTier, type TopUpPackId } from '../services/plans.js';
+import { getQuotaSnapshot } from '../services/quota.js';
+import { interpolateTemplate } from '../lib/template.js';
 import { isBirthdayMatch, runAutomationsForCafe } from '../services/automations.js';
-import { sendWhatsAppMessage } from '../adapters/whatsapp.js';
-import { sendEmailMessage } from '../adapters/email.js';
-import { sendSmsMessage } from '../adapters/sms.js';
+import {
+  attachMetaCreditLine,
+  checkTenantWhatsAppHealth,
+  exchangeEmbeddedSignupCode,
+  fetchMetaPhoneMetadata,
+  getEmbeddedSignupPublicConfig,
+  registerMetaPhoneNumber,
+  sendWhatsAppMessage,
+  subscribeAppToWaba,
+} from '../adapters/whatsapp.js';
+import { sendGuardedWhatsApp } from '../services/whatsappGateway.js';
 import { createRazorpayOrder, finalizeApprovedPayment, generateInvoiceNumber, verifyRazorpaySignature } from '../adapters/payments.js';
 import { isPlausibleIndianPhone, normalizeIndianPhone } from './public.js';
 import { INDIAN_FESTIVALS, previewScheduledForCafe } from '../services/scheduler.js';
-import { deductCreditAtomic, ensureTenantQuota, refundCreditAtomic } from '../services/creditGate.js';
-import { listPlanConfigs } from '../services/plans.js';
+import { ensureTenantQuota } from '../services/creditGate.js';
 
 export function selectCampaignRecipients(
   db: AppDb,
   cafeId: string,
-  channel: 'email' | 'whatsapp' | 'sms',
   audience: 'all' | 'unused' | 'redeemed' | 'dormant' | 'bday_month'
 ) {
-  let sql =
-    'SELECT id, name, phone, email, birthday, coupon_code, coupon_redeemed_at, last_visit_at, created_at FROM customers WHERE cafe_id = ? AND opt_in = 1 AND unsubscribed_at IS NULL';
-  if (channel === 'whatsapp') sql += ' AND wa_suppressed_at IS NULL';
-  if (channel === 'email') sql += ' AND email IS NOT NULL AND email_suppressed_at IS NULL';
+  const sql =
+    "SELECT id, name, phone, birthday, coupon_code, coupon_redeemed_at, last_visit_at, created_at FROM customers WHERE cafe_id = ? AND opt_in = 1 AND unsubscribed_at IS NULL AND wa_suppressed_at IS NULL AND phone NOT LIKE 'wa_%' AND phone NOT LIKE 'em_%'";
 
   const rows = db.prepare(sql).all(cafeId) as Array<{
     id: string;
     name: string;
     phone: string;
-    email: string | null;
     birthday: string | null;
     coupon_code: string;
     coupon_redeemed_at: string | null;
@@ -105,7 +108,8 @@ export function createOwnerRouter(db: AppDb): Router {
              welcome_offer_title, welcome_offer_desc, offer_discount_type, offer_discount_value,
              offer_min_bill, offer_valid_days, plan_tier, plan_status,
              plan_expires_at, stamp_card_enabled, stamp_target, stamp_reward,
-             wa_community_url, guest_form_config_json, standee_theme, auto_fallback_email, owner_email
+             wa_community_url, guest_form_config_json, standee_theme, owner_whatsapp,
+             wa_api_locked, wa_api_lock_reason
       FROM cafes WHERE id = ?
     `).get(cafeId) as Record<string, unknown>;
 
@@ -117,7 +121,7 @@ export function createOwnerRouter(db: AppDb): Router {
     const totalScans = (db.prepare('SELECT COALESCE(SUM(scan_count), 0) as s FROM cafe_tables WHERE cafe_id = ?').get(cafeId) as { s: number }).s;
 
     const msgStats = db
-      .prepare("SELECT COUNT(*) as total, SUM(CASE WHEN status IN ('SENT','DELIVERED','SANDBOX','FALLBACK_EMAIL') THEN 1 ELSE 0 END) as ok FROM message_logs WHERE cafe_id = ?")
+      .prepare("SELECT COUNT(*) as total, SUM(CASE WHEN status IN ('SENT','DELIVERED','READ') THEN 1 ELSE 0 END) as ok FROM message_logs WHERE cafe_id = ?")
       .get(cafeId) as { total: number; ok: number | null };
     const deliveryHealth = msgStats.total > 0 ? Math.round(((msgStats.ok || 0) / msgStats.total) * 100) : 100;
 
@@ -149,10 +153,10 @@ export function createOwnerRouter(db: AppDb): Router {
 
     // Upcoming Birthdays (next 10 days)
     const allCustomers = db
-      .prepare('SELECT id, name, phone, email, birthday, coupon_code, opt_in FROM customers WHERE cafe_id = ? AND opt_in = 1 AND unsubscribed_at IS NULL AND birthday IS NOT NULL')
-      .all(cafeId) as Array<{ id: string; name: string; phone: string; email: string | null; birthday: string; coupon_code: string }>;
+      .prepare("SELECT id, name, phone, birthday, coupon_code, opt_in FROM customers WHERE cafe_id = ? AND opt_in = 1 AND unsubscribed_at IS NULL AND wa_suppressed_at IS NULL AND birthday IS NOT NULL AND phone NOT LIKE 'wa_%'")
+      .all(cafeId) as Array<{ id: string; name: string; phone: string; birthday: string; coupon_code: string }>;
 
-    const upcomingBirthdays: Array<{ id: string; name: string; phone: string; email: string | null; birthday: string; couponCode: string; daysAway: number }> = [];
+    const upcomingBirthdays: Array<{ id: string; name: string; phone: string; birthday: string; couponCode: string; daysAway: number }> = [];
     for (let d = 0; d <= 10; d++) {
       const targetDate = new Date(Date.now() + d * 86400 * 1000);
       for (const c of allCustomers) {
@@ -161,7 +165,6 @@ export function createOwnerRouter(db: AppDb): Router {
             id: c.id,
             name: c.name,
             phone: c.phone,
-            email: c.email,
             birthday: c.birthday,
             couponCode: c.coupon_code,
             daysAway: d,
@@ -193,29 +196,24 @@ export function createOwnerRouter(db: AppDb): Router {
     const todayScans = customerDates.filter((c) => new Date(c.created_at).getTime() >= todayStartMs).length;
     const redeemedThisMonth = redemptionDates.filter((r) => new Date(r.created_at).getTime() >= monthStart.getTime()).length;
     ensureTenantQuota(db, cafeId);
-    const tenantQuota = db.prepare('SELECT * FROM tenant_quotas WHERE cafe_id = ?').get(cafeId) as Record<string, unknown> | undefined;
-    const smsConfigured = Boolean(
-      process.env.SMS_API_KEY?.trim() &&
-      process.env.DLT_ENTITY_ID?.trim() &&
-      process.env.DLT_TEMPLATE_ID?.trim() &&
-      process.env.SMS_SENDER_ID?.trim()
-    );
-    const planConfigs = listPlanConfigs(db);
-    const activePlanCfg = planConfigs.find((p) => p.tier === cafe.plan_tier) || planConfigs[0];
+    const chRow = db
+      .prepare('SELECT wa_mode, wa_display_phone, wa_verification_status, wa_quality_rating, wa_credit_line_attached FROM cafe_channels WHERE cafe_id = ?')
+      .get(cafeId) as Record<string, string | number | null> | undefined;
 
     res.json({
       cafe: {
         ...cafe,
         logoUrl: (cafe.logo_url as string | null) || null,
         coverImageUrl: (cafe.cover_image_url as string | null) || null,
-        ownerEmail: (cafe.owner_email as string | null) || '',
+        ownerWhatsapp: (cafe.owner_whatsapp as string | null) || '',
         waCommunityUrl: (cafe.wa_community_url as string | null) || '',
         guestFormConfig: parseGuestFormConfig(cafe.guest_form_config_json as string | null | undefined),
         standeeTheme: (cafe.standee_theme as string) || 'cute_crew',
         accentColor: (cafe.accent_color as string) || '#B58A42',
         logoInitials: (cafe.logo_initials as string) || 'TB',
         stampCardEnabled: cafe.stamp_card_enabled === 1,
-        autoFallbackEmail: cafe.auto_fallback_email === 1,
+        waApiLocked: cafe.wa_api_locked === 1,
+        waApiLockReason: (cafe.wa_api_lock_reason as string | null) || null,
       },
       kpis: {
         totalGuests,
@@ -229,24 +227,29 @@ export function createOwnerRouter(db: AppDb): Router {
         deliveryHealth,
       },
       quota,
-      credits: tenantQuota
+      credits: quota
         ? {
-            monthKey: tenantQuota.month_key,
-            waMarketingRemaining: Number(tenantQuota.wa_marketing_remaining ?? 0),
-            waMarketingUsed: Number(tenantQuota.wa_marketing_used ?? 0),
-            waMarketingCap: activePlanCfg?.waMarketingCap ?? 0,
-            waUtilityRemaining: Number(tenantQuota.wa_utility_remaining ?? 0),
-            waUtilityUsed: Number(tenantQuota.wa_utility_used ?? 0),
-            waUtilityCap: activePlanCfg?.waUtilityCap ?? 0,
-            emailRemaining: Number(tenantQuota.email_remaining ?? 0),
-            emailUsed: Number(tenantQuota.email_used ?? 0),
-            emailCap: activePlanCfg?.emailCap ?? 0,
-            smsRemaining: Number(tenantQuota.sms_remaining ?? 0),
-            smsUsed: Number(tenantQuota.sms_used ?? 0),
-            smsCap: activePlanCfg?.smsCap ?? 0,
+            monthKey: quota.monthKey,
+            waMarketingRemaining: quota.waMarketing.remaining,
+            waMarketingUsed: quota.waMarketing.used,
+            waMarketingCap: quota.waMarketing.baseLimit,
+            waMarketingTopupRemaining: quota.waMarketing.topupRemaining,
+            waUtilityRemaining: quota.waUtility.remaining,
+            waUtilityUsed: quota.waUtility.used,
+            waUtilityCap: quota.waUtility.baseLimit,
+            waUtilityTopupRemaining: quota.waUtility.topupRemaining,
+            hourlyBurstLimit: quota.hourlyBurstLimit,
+            waApiLocked: quota.apiLocked,
+            waApiLockReason: quota.apiLockReason,
           }
         : null,
-      smsConfigured,
+      waConnection: {
+        mode: (chRow?.wa_mode as string) || 'central',
+        displayPhone: (chRow?.wa_display_phone as string | null) || null,
+        verificationStatus: (chRow?.wa_verification_status as string) || 'not_connected',
+        qualityRating: (chRow?.wa_quality_rating as string) || 'UNKNOWN',
+        creditLineAttached: chRow?.wa_credit_line_attached === 1,
+      },
       series,
       upcomingBirthdays,
       topTables,
@@ -259,7 +262,6 @@ export function createOwnerRouter(db: AppDb): Router {
     const cafeId = req.session!.cafeId!;
     const parsed = z
       .object({
-        autoFallbackEmail: z.boolean().optional(),
         stampCardEnabled: z.boolean().optional(),
         stampTarget: z.number().int().min(3).max(12).optional(),
         stampReward: z.string().min(2).max(80).optional(),
@@ -278,9 +280,6 @@ export function createOwnerRouter(db: AppDb): Router {
     if (d.waCommunityUrl !== undefined && !isValidWhatsAppUrl(d.waCommunityUrl)) {
       apiError(res, 422, 'INVALID_WA_URL', 'WhatsApp link must start with https://whatsapp.com/channel/, https://chat.whatsapp.com/, or https://wa.me/');
       return;
-    }
-    if (d.autoFallbackEmail !== undefined) {
-      db.prepare('UPDATE cafes SET auto_fallback_email = ? WHERE id = ?').run(d.autoFallbackEmail ? 1 : 0, cafeId);
     }
     if (d.stampCardEnabled !== undefined) {
       db.prepare('UPDATE cafes SET stamp_card_enabled = ? WHERE id = ?').run(d.stampCardEnabled ? 1 : 0, cafeId);
@@ -315,7 +314,7 @@ export function createOwnerRouter(db: AppDb): Router {
 
     let rows = db
       .prepare(`
-        SELECT id, name, phone, email, birthday, custom_answer as customAnswer, table_code as tableCode, opt_in as optIn,
+        SELECT id, name, phone, birthday, custom_answer as customAnswer, table_code as tableCode, opt_in as optIn,
                opt_in_at as optInAt, unsubscribed_at as unsubscribedAt, coupon_code as couponCode,
                coupon_redeemed_at as couponRedeemedAt, stamps_count as stampsCount,
                total_visits as totalVisits, total_spend as totalSpend, last_visit_at as lastVisitAt,
@@ -327,7 +326,7 @@ export function createOwnerRouter(db: AppDb): Router {
     const currentMonth = new Date().getMonth() + 1;
     rows = rows.filter((r) => {
       if (q) {
-        const hay = `${r.name} ${r.phone} ${r.email || ''} ${r.couponCode}`.toLowerCase();
+        const hay = `${r.name} ${r.phone} ${r.couponCode}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       if (filter === 'unused') return !r.couponRedeemedAt;
@@ -352,12 +351,12 @@ export function createOwnerRouter(db: AppDb): Router {
   router.get('/customers/export.csv', (req, res) => {
     const cafeId = req.session!.cafeId!;
     const rows = db
-      .prepare('SELECT name, phone, email, birthday, custom_answer, table_code, coupon_code, coupon_redeemed_at, stamps_count, total_spend, opt_in, opt_in_at FROM customers WHERE cafe_id = ? ORDER BY created_at DESC')
+      .prepare('SELECT name, phone, birthday, custom_answer, table_code, coupon_code, coupon_redeemed_at, stamps_count, total_spend, opt_in, opt_in_at FROM customers WHERE cafe_id = ? ORDER BY created_at DESC')
       .all(cafeId) as Array<Record<string, unknown>>;
 
-    const header = 'Name,Phone,Email,Birthday,CustomAnswer,Table,Coupon,RedeemedAt,Stamps,TotalSpendINR,OptIn,OptInAt';
+    const header = 'Name,WhatsAppMobile,Birthday,CustomAnswer,Table,Coupon,RedeemedAt,Stamps,TotalSpendINR,OptIn,OptInAt';
     const lines = rows.map((r) =>
-      [r.name, r.phone, r.email || '', r.birthday || '', r.custom_answer || '', r.table_code || '', r.coupon_code, r.coupon_redeemed_at || '', r.stamps_count, r.total_spend, r.opt_in === 1 ? 'YES' : 'NO', r.opt_in_at || '']
+      [r.name, r.phone, r.birthday || '', r.custom_answer || '', r.table_code || '', r.coupon_code, r.coupon_redeemed_at || '', r.stamps_count, r.total_spend, r.opt_in === 1 ? 'YES' : 'NO', r.opt_in_at || '']
         .map(sanitizeCsvCell)
         .join(',')
     );
@@ -392,7 +391,6 @@ export function createOwnerRouter(db: AppDb): Router {
           z.object({
             name: z.string().min(1),
             phone: z.string().min(10),
-            email: z.string().optional(),
             birthday: z.string().optional(),
           })
         ).min(1).max(200),
@@ -417,7 +415,6 @@ export function createOwnerRouter(db: AppDb): Router {
         skipped++;
         continue;
       }
-      const cleanEmail = r.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email.trim()) ? r.email.trim().toLowerCase() : null;
       const cleanBday = r.birthday && isValidBirthdayString(r.birthday) ? r.birthday.trim() : null;
       const exists = db.prepare('SELECT 1 FROM customers WHERE cafe_id = ? AND phone = ?').get(cafeId, phone);
       if (exists) {
@@ -428,8 +425,8 @@ export function createOwnerRouter(db: AppDb): Router {
       const couponCode = mintUniquePassCode(db, cafeId, cafe.coupon_prefix);
       db.prepare(`
         INSERT INTO customers (id, cafe_id, name, phone, email, birthday, opt_in, opt_in_at, unsubscribe_token, coupon_code, stamps_count, total_visits, last_visit_at, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1, 1, ?, ?)
-      `).run(custId, cafeId, r.name.trim(), phone, cleanEmail, cleanBday, now, newId('unsub'), couponCode, now, now);
+        VALUES (?, ?, ?, ?, NULL, ?, 1, ?, ?, ?, 1, 1, ?, ?)
+      `).run(custId, cafeId, r.name.trim(), phone, cleanBday, now, newId('unsub'), couponCode, now, now);
       db.prepare(`
         INSERT OR IGNORE INTO qr_passes (id, cafe_id, customer_id, coupon_code, status, expires_at, created_at)
         VALUES (?, ?, ?, ?, 'active', ?, ?)
@@ -452,49 +449,33 @@ export function createOwnerRouter(db: AppDb): Router {
     const cafeId = req.session!.cafeId!;
     const parsed = z
       .object({
-        channel: z.enum(['email', 'whatsapp', 'sms']),
+        channel: z.literal('whatsapp').default('whatsapp'),
         body: z.string().min(1),
         audience: z.enum(['all', 'unused', 'redeemed', 'dormant', 'bday_month']).default('all'),
       })
       .safeParse(req.body);
     if (!parsed.success) {
-      apiError(res, 422, 'VALIDATION_ERROR', 'Invalid estimate payload');
+      apiError(res, 422, 'WHATSAPP_ONLY', 'TableBack operates strictly on Meta WhatsApp Cloud API.');
       return;
     }
 
     const quota = getQuotaSnapshot(db, cafeId)!;
-    ensureTenantQuota(db, cafeId);
-    const tq = db.prepare('SELECT * FROM tenant_quotas WHERE cafe_id = ?').get(cafeId) as
-      | { wa_marketing_remaining: number; email_remaining: number; sms_remaining: number }
-      | undefined;
-    const recipientCount = selectCampaignRecipients(db, cafeId, parsed.data.channel, parsed.data.audience).length;
-
-    const smsAnalysis = analyzeSmsText(parsed.data.body);
-    const unitsPerGuest = parsed.data.channel === 'sms' ? smsAnalysis.credits : 1;
-    const totalUnits = recipientCount * unitsPerGuest;
-    const channelQuota = quota[parsed.data.channel];
-    const tenantRem =
-      parsed.data.channel === 'whatsapp'
-        ? Number(tq?.wa_marketing_remaining ?? channelQuota.remaining)
-        : parsed.data.channel === 'email'
-          ? Number(tq?.email_remaining ?? channelQuota.remaining)
-          : Number(tq?.sms_remaining ?? channelQuota.remaining);
-    const effectiveRemaining = Math.min(channelQuota.remaining, tenantRem);
-    const windowCheck = isWithinPromoWindowIST();
+    const recipientCount = selectCampaignRecipients(db, cafeId, parsed.data.audience).length;
+    const effectiveRemaining = quota.waMarketing.remaining;
 
     res.json({
+      channel: 'whatsapp',
       recipientCount,
-      unitsPerGuest,
-      totalUnits,
+      unitsPerGuest: 1,
+      totalUnits: recipientCount,
       remainingQuota: effectiveRemaining,
-      totalLimit: channelQuota.totalLimit,
-      usedQuota: channelQuota.used,
-      wouldExceedCap: totalUnits > effectiveRemaining,
-      maxSendableGuests: unitsPerGuest > 0 ? Math.floor(effectiveRemaining / unitsPerGuest) : 0,
+      totalLimit: quota.waMarketing.totalLimit,
+      usedQuota: quota.waMarketing.used,
+      wouldExceedCap: recipientCount > effectiveRemaining,
+      maxSendableGuests: effectiveRemaining,
       isExpired: quota.isExpired,
-      smsAnalysis,
-      dltPreview: mapToDltTemplate(parsed.data.body),
-      promoWindow: windowCheck,
+      apiLocked: quota.apiLocked,
+      apiLockReason: quota.apiLockReason,
     });
   });
 
@@ -503,7 +484,7 @@ export function createOwnerRouter(db: AppDb): Router {
     const parsed = z
       .object({
         title: z.string().min(2).max(100),
-        channel: z.enum(['email', 'whatsapp', 'sms']),
+        channel: z.literal('whatsapp').default('whatsapp'),
         body: z.string().min(5).max(1200),
         imageUrl: z.string().max(1_500_000).optional().or(z.literal('')),
         audience: z.enum(['all', 'unused', 'redeemed', 'dormant', 'bday_month']).default('all'),
@@ -511,7 +492,7 @@ export function createOwnerRouter(db: AppDb): Router {
       })
       .safeParse(req.body);
     if (!parsed.success) {
-      apiError(res, 422, 'VALIDATION_ERROR', 'Please enter a campaign title and message');
+      apiError(res, 422, 'VALIDATION_ERROR', 'Enter a campaign title and message (WhatsApp only).');
       return;
     }
     if (!isValidImageUrl(parsed.data.imageUrl)) {
@@ -519,34 +500,34 @@ export function createOwnerRouter(db: AppDb): Router {
       return;
     }
 
-    const cafe = db.prepare('SELECT id, name, accent_color, owner_email, coupon_prefix, offer_valid_days FROM cafes WHERE id = ?').get(cafeId) as {
+    const cafe = db.prepare('SELECT id, name, coupon_prefix, offer_valid_days FROM cafes WHERE id = ?').get(cafeId) as {
       id: string;
       name: string;
-      accent_color: string;
-      owner_email: string | null;
       coupon_prefix: string;
       offer_valid_days: number;
     };
-    const channels = db.prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?').get(cafeId) as Record<string, string | null> | undefined;
 
-    const recipients = selectCampaignRecipients(db, cafeId, parsed.data.channel, parsed.data.audience);
-
-    const smsAnalysis = analyzeSmsText(parsed.data.body);
-    const unitsPerGuest = parsed.data.channel === 'sms' ? smsAnalysis.credits : 1;
+    const recipients = selectCampaignRecipients(db, cafeId, parsed.data.audience);
     const quotaBefore = getQuotaSnapshot(db, cafeId)!;
 
     if (quotaBefore.isExpired) {
-      apiError(res, 403, 'PLAN_EXPIRED', 'Your plan has expired. Renew to send campaigns.');
+      apiError(res, 403, 'PLAN_EXPIRED', 'Your plan has expired. Renew to send WhatsApp campaigns.');
+      return;
+    }
+    if (quotaBefore.apiLocked) {
+      apiError(res, 403, 'API_RESTRICTED', quotaBefore.apiLockReason || 'WhatsApp API access is restricted. Top up or contact TableBack HQ.');
       return;
     }
 
-    const maxGuests = Math.floor(quotaBefore[parsed.data.channel].remaining / Math.max(1, unitsPerGuest));
+    const maxGuests = quotaBefore.waMarketing.remaining;
     if (recipients.length > maxGuests && !parsed.data.sendUpToCap) {
-      apiError(res, 409, 'CAP_EXCEEDED', `Not enough ${parsed.data.channel.toUpperCase()} quota (${quotaBefore[parsed.data.channel].remaining} left, need ${recipients.length * unitsPerGuest}). Choose "Send up to cap" or buy a top-up pack.`, {
-        remaining: quotaBefore[parsed.data.channel].remaining,
-        needed: recipients.length * unitsPerGuest,
-        maxGuests,
-      });
+      apiError(
+        res,
+        409,
+        'CAP_EXCEEDED',
+        `Monthly WhatsApp Campaign limit reached (${maxGuests} left, need ${recipients.length}). Choose "Send up to cap" or buy a WhatsApp top-up pack.`,
+        { remaining: maxGuests, needed: recipients.length, maxGuests }
+      );
       return;
     }
 
@@ -555,32 +536,14 @@ export function createOwnerRouter(db: AppDb): Router {
     const campaignId = newId('cmp');
     const now = new Date().toISOString();
 
-    if (toSend.length > 0) {
-      const gate = enforceQuotaAndExpiry(db, {
-        cafeId,
-        channel: parsed.data.channel,
-        count: toSend.length * unitsPerGuest,
-      });
-      if (!gate.allowed) {
-        apiError(res, 409, gate.code || 'CAP_EXCEEDED', gate.message || 'Quota limit reached');
-        return;
-      }
-    }
-
-    // Insert campaign row BEFORE message_logs so foreign key constraint on campaign_id always succeeds
     db.prepare(`
       INSERT INTO campaigns (id, cafe_id, title, channel, body, image_url, recipient_count, sent_count, blocked_count, status, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 'SENDING', ?)
-    `).run(campaignId, cafeId, parsed.data.title, parsed.data.channel, parsed.data.body, parsed.data.imageUrl || null, recipients.length, blockedCount, now);
+      VALUES (?, ?, ?, 'whatsapp', ?, ?, ?, 0, ?, 'SENDING', ?)
+    `).run(campaignId, cafeId, parsed.data.title, parsed.data.body, parsed.data.imageUrl || null, recipients.length, blockedCount, now);
 
     let sentCount = 0;
     let failedCount = 0;
-    const creditChannel =
-      parsed.data.channel === 'whatsapp'
-        ? 'wa_marketing'
-        : parsed.data.channel === 'email'
-          ? 'email'
-          : 'sms';
+    let gateBlockedCount = 0;
 
     for (const r of toSend) {
       const activeCode = ensureActiveVoucherForCustomer(db, cafeId, r.id, cafe.coupon_prefix || 'TB', cafe.offer_valid_days || 30);
@@ -589,96 +552,39 @@ export function createOwnerRouter(db: AppDb): Router {
         code: activeCode,
         cafe: cafe.name,
       });
-      const msgId = newId('msg');
-      const debit = deductCreditAtomic(db, {
+
+      const sendRes = await sendGuardedWhatsApp(db, {
         cafeId,
-        channel: creditChannel,
-        amount: unitsPerGuest,
-        reason: `Campaign: ${parsed.data.title}`,
-        refId: msgId,
-        recipient: parsed.data.channel === 'email' ? r.email || r.phone : r.phone,
+        customerId: r.id,
+        campaignId,
+        automationType: `CAMPAIGN_${parsed.data.title.slice(0, 24)}`,
+        to: r.phone,
         body: msgText,
+        category: 'MARKETING',
+        bodyParams: [r.name.split(' ')[0], cafe.name, activeCode],
       });
 
-      if (!debit.allowed) {
-        failedCount++;
-        refundLegacyQuota(db, cafeId, parsed.data.channel, unitsPerGuest);
-        continue;
-      }
-
-      if (parsed.data.channel === 'email' && r.email) {
-        const resEmail = await sendEmailMessage({
-          channels,
-          cafeName: cafe.name,
-          accentColor: cafe.accent_color,
-          ownerEmail: cafe.owner_email,
-          to: r.email,
-          subject: parsed.data.title,
-          body: msgText,
-          couponCode: activeCode,
-        });
-        db.prepare(`
-          INSERT INTO message_logs (id, cafe_id, customer_id, campaign_id, channel, adapter, recipient, subject, body, html_body, status, reason, provider_message_id, provider_http_status, provider_error_code, provider_error_detail, created_at)
-          VALUES (?, ?, ?, ?, 'email', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(
-          msgId, cafeId, r.id, campaignId, resEmail.adapter, r.email, parsed.data.title, msgText,
-          resEmail.htmlBody, resEmail.status, resEmail.error || null, resEmail.providerMessageId || null,
-          resEmail.httpStatus || null, resEmail.errorCode || null, resEmail.rawError || resEmail.error || null, now
-        );
-        if (resEmail.ok) {
-          sentCount++;
-        } else {
-          failedCount++;
-          refundCreditAtomic(db, { cafeId, channel: creditChannel, amount: unitsPerGuest, reason: `Refund: ${resEmail.status}`, refId: msgId });
-          refundLegacyQuota(db, cafeId, 'email', unitsPerGuest);
-        }
-      } else if (parsed.data.channel === 'whatsapp') {
-        const resWa = await sendWhatsAppMessage({
-          channels,
-          to: r.phone,
-          body: msgText,
-          category: 'MARKETING',
-          bodyParams: [r.name.split(' ')[0], cafe.name, activeCode],
-        });
-        db.prepare(`
-          INSERT INTO message_logs (id, cafe_id, customer_id, campaign_id, channel, adapter, recipient, body, status, reason, provider_message_id, provider_http_status, provider_error_code, provider_error_detail, created_at)
-          VALUES (?, ?, ?, ?, 'whatsapp', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(
-          msgId, cafeId, r.id, campaignId, resWa.adapter, r.phone, msgText, resWa.status,
-          resWa.error || null, resWa.providerMessageId || null, resWa.httpStatus || null,
-          resWa.errorCode || null, resWa.rawError || resWa.error || null, now
-        );
-        if (resWa.ok) {
-          sentCount++;
-        } else {
-          failedCount++;
-          refundCreditAtomic(db, { cafeId, channel: creditChannel, amount: unitsPerGuest, reason: `Refund: ${resWa.status}`, refId: msgId });
-          refundLegacyQuota(db, cafeId, 'whatsapp', unitsPerGuest);
-        }
+      if (sendRes.ok) {
+        sentCount++;
+      } else if (sendRes.blocked) {
+        gateBlockedCount++;
+        break; // hard stop immediately when quota/lock/global guard triggers
       } else {
-        const resSms = await sendSmsMessage({ channels, to: r.phone, body: msgText, kind: 'promotional' });
-        db.prepare(`
-          INSERT INTO message_logs (id, cafe_id, customer_id, campaign_id, channel, adapter, recipient, body, sms_credits, status, reason, provider_message_id, provider_http_status, provider_error_code, provider_error_detail, created_at)
-          VALUES (?, ?, ?, ?, 'sms', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(
-          msgId, cafeId, r.id, campaignId, resSms.adapter, r.phone, msgText, resSms.credits,
-          resSms.status, resSms.error || null, resSms.providerMessageId || null, resSms.httpStatus || null,
-          resSms.errorCode || null, resSms.rawError || resSms.error || null, now
-        );
-        if (resSms.ok) {
-          sentCount++;
-        } else {
-          failedCount++;
-          refundCreditAtomic(db, { cafeId, channel: creditChannel, amount: unitsPerGuest, reason: `Refund: ${resSms.status}`, refId: msgId });
-          refundLegacyQuota(db, cafeId, 'sms', unitsPerGuest);
-        }
+        failedCount++;
       }
     }
 
-    const finalCampaignStatus = sentCount > 0 ? 'COMPLETED' : failedCount > 0 ? 'PROVIDER_UNCONFIGURED' : 'COMPLETED';
+    const finalCampaignStatus =
+      sentCount > 0
+        ? 'COMPLETED'
+        : gateBlockedCount > 0
+          ? 'QUOTA_EXHAUSTED'
+          : failedCount > 0
+            ? 'PROVIDER_UNCONFIGURED'
+            : 'COMPLETED';
     db.prepare(`
       UPDATE campaigns SET sent_count = ?, blocked_count = ?, status = ? WHERE id = ? AND cafe_id = ?
-    `).run(sentCount, blockedCount + failedCount, finalCampaignStatus, campaignId, cafeId);
+    `).run(sentCount, blockedCount + failedCount + gateBlockedCount, finalCampaignStatus, campaignId, cafeId);
 
     res.status(201).json({
       ok: true,
@@ -686,15 +592,15 @@ export function createOwnerRouter(db: AppDb): Router {
         id: campaignId,
         sentCount,
         failedCount,
-        blockedCount,
+        blockedCount: blockedCount + gateBlockedCount,
         status: finalCampaignStatus,
-        channel: parsed.data.channel,
+        channel: 'whatsapp',
       },
       quota: getQuotaSnapshot(db, cafeId),
     });
   });
 
-  // --- AUTOMATIONS ---
+  // --- AUTOMATIONS (100% WhatsApp Cloud API) ---
   router.get('/automations', (req, res) => {
     const cafeId = req.session!.cafeId!;
     let row = db.prepare('SELECT * FROM automations WHERE cafe_id = ?').get(cafeId) as Record<string, unknown> | undefined;
@@ -705,22 +611,20 @@ export function createOwnerRouter(db: AppDb): Router {
       `).run(cafeId, new Date().toISOString());
       row = db.prepare('SELECT * FROM automations WHERE cafe_id = ?').get(cafeId) as Record<string, unknown>;
     }
-    const cafe = db.prepare('SELECT auto_fallback_email FROM cafes WHERE id = ?').get(cafeId) as { auto_fallback_email: number };
     res.json({
       automations: {
         welcomeEnabled: row.welcome_enabled === 1,
-        welcomeChannel: row.welcome_channel,
+        welcomeChannel: 'whatsapp',
         bday7Enabled: row.bday7_enabled === 1,
-        bday7Channel: row.bday7_channel,
+        bday7Channel: 'whatsapp',
         bday7Template: row.bday7_template,
         bday0Enabled: row.bday0_enabled === 1,
-        bday0Channel: row.bday0_channel,
+        bday0Channel: 'whatsapp',
         bday0Template: row.bday0_template,
         winbackEnabled: row.winback_enabled === 1,
         winbackDays: row.winback_days,
-        winbackChannel: row.winback_channel,
+        winbackChannel: 'whatsapp',
         winbackTemplate: row.winback_template,
-        autoFallbackEmail: cafe.auto_fallback_email === 1,
       },
     });
   });
@@ -730,38 +634,37 @@ export function createOwnerRouter(db: AppDb): Router {
     const parsed = z
       .object({
         welcomeEnabled: z.boolean().optional(),
-        welcomeChannel: z.enum(['email', 'whatsapp', 'sms']).optional(),
+        welcomeChannel: z.literal('whatsapp').optional(),
         bday7Enabled: z.boolean().optional(),
-        bday7Channel: z.enum(['email', 'whatsapp', 'sms']).optional(),
+        bday7Channel: z.literal('whatsapp').optional(),
         bday7Template: z.string().min(5).max(500).optional(),
         bday0Enabled: z.boolean().optional(),
-        bday0Channel: z.enum(['email', 'whatsapp', 'sms']).optional(),
+        bday0Channel: z.literal('whatsapp').optional(),
         bday0Template: z.string().min(5).max(500).optional(),
         winbackEnabled: z.boolean().optional(),
         winbackDays: z.union([z.literal(30), z.literal(45)]).optional(),
-        winbackChannel: z.enum(['email', 'whatsapp', 'sms']).optional(),
+        winbackChannel: z.literal('whatsapp').optional(),
         winbackTemplate: z.string().min(5).max(500).optional(),
-        autoFallbackEmail: z.boolean().optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) {
-      apiError(res, 422, 'VALIDATION_ERROR', 'Invalid automation settings');
+      apiError(res, 422, 'VALIDATION_ERROR', 'Invalid automation settings (WhatsApp only)');
       return;
     }
 
     const d = parsed.data;
     const fields: Array<[string, string | number | null]> = [];
     if (d.welcomeEnabled !== undefined) fields.push(['welcome_enabled', d.welcomeEnabled ? 1 : 0]);
-    if (d.welcomeChannel !== undefined) fields.push(['welcome_channel', d.welcomeChannel]);
+    if (d.welcomeChannel !== undefined) fields.push(['welcome_channel', 'whatsapp']);
     if (d.bday7Enabled !== undefined) fields.push(['bday7_enabled', d.bday7Enabled ? 1 : 0]);
-    if (d.bday7Channel !== undefined) fields.push(['bday7_channel', d.bday7Channel]);
+    if (d.bday7Channel !== undefined) fields.push(['bday7_channel', 'whatsapp']);
     if (d.bday7Template !== undefined) fields.push(['bday7_template', d.bday7Template]);
     if (d.bday0Enabled !== undefined) fields.push(['bday0_enabled', d.bday0Enabled ? 1 : 0]);
-    if (d.bday0Channel !== undefined) fields.push(['bday0_channel', d.bday0Channel]);
+    if (d.bday0Channel !== undefined) fields.push(['bday0_channel', 'whatsapp']);
     if (d.bday0Template !== undefined) fields.push(['bday0_template', d.bday0Template]);
     if (d.winbackEnabled !== undefined) fields.push(['winback_enabled', d.winbackEnabled ? 1 : 0]);
     if (d.winbackDays !== undefined) fields.push(['winback_days', d.winbackDays]);
-    if (d.winbackChannel !== undefined) fields.push(['winback_channel', d.winbackChannel]);
+    if (d.winbackChannel !== undefined) fields.push(['winback_channel', 'whatsapp']);
     if (d.winbackTemplate !== undefined) fields.push(['winback_template', d.winbackTemplate]);
 
     if (fields.length > 0) {
@@ -771,9 +674,6 @@ export function createOwnerRouter(db: AppDb): Router {
         new Date().toISOString(),
         cafeId
       );
-    }
-    if (d.autoFallbackEmail !== undefined) {
-      db.prepare('UPDATE cafes SET auto_fallback_email = ? WHERE id = ?').run(d.autoFallbackEmail ? 1 : 0, cafeId);
     }
     res.json({ ok: true });
   });
@@ -881,38 +781,231 @@ export function createOwnerRouter(db: AppDb): Router {
     res.json({ ok: true });
   });
 
-  // --- CHANNELS (NEVER return raw secrets) ---
+  // --- META WHATSAPP CLOUD API & EMBEDDED SIGNUP (TECH PROVIDER) ---
+  router.get('/whatsapp/status', (req, res) => {
+    const cafeId = req.session!.cafeId!;
+    const ch = db
+      .prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?')
+      .get(cafeId) as Record<string, string | number | null> | undefined;
+    const cafe = db
+      .prepare('SELECT wa_community_url FROM cafes WHERE id = ?')
+      .get(cafeId) as { wa_community_url: string | null } | undefined;
+    const quota = getQuotaSnapshot(db, cafeId);
+
+    res.json({
+      mode: (ch?.wa_mode as string) || 'central',
+      verificationStatus: (ch?.wa_verification_status as string) || 'not_connected',
+      displayPhone: (ch?.wa_display_phone as string | null) || null,
+      wabaId: (ch?.wa_waba_id as string | null) || null,
+      phoneNumberId: (ch?.wa_phone_number_id as string | null) || null,
+      businessId: (ch?.wa_business_id as string | null) || null,
+      qualityRating: (ch?.wa_quality_rating as string) || 'UNKNOWN',
+      creditLineAttached: ch?.wa_credit_line_attached === 1,
+      tokenConnected: Boolean(ch?.wa_token_enc),
+      tokenHint: (ch?.wa_token_hint as string | null) || null,
+      connectedAt: (ch?.wa_connected_at as string | null) || null,
+      lastHealthCheckAt: (ch?.wa_last_health_check_at as string | null) || null,
+      lastError: (ch?.wa_last_error as string | null) || null,
+      waCommunityUrl: cafe?.wa_community_url || '',
+      apiLocked: quota?.apiLocked ?? false,
+      apiLockReason: quota?.apiLockReason ?? null,
+      embeddedSignup: getEmbeddedSignupPublicConfig(),
+      quota,
+    });
+  });
+
+  router.post('/whatsapp/embedded-signup', async (req, res) => {
+    const cafeId = req.session!.cafeId!;
+    const parsed = z
+      .object({
+        code: z.string().trim().min(4).max(2000),
+        wabaId: z.string().trim().min(4).max(100),
+        phoneNumberId: z.string().trim().min(4).max(100),
+        businessId: z.string().trim().max(100).optional(),
+        pin: z.string().trim().regex(/^\d{6}$/).optional(),
+      })
+      .safeParse(req.body);
+
+    if (!parsed.success) {
+      apiError(res, 422, 'VALIDATION_ERROR', 'Missing Meta authorization code, WABA ID, or Phone Number ID.');
+      return;
+    }
+
+    const { code, wabaId, phoneNumberId, businessId, pin } = parsed.data;
+    const exchange = await exchangeEmbeddedSignupCode(code);
+    if (!exchange.ok || !exchange.accessToken) {
+      apiError(res, 502, 'META_OAUTH_FAILED', exchange.error || 'Could not exchange Meta Embedded Signup code.');
+      return;
+    }
+
+    const token = exchange.accessToken;
+    const now = new Date().toISOString();
+
+    const metaInfo = await fetchMetaPhoneMetadata(phoneNumberId, token);
+    const subRes = await subscribeAppToWaba(wabaId, token);
+    const regRes = await registerMetaPhoneNumber(phoneNumberId, token, pin || '123456');
+    const creditRes = await attachMetaCreditLine(wabaId);
+
+    const isVerified = metaInfo.ok;
+    const status = isVerified ? 'verified' : 'pending_verification';
+    const lastError = !metaInfo.ok
+      ? metaInfo.error || null
+      : !subRes.ok
+        ? subRes.error || null
+        : !regRes.ok
+          ? regRes.error || null
+          : null;
+
+    db.prepare('INSERT OR IGNORE INTO cafe_channels (cafe_id, updated_at) VALUES (?, ?)').run(cafeId, now);
+    db.prepare(
+      `UPDATE cafe_channels
+       SET wa_mode = 'embedded_signup',
+           wa_waba_id = ?,
+           wa_phone_number_id = ?,
+           wa_business_id = ?,
+           wa_display_phone = COALESCE(?, wa_display_phone),
+           wa_token_enc = ?,
+           wa_token_hint = ?,
+           wa_verification_status = ?,
+           wa_quality_rating = ?,
+           wa_credit_line_attached = ?,
+           wa_connected_at = ?,
+           wa_last_health_check_at = ?,
+           wa_last_error = ?,
+           updated_at = ?
+       WHERE cafe_id = ?`
+    ).run(
+      wabaId,
+      phoneNumberId,
+      businessId || null,
+      metaInfo.displayPhoneNumber || null,
+      encryptSecret(token),
+      maskSecret(token),
+      status,
+      metaInfo.qualityRating || 'UNKNOWN',
+      creditRes.ok ? 1 : 0,
+      now,
+      now,
+      lastError,
+      now,
+      cafeId
+    );
+
+    db.prepare(
+      "INSERT INTO audit_logs (id, cafe_id, actor_role, action, details_json, created_at) VALUES (?, ?, 'owner', 'META_EMBEDDED_SIGNUP_CONNECTED', ?, ?)"
+    ).run(
+      newId('aud'),
+      cafeId,
+      JSON.stringify({
+        wabaId,
+        phoneNumberId,
+        displayPhone: metaInfo.displayPhoneNumber || null,
+        subscribed: subRes.ok,
+        registered: regRes.ok,
+        creditLineAttached: creditRes.ok,
+      }),
+      now
+    );
+
+    res.json({
+      ok: true,
+      mode: 'embedded_signup',
+      verificationStatus: status,
+      displayPhone: metaInfo.displayPhoneNumber || null,
+      verifiedName: metaInfo.verifiedName || null,
+      qualityRating: metaInfo.qualityRating || 'UNKNOWN',
+      creditLineAttached: creditRes.ok,
+      webhookSubscribed: subRes.ok,
+      phoneRegistered: regRes.ok,
+      warning: lastError || undefined,
+    });
+  });
+
+  router.post('/whatsapp/verify-health', async (req, res) => {
+    const cafeId = req.session!.cafeId!;
+    const ch = db
+      .prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?')
+      .get(cafeId) as Record<string, string | number | null> | undefined;
+    if (!ch || !ch.wa_phone_number_id) {
+      apiError(res, 400, 'NOT_CONNECTED', 'Connect your WhatsApp number first or use TableBack shared Meta sender.');
+      return;
+    }
+
+    const health = await checkTenantWhatsAppHealth(ch);
+    const now = new Date().toISOString();
+    const nextStatus = health.status === 'PASS' ? 'verified' : health.status === 'FAIL' ? 'error' : 'not_connected';
+
+    db.prepare(
+      `UPDATE cafe_channels
+       SET wa_verification_status = ?,
+           wa_quality_rating = COALESCE(?, wa_quality_rating),
+           wa_display_phone = COALESCE(?, wa_display_phone),
+           wa_last_health_check_at = ?,
+           wa_last_error = ?,
+           updated_at = ?
+       WHERE cafe_id = ?`
+    ).run(
+      nextStatus,
+      health.qualityRating || null,
+      health.displayPhone || null,
+      now,
+      health.status === 'PASS' ? null : health.message,
+      now,
+      cafeId
+    );
+
+    res.json({ ok: health.status === 'PASS', health });
+  });
+
+  router.post('/whatsapp/disconnect', (req, res) => {
+    const cafeId = req.session!.cafeId!;
+    const now = new Date().toISOString();
+    db.prepare(
+      `UPDATE cafe_channels
+       SET wa_mode = 'central',
+           wa_token_enc = NULL,
+           wa_token_hint = NULL,
+           wa_waba_id = NULL,
+           wa_phone_number_id = NULL,
+           wa_display_phone = NULL,
+           wa_business_id = NULL,
+           wa_verification_status = 'not_connected',
+           wa_quality_rating = 'UNKNOWN',
+           wa_credit_line_attached = 0,
+           wa_last_error = NULL,
+           updated_at = ?
+       WHERE cafe_id = ?`
+    ).run(now, cafeId);
+
+    db.prepare(
+      "INSERT INTO audit_logs (id, cafe_id, actor_role, action, details_json, created_at) VALUES (?, ?, 'owner', 'META_WA_DISCONNECTED', '{}', ?)"
+    ).run(newId('aud'), cafeId, now);
+
+    res.json({ ok: true, mode: 'central', verificationStatus: 'not_connected' });
+  });
+
+  // --- CHANNELS (NEVER return raw secrets; WhatsApp-only) ---
   router.get('/channels', (req, res) => {
     const cafeId = req.session!.cafeId!;
-    const ch = db.prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?').get(cafeId) as Record<string, string | null>;
-    const cafe = db.prepare('SELECT wa_community_url FROM cafes WHERE id = ?').get(cafeId) as { wa_community_url: string | null };
-    const quota = db.prepare('SELECT sms_subwallet_enabled, sms_subwallet_balance FROM cafe_quotas WHERE cafe_id = ?').get(cafeId) as {
-      sms_subwallet_enabled: number;
-      sms_subwallet_balance: number;
+    const ch = db.prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?').get(cafeId) as
+      | Record<string, string | number | null>
+      | undefined;
+    const cafe = db.prepare('SELECT wa_community_url FROM cafes WHERE id = ?').get(cafeId) as {
+      wa_community_url: string | null;
     };
 
     res.json({
       channels: {
-        waMode: ch.wa_mode,
-        waWabaId: ch.wa_waba_id,
-        waPhoneNumberId: ch.wa_phone_number_id,
-        waDisplayPhone: ch.wa_display_phone,
-        waConnected: !!ch.wa_token_enc,
-        waTokenHint: ch.wa_token_hint,
+        waMode: (ch?.wa_mode as string) || 'central',
+        waWabaId: (ch?.wa_waba_id as string | null) || null,
+        waPhoneNumberId: (ch?.wa_phone_number_id as string | null) || null,
+        waDisplayPhone: (ch?.wa_display_phone as string | null) || null,
+        waConnected: Boolean(ch?.wa_token_enc),
+        waTokenHint: (ch?.wa_token_hint as string | null) || null,
+        waVerificationStatus: (ch?.wa_verification_status as string) || 'not_connected',
+        waQualityRating: (ch?.wa_quality_rating as string) || 'UNKNOWN',
+        waCreditLineAttached: ch?.wa_credit_line_attached === 1,
         waCommunityUrl: cafe.wa_community_url,
-        emailMode: ch.email_mode,
-        emailSender: ch.email_sender,
-        emailSenderName: ch.email_sender_name,
-        emailConnected: !!ch.email_secret_enc,
-        emailSecretHint: ch.email_secret_hint,
-        smsMode: ch.sms_mode,
-        smsSenderId: ch.sms_sender_id,
-        smsEntityId: ch.sms_entity_id,
-        smsTemplateId: ch.sms_template_id,
-        smsConnected: !!ch.sms_secret_enc,
-        smsSecretHint: ch.sms_secret_hint,
-        smsSubwalletEnabled: quota.sms_subwallet_enabled === 1,
-        smsSubwalletBalance: quota.sms_subwallet_balance,
       },
     });
   });
@@ -921,54 +1014,23 @@ export function createOwnerRouter(db: AppDb): Router {
     const cafeId = req.session!.cafeId!;
     const parsed = z
       .object({
-        waMode: z.enum(['community', 'sandbox', 'meta_api']).optional(),
         waCommunityUrl: z.string().max(250).optional().or(z.literal('')),
-        emailMode: z.enum(['sandbox', 'brevo', 'gmail_smtp', 'gmail_oauth']).optional(),
-        emailSender: z.string().max(120).optional().or(z.literal('')),
-        emailSenderName: z.string().max(120).optional().or(z.literal('')),
-        emailSecret: z.string().max(300).optional(),
-        smsMode: z.enum(['sim_tap', 'sandbox', 'fast2sms', 'msg91']).optional(),
-        smsSenderId: z.string().max(10).optional().or(z.literal('')),
-        smsEntityId: z.string().max(40).optional().or(z.literal('')),
-        smsTemplateId: z.string().max(40).optional().or(z.literal('')),
-        smsSecret: z.string().max(300).optional(),
-        smsSubwalletEnabled: z.boolean().optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) {
-      apiError(res, 422, 'VALIDATION_ERROR', 'Invalid channel configuration');
+      apiError(res, 422, 'VALIDATION_ERROR', 'Only the WhatsApp Channel / Group link can be edited here.');
       return;
     }
 
-    const d = parsed.data;
-    const now = new Date().toISOString();
-    if (d.waMode) db.prepare('UPDATE cafe_channels SET wa_mode = ?, updated_at = ? WHERE cafe_id = ?').run(d.waMode, now, cafeId);
-    if (d.waCommunityUrl !== undefined) {
-      if (!isValidWhatsAppUrl(d.waCommunityUrl)) {
+    if (parsed.data.waCommunityUrl !== undefined) {
+      if (!isValidWhatsAppUrl(parsed.data.waCommunityUrl)) {
         apiError(res, 422, 'INVALID_WA_URL', 'WhatsApp link must start with https://whatsapp.com/channel/, https://chat.whatsapp.com/, or https://wa.me/');
         return;
       }
-      db.prepare('UPDATE cafes SET wa_community_url = ? WHERE id = ?').run(d.waCommunityUrl.trim() || null, cafeId);
-    }
-    if (d.emailMode) db.prepare('UPDATE cafe_channels SET email_mode = ?, updated_at = ? WHERE cafe_id = ?').run(d.emailMode, now, cafeId);
-    if (d.emailSender !== undefined) db.prepare('UPDATE cafe_channels SET email_sender = ?, updated_at = ? WHERE cafe_id = ?').run(d.emailSender || null, now, cafeId);
-    if (d.emailSenderName !== undefined) db.prepare('UPDATE cafe_channels SET email_sender_name = ?, updated_at = ? WHERE cafe_id = ?').run(d.emailSenderName || null, now, cafeId);
-    if (d.emailSecret && d.emailSecret.trim().length > 0) {
-      db.prepare('UPDATE cafe_channels SET email_secret_enc = ?, email_secret_hint = ?, updated_at = ? WHERE cafe_id = ?').run(
-        encryptSecret(d.emailSecret.trim()), maskSecret(d.emailSecret.trim()), now, cafeId
+      db.prepare('UPDATE cafes SET wa_community_url = ? WHERE id = ?').run(
+        parsed.data.waCommunityUrl.trim() || null,
+        cafeId
       );
-    }
-    if (d.smsMode) db.prepare('UPDATE cafe_channels SET sms_mode = ?, updated_at = ? WHERE cafe_id = ?').run(d.smsMode, now, cafeId);
-    if (d.smsSenderId !== undefined) db.prepare('UPDATE cafe_channels SET sms_sender_id = ?, updated_at = ? WHERE cafe_id = ?').run(d.smsSenderId.toUpperCase() || null, now, cafeId);
-    if (d.smsEntityId !== undefined) db.prepare('UPDATE cafe_channels SET sms_entity_id = ?, updated_at = ? WHERE cafe_id = ?').run(d.smsEntityId || null, now, cafeId);
-    if (d.smsTemplateId !== undefined) db.prepare('UPDATE cafe_channels SET sms_template_id = ?, updated_at = ? WHERE cafe_id = ?').run(d.smsTemplateId || null, now, cafeId);
-    if (d.smsSecret && d.smsSecret.trim().length > 0) {
-      db.prepare('UPDATE cafe_channels SET sms_secret_enc = ?, sms_secret_hint = ?, updated_at = ? WHERE cafe_id = ?').run(
-        encryptSecret(d.smsSecret.trim()), maskSecret(d.smsSecret.trim()), now, cafeId
-      );
-    }
-    if (d.smsSubwalletEnabled !== undefined) {
-      db.prepare('UPDATE cafe_quotas SET sms_subwallet_enabled = ? WHERE cafe_id = ?').run(d.smsSubwalletEnabled ? 1 : 0, cafeId);
     }
 
     res.json({ ok: true });
@@ -978,37 +1040,9 @@ export function createOwnerRouter(db: AppDb): Router {
     apiError(
       res,
       410,
-      'CENTRALIZED_CHANNELS',
-      'WhatsApp, Email, and SMS are managed centrally by TableBack. Cafe owners do not need to connect Meta WABA or enter API keys.'
+      'MOVED_ENDPOINT',
+      'Use POST /api/owner/whatsapp/embedded-signup for Meta Tech Provider onboarding.'
     );
-  });
-
-  router.post('/channels/test-email', async (req, res) => {
-    const cafeId = req.session!.cafeId!;
-    const to = typeof req.body?.to === 'string' && req.body.to.includes('@') ? req.body.to : 'owner-test@tableback.sandbox';
-    const cafe = db.prepare('SELECT name, accent_color FROM cafes WHERE id = ?').get(cafeId) as { name: string; accent_color: string };
-    const ch = db.prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?').get(cafeId) as Record<string, string | null>;
-    const result = await sendEmailMessage({
-      channels: ch,
-      cafeName: cafe.name,
-      accentColor: cafe.accent_color,
-      to,
-      subject: `Test Email from ${cafe.name}`,
-      body: 'Your TableBack email identity is connected and rendering cleanly.',
-      couponCode: 'TEST-2026',
-    });
-    db.prepare(`
-      INSERT INTO message_logs (id, cafe_id, channel, adapter, recipient, subject, body, html_body, status, created_at)
-      VALUES (?, ?, 'email', ?, ?, ?, ?, ?, ?, ?)
-    `).run(newId('msg'), cafeId, result.adapter, to, `Test Email from ${cafe.name}`, 'Test email verification', result.htmlBody, result.status, new Date().toISOString());
-    res.json({ ok: result.status !== 'FAILED', result });
-  });
-
-  router.post('/channels/test-dlt', (req, res) => {
-    const text = typeof req.body?.text === 'string' ? req.body.text : '';
-    const analysis = analyzeSmsText(text);
-    const dltTemplate = mapToDltTemplate(text);
-    res.json({ ok: true, analysis, dltTemplate });
   });
 
   // --- BILLING & INVOICES ---
@@ -1040,7 +1074,7 @@ export function createOwnerRouter(db: AppDb): Router {
         kind: z.enum(['plan', 'topup']),
         planTier: z.enum(['test', 'starter', 'growth', 'pro']).optional(),
         months: z.union([z.literal(1), z.literal(3)]).optional(),
-        topupPack: z.enum(['wa_250', 'sms_500', 'email_2000']).optional(),
+        topupPack: z.enum(['wa_250', 'wa_600', 'wa_util_500']).optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) {
@@ -1121,7 +1155,7 @@ export function createOwnerRouter(db: AppDb): Router {
         kind: z.enum(['plan', 'topup']),
         planTier: z.enum(['test', 'starter', 'growth', 'pro']).optional(),
         months: z.union([z.literal(1), z.literal(3)]).optional(),
-        topupPack: z.enum(['wa_250', 'sms_500', 'email_2000']).optional(),
+        topupPack: z.enum(['wa_250', 'wa_600', 'wa_util_500']).optional(),
         utrNumber: z.string().trim().regex(/^\d{12}$/, 'Enter a valid 12-digit UTR number'),
         screenshotNote: z.string().trim().max(200).optional(),
       })
@@ -1183,7 +1217,7 @@ export function createOwnerRouter(db: AppDb): Router {
     const allTimeGuests = (db.prepare('SELECT COUNT(*) as c FROM customers WHERE cafe_id = ?').get(cafeId) as { c: number }).c;
     const allTimeRed = db.prepare('SELECT COUNT(*) as c, COALESCE(SUM(bill_amount),0) as rev FROM redemptions WHERE cafe_id = ?').get(cafeId) as { c: number; rev: number };
     const bestTable = db.prepare('SELECT code, label, scan_count as scans FROM cafe_tables WHERE cafe_id = ? ORDER BY scan_count DESC LIMIT 1').get(cafeId);
-    const messagesSent = (db.prepare("SELECT COUNT(*) as c FROM message_logs WHERE cafe_id = ? AND substr(created_at, 1, 7) = ? AND status IN ('SENT','DELIVERED','SANDBOX','FALLBACK_EMAIL')").get(cafeId, month) as { c: number }).c;
+    const messagesSent = (db.prepare("SELECT COUNT(*) as c FROM message_logs WHERE cafe_id = ? AND substr(created_at, 1, 7) = ? AND status IN ('SENT','DELIVERED','READ')").get(cafeId, month) as { c: number }).c;
 
     const nextMonthNum = ((Number(month.split('-')[1]) || 1) % 12) + 1;
     const allBdays = db.prepare('SELECT birthday FROM customers WHERE cafe_id = ? AND birthday IS NOT NULL').all(cafeId) as Array<{ birthday: string }>;
@@ -1286,16 +1320,13 @@ export function createOwnerRouter(db: AppDb): Router {
       }
       const existingWaRow = db.prepare('SELECT wa_community_url FROM cafes WHERE id = ?').get(cafeId) as { wa_community_url: string | null } | undefined;
       const effectiveWaUrl = cleanWaUrl !== undefined ? cleanWaUrl : existingWaRow?.wa_community_url || null;
-      const hasAnyCapture =
-        cfg.showPhone ||
-        cfg.showEmail ||
-        (cfg.showWaJoin && Boolean(effectiveWaUrl));
+      const hasAnyCapture = cfg.showPhone || (cfg.showWaJoin && Boolean(effectiveWaUrl));
       if (!hasAnyCapture) {
         apiError(
           res,
           422,
           'EMPTY_GUEST_FORM',
-          'Enable at least one guest requirement: Mobile Number, Email/Gmail, or WhatsApp Channel (with a valid WhatsApp link).'
+          'Enable at least one guest requirement: WhatsApp Mobile Number or WhatsApp Channel (with a valid WhatsApp link).'
         );
         return;
       }
@@ -1345,17 +1376,17 @@ export function createOwnerRouter(db: AppDb): Router {
     res.json({ ok: true, offer: { welcomeOfferTitle: title, welcomeOfferDesc: desc, ...d } });
   });
 
-  // --- SECURITY: OWNER ID/PIN (WITH VERIFICATION) & STAFF PIN ---
+  // --- SECURITY: OWNER ID/PIN (WHATSAPP OTP VERIFICATION) & STAFF PIN ---
   router.get('/security', (req, res) => {
     const cafeId = req.session!.cafeId!;
     const cafe = db
-      .prepare('SELECT id, slug, name, owner_email as ownerEmail, staff_pin_version as staffPinVersion FROM cafes WHERE id = ?')
-      .get(cafeId) as { id: string; slug: string; name: string; ownerEmail: string | null; staffPinVersion: number };
+      .prepare('SELECT id, slug, name, owner_whatsapp as ownerWhatsapp, staff_pin_version as staffPinVersion FROM cafes WHERE id = ?')
+      .get(cafeId) as { id: string; slug: string; name: string; ownerWhatsapp: string | null; staffPinVersion: number };
     res.json({
       security: {
         slug: cafe.slug,
         name: cafe.name,
-        ownerEmail: cafe.ownerEmail || '',
+        ownerWhatsapp: cafe.ownerWhatsapp || '',
         staffPinVersion: cafe.staffPinVersion || 1,
         staffCounterPath: `/c/${cafe.slug}/cashier`,
         guestPassPath: `/c/${cafe.slug}?table=T01`,
@@ -1365,7 +1396,13 @@ export function createOwnerRouter(db: AppDb): Router {
 
   router.post('/security/request-code', async (req, res) => {
     const cafeId = req.session!.cafeId!;
-    const cafe = db.prepare('SELECT name, owner_email, accent_color FROM cafes WHERE id = ?').get(cafeId) as { name: string; owner_email: string | null; accent_color: string };
+    const cafe = db.prepare('SELECT name, owner_whatsapp FROM cafes WHERE id = ?').get(cafeId) as {
+      name: string;
+      owner_whatsapp: string | null;
+    };
+    const ch = db.prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?').get(cafeId) as
+      | Record<string, string | number | null>
+      | undefined;
     const code = String(Math.floor(100000 + Math.random() * 900000));
     const now = new Date();
     const expires = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
@@ -1377,37 +1414,35 @@ export function createOwnerRouter(db: AppDb): Router {
       expires,
       now.toISOString()
     );
-    let emailStatus = 'NOT_SENT';
-    let emailAdapter = 'brevo';
-    if (cafe.owner_email && cafe.owner_email.includes('@')) {
-      const mailRes = await sendEmailMessage({
-        cafeName: cafe.name,
-        accentColor: cafe.accent_color || '#B58A42',
-        to: cafe.owner_email,
-        subject: `Your ${cafe.name} security code`,
-        body: `Your 6-digit TableBack verification code is ${code}. It expires in 10 minutes.`,
+    let waStatus = 'NOT_SENT';
+    let waAdapter = 'meta_cloud_central';
+    if (cafe.owner_whatsapp) {
+      const waRes = await sendWhatsAppMessage({
+        channels: ch,
+        to: cafe.owner_whatsapp,
+        body: `Your 6-digit TableBack verification code is ${code}. Valid for 10 minutes.`,
+        category: 'UTILITY',
+        bodyParams: ['Owner', cafe.name, code],
       });
-      emailStatus = mailRes.status;
-      emailAdapter = mailRes.adapter;
+      waStatus = waRes.status;
+      waAdapter = waRes.adapter;
     }
     db.prepare(`
-      INSERT INTO message_logs (id, cafe_id, automation_type, channel, adapter, recipient, subject, body, status, created_at)
-      VALUES (?, ?, 'SECURITY_OTP', 'email', ?, ?, ?, ?, ?, ?)
+      INSERT INTO message_logs (id, cafe_id, automation_type, channel, adapter, recipient, body, status, created_at)
+      VALUES (?, ?, 'SECURITY_OTP', 'wa_utility', ?, ?, ?, ?, ?)
     `).run(
       newId('msg'),
       cafeId,
-      emailAdapter,
-      cafe.owner_email || 'owner@business.local',
-      `Your ${cafe.name} verification code`,
+      waAdapter,
+      cafe.owner_whatsapp || 'owner',
       `Your 6-digit verification code is ${code}. It expires in 10 minutes.`,
-      emailStatus,
+      waStatus,
       now.toISOString()
     );
     res.json({
       ok: true,
       expiresInMinutes: 10,
-      emailStatus,
-      // Sandbox preview code returned only in non-production so verification can be tested without SMTP
+      waStatus,
       ...(process.env.NODE_ENV !== 'production' ? { sandboxCode: code } : {}),
     });
   });
@@ -1420,11 +1455,11 @@ export function createOwnerRouter(db: AppDb): Router {
         verificationCode: z.string().optional(),
         newSlug: z.string().trim().toLowerCase().regex(/^[a-z0-9-]{3,40}$/).optional(),
         newOwnerPin: z.string().trim().min(4).max(16).optional(),
-        ownerEmail: z.string().trim().email().optional().or(z.literal('')),
+        ownerWhatsapp: z.string().trim().max(20).optional().or(z.literal('')),
       })
       .safeParse(req.body);
     if (!parsed.success) {
-      apiError(res, 422, 'VALIDATION_ERROR', parsed.error.issues[0]?.message || 'Check your new ID/PIN format (min 4 chars for PIN, lowercase letters/numbers/hyphens for ID).');
+      apiError(res, 422, 'VALIDATION_ERROR', parsed.error.issues[0]?.message || 'Check your new ID/PIN format.');
       return;
     }
 
@@ -1452,7 +1487,7 @@ export function createOwnerRouter(db: AppDb): Router {
     }
 
     if (!verified) {
-      apiError(res, 401, 'VERIFICATION_FAILED', 'Enter your correct current PIN or a valid 6-digit verification code.');
+      apiError(res, 401, 'VERIFICATION_FAILED', 'Enter your correct current PIN or a valid 6-digit WhatsApp verification code.');
       return;
     }
 
@@ -1485,8 +1520,13 @@ export function createOwnerRouter(db: AppDb): Router {
       clearLoginLockout(`cafe:${finalSlug}:owner`);
       clearLoginLockout(`cafe:${cafe.slug}:owner`);
     }
-    if (d.ownerEmail !== undefined) {
-      db.prepare('UPDATE cafes SET owner_email = ? WHERE id = ?').run(d.ownerEmail || null, cafeId);
+    if (d.ownerWhatsapp !== undefined) {
+      const cleanWa = d.ownerWhatsapp.trim() ? normalizeIndianPhone(d.ownerWhatsapp) : null;
+      if (cleanWa && !/^[6-9]\d{9}$/.test(cleanWa)) {
+        apiError(res, 422, 'INVALID_PHONE', 'Enter a valid 10-digit Indian WhatsApp number.');
+        return;
+      }
+      db.prepare('UPDATE cafes SET owner_whatsapp = ? WHERE id = ?').run(cleanWa, cafeId);
     }
 
     db.prepare("INSERT INTO audit_logs (id, cafe_id, actor_role, action, details_json, created_at) VALUES (?, ?, 'owner', 'OWNER_CREDENTIALS_UPDATED', ?, ?)").run(
@@ -1634,7 +1674,6 @@ export function createOwnerRouter(db: AppDb): Router {
       .object({
         name: z.string().trim().min(2).max(80).optional(),
         phone: z.string().trim().min(10).max(15).optional(),
-        email: z.string().trim().email('Enter a valid email address').optional().or(z.literal('')),
         birthday: z.string().trim().max(20).optional().or(z.literal('')),
         optIn: z.boolean().optional(),
         stampsCount: z.number().int().min(0).max(100).optional(),
@@ -1664,7 +1703,7 @@ export function createOwnerRouter(db: AppDb): Router {
     if (d.phone !== undefined) {
       const normalized = normalizeIndianPhone(d.phone);
       if (!/^[6-9]\d{9}$/.test(normalized)) {
-        apiError(res, 422, 'INVALID_PHONE', 'Enter a valid 10-digit Indian mobile number starting with 6–9.');
+        apiError(res, 422, 'INVALID_PHONE', 'Enter a valid 10-digit Indian WhatsApp number starting with 6–9.');
         return;
       }
       if (normalized !== existing.phone) {
@@ -1672,16 +1711,12 @@ export function createOwnerRouter(db: AppDb): Router {
           .prepare('SELECT 1 FROM customers WHERE cafe_id = ? AND phone = ? AND id != ?')
           .get(cafeId, normalized, existing.id);
         if (dup) {
-          apiError(res, 409, 'DUPLICATE_PHONE', 'Another guest already uses this mobile number.');
+          apiError(res, 409, 'DUPLICATE_PHONE', 'Another guest already uses this WhatsApp number.');
           return;
         }
         sets.push('phone = ?');
         vals.push(normalized);
       }
-    }
-    if (d.email !== undefined) {
-      sets.push('email = ?');
-      vals.push(d.email ? d.email.toLowerCase() : null);
     }
     if (d.birthday !== undefined) {
       if (d.birthday && !isValidBirthdayString(d.birthday)) {
@@ -1693,7 +1728,7 @@ export function createOwnerRouter(db: AppDb): Router {
     }
     if (d.optIn !== undefined) {
       if (d.optIn) {
-        sets.push('opt_in = 1', 'unsubscribed_at = NULL', 'wa_suppressed_at = NULL', 'email_suppressed_at = NULL');
+        sets.push('opt_in = 1', 'unsubscribed_at = NULL', 'wa_suppressed_at = NULL');
       } else {
         sets.push('opt_in = 0', 'unsubscribed_at = ?');
         vals.push(new Date().toISOString());

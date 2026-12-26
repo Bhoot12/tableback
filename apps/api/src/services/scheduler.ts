@@ -1,18 +1,14 @@
 import type { AppDb } from '../db/client.js';
-import { newId } from '../lib/crypto.js';
 import { ensureActiveVoucherForCustomer } from '../lib/securityHelpers.js';
-import { deductCreditAtomic, refundCreditAtomic } from './creditGate.js';
+import { interpolateTemplate } from '../lib/template.js';
 import { getISTParts, isBirthdayMatch } from './automations.js';
-import { interpolateTemplate } from './smsParser.js';
-import { sendWhatsAppMessage } from '../adapters/whatsapp.js';
-import { sendEmailMessage } from '../adapters/email.js';
-import { sendDltSms } from './sms/index.js';
+import { sendGuardedWhatsApp } from './whatsappGateway.js';
 import type { CreditChannel } from './plans.js';
 
 export interface FestivalDef {
   id: string;
   name: string;
-  mmdd: string; // IST MM-DD (overrideable via env/admin if lunar date shifts)
+  mmdd: string; // IST MM-DD
   messageTemplate: string;
 }
 
@@ -53,7 +49,7 @@ export interface ScheduledTaskPreview {
   cafeName: string;
   customerId: string;
   customerName: string;
-  channel: 'whatsapp' | 'email' | 'sms';
+  channel: 'whatsapp';
   creditChannel: CreditChannel;
   campaignKey: string;
   idempotencyKey: string;
@@ -79,8 +75,6 @@ function collectEligibleForCafe(
   cafe: {
     id: string;
     name: string;
-    owner_email: string | null;
-    accent_color: string;
     selected_festivals_json: string | null;
   },
   refDate: Date
@@ -93,14 +87,11 @@ function collectEligibleForCafe(
   const auto = db.prepare('SELECT * FROM automations WHERE cafe_id = ?').get(cafe.id) as
     | {
         bday7_enabled: number;
-        bday7_channel: 'whatsapp' | 'email' | 'sms';
         bday7_template: string;
         bday0_enabled: number;
-        bday0_channel: 'whatsapp' | 'email' | 'sms';
         bday0_template: string;
         winback_enabled: number;
         winback_days: number;
-        winback_channel: 'whatsapp' | 'email' | 'sms';
         winback_template: string;
       }
     | undefined;
@@ -115,20 +106,21 @@ function collectEligibleForCafe(
 
   const customers = db
     .prepare(
-      `SELECT id, name, phone, email, birthday, coupon_code, wa_suppressed_at, email_suppressed_at,
-              last_visit_at, created_at, last_winback_at
+      `SELECT id, name, phone, birthday, coupon_code, last_visit_at, created_at, last_winback_at
        FROM customers
-       WHERE cafe_id = ? AND opt_in = 1 AND unsubscribed_at IS NULL`
+       WHERE cafe_id = ?
+         AND opt_in = 1
+         AND unsubscribed_at IS NULL
+         AND wa_suppressed_at IS NULL
+         AND phone NOT LIKE 'wa_%'
+         AND phone NOT LIKE 'em_%'`
     )
     .all(cafe.id) as Array<{
     id: string;
     name: string;
     phone: string;
-    email: string | null;
     birthday: string | null;
     coupon_code: string;
-    wa_suppressed_at: string | null;
-    email_suppressed_at: string | null;
     last_visit_at: string | null;
     created_at: string;
     last_winback_at: string | null;
@@ -137,49 +129,36 @@ function collectEligibleForCafe(
   const tasks: ScheduledTaskPreview[] = [];
 
   for (const c of customers) {
-    // 7-day before birthday
     if (auto?.bday7_enabled && isBirthdayMatch(c.birthday, plus7)) {
-      const ch = auto.bday7_channel;
-      if ((ch === 'whatsapp' && c.wa_suppressed_at) || (ch === 'email' && (!c.email || c.email_suppressed_at))) {
-        // suppressed or missing email
-      } else {
-        const key = 'BDAY_7';
-        tasks.push({
-          cafeId: cafe.id,
-          cafeName: cafe.name,
-          customerId: c.id,
-          customerName: c.name,
-          channel: ch,
-          creditChannel: ch === 'whatsapp' ? 'wa_marketing' : ch,
-          campaignKey: key,
-          idempotencyKey: `${cafe.id}:${c.id}:${key}:${sendDateIST}`,
-          message: interpolateTemplate(auto.bday7_template, { name: c.name.split(' ')[0], code: c.coupon_code, cafe: cafe.name }),
-        });
-      }
+      const key = 'BDAY_7';
+      tasks.push({
+        cafeId: cafe.id,
+        cafeName: cafe.name,
+        customerId: c.id,
+        customerName: c.name,
+        channel: 'whatsapp',
+        creditChannel: 'wa_marketing',
+        campaignKey: key,
+        idempotencyKey: `${cafe.id}:${c.id}:${key}:${sendDateIST}`,
+        message: interpolateTemplate(auto.bday7_template, { name: c.name.split(' ')[0], code: c.coupon_code, cafe: cafe.name }),
+      });
     }
 
-    // Day-of birthday
     if (auto?.bday0_enabled && isBirthdayMatch(c.birthday, refDate)) {
-      const ch = auto.bday0_channel;
-      if ((ch === 'whatsapp' && c.wa_suppressed_at) || (ch === 'email' && (!c.email || c.email_suppressed_at))) {
-        // suppressed or missing email
-      } else {
-        const key = 'BDAY_0';
-        tasks.push({
-          cafeId: cafe.id,
-          cafeName: cafe.name,
-          customerId: c.id,
-          customerName: c.name,
-          channel: ch,
-          creditChannel: ch === 'whatsapp' ? 'wa_marketing' : ch,
-          campaignKey: key,
-          idempotencyKey: `${cafe.id}:${c.id}:${key}:${sendDateIST}`,
-          message: interpolateTemplate(auto.bday0_template, { name: c.name.split(' ')[0], code: c.coupon_code, cafe: cafe.name }),
-        });
-      }
+      const key = 'BDAY_0';
+      tasks.push({
+        cafeId: cafe.id,
+        cafeName: cafe.name,
+        customerId: c.id,
+        customerName: c.name,
+        channel: 'whatsapp',
+        creditChannel: 'wa_marketing',
+        campaignKey: key,
+        idempotencyKey: `${cafe.id}:${c.id}:${key}:${sendDateIST}`,
+        message: interpolateTemplate(auto.bday0_template, { name: c.name.split(' ')[0], code: c.coupon_code, cafe: cafe.name }),
+      });
     }
 
-    // Win-back for dormant guests
     if (auto?.winback_enabled) {
       const lastVisitMs = new Date(c.last_visit_at || c.created_at).getTime();
       const daysIdle = Math.floor((refDate.getTime() - lastVisitMs) / 86400000);
@@ -187,37 +166,29 @@ function collectEligibleForCafe(
       const daysSinceWb = lastWbMs ? Math.floor((refDate.getTime() - lastWbMs) / 86400000) : 9999;
       const minDays = Math.max(7, Number(auto.winback_days || 30));
       if (daysIdle >= minDays && daysSinceWb >= 30) {
-        const ch = auto.winback_channel || 'email';
-        const suppressed =
-          (ch === 'whatsapp' && c.wa_suppressed_at) ||
-          (ch === 'email' && (!c.email || c.email_suppressed_at));
-        if (!suppressed) {
-          const key = 'WINBACK';
-          const tpl =
-            auto.winback_template ||
-            'Hi {{name}}, we miss seeing you at {{cafe}}! Enjoy a treat on your next visit with code {{code}}.';
-          tasks.push({
-            cafeId: cafe.id,
-            cafeName: cafe.name,
-            customerId: c.id,
-            customerName: c.name,
-            channel: ch,
-            creditChannel: ch === 'whatsapp' ? 'wa_marketing' : ch,
-            campaignKey: key,
-            idempotencyKey: `${cafe.id}:${c.id}:${key}:${sendDateIST}`,
-            message: interpolateTemplate(tpl, {
-              name: c.name.split(' ')[0],
-              code: c.coupon_code,
-              cafe: cafe.name,
-            }),
-          });
-        }
+        const key = 'WINBACK';
+        const tpl =
+          auto.winback_template ||
+          'Hi {{name}}, we miss seeing you at {{cafe}}! Enjoy a treat on your next visit with code {{code}}.';
+        tasks.push({
+          cafeId: cafe.id,
+          cafeName: cafe.name,
+          customerId: c.id,
+          customerName: c.name,
+          channel: 'whatsapp',
+          creditChannel: 'wa_marketing',
+          campaignKey: key,
+          idempotencyKey: `${cafe.id}:${c.id}:${key}:${sendDateIST}`,
+          message: interpolateTemplate(tpl, {
+            name: c.name.split(' ')[0],
+            code: c.coupon_code,
+            cafe: cafe.name,
+          }),
+        });
       }
     }
 
-    // Selected Indian festivals
     for (const fest of activeFestivals) {
-      if (c.wa_suppressed_at) continue;
       const key = `FESTIVAL_${fest.id.toUpperCase()}`;
       tasks.push({
         cafeId: cafe.id,
@@ -236,27 +207,17 @@ function collectEligibleForCafe(
   return tasks;
 }
 
-/**
- * Dry-run preview for a single cafe (returns exact eligible recipient counts and credit estimates).
- */
 export function previewScheduledForCafe(db: AppDb, cafeId: string, refDate = new Date()) {
   const cafe = db
-    .prepare('SELECT id, name, owner_email, accent_color, selected_festivals_json FROM cafes WHERE id = ?')
-    .get(cafeId) as
-    | { id: string; name: string; owner_email: string | null; accent_color: string; selected_festivals_json: string | null }
-    | undefined;
+    .prepare('SELECT id, name, selected_festivals_json FROM cafes WHERE id = ?')
+    .get(cafeId) as { id: string; name: string; selected_festivals_json: string | null } | undefined;
   if (!cafe) throw new Error('Cafe not found');
 
   const tasks = collectEligibleForCafe(db, cafe, refDate);
   const estimatedCredits: Record<CreditChannel, number> = {
-    wa_marketing: 0,
+    wa_marketing: tasks.length,
     wa_utility: 0,
-    email: 0,
-    sms: 0,
   };
-  for (const t of tasks) {
-    estimatedCredits[t.creditChannel] += 1;
-  }
 
   return {
     dryRun: true,
@@ -268,8 +229,7 @@ export function previewScheduledForCafe(db: AppDb, cafeId: string, refDate = new
 }
 
 /**
- * Idempotent scheduled birthday + festival runner across all active cafes (or a single cafe).
- * Triggered externally by HTTP cron (Cloud Scheduler / cron-job.org) via POST /api/jobs/run-scheduled.
+ * Idempotent scheduled birthday, win-back & festival runner routed 100% through Meta WhatsApp Cloud API.
  */
 export async function runScheduledJobs(
   db: AppDb,
@@ -281,34 +241,25 @@ export async function runScheduledJobs(
 
   const cafes = options.cafeId
     ? (db
-        .prepare("SELECT id, name, owner_email, accent_color, coupon_prefix, offer_valid_days, selected_festivals_json FROM cafes WHERE id = ? AND plan_status = 'active'")
+        .prepare("SELECT id, name, coupon_prefix, offer_valid_days, selected_festivals_json FROM cafes WHERE id = ? AND plan_status = 'active'")
         .all(options.cafeId) as Array<{
         id: string;
         name: string;
-        owner_email: string | null;
-        accent_color: string;
         coupon_prefix: string;
         offer_valid_days: number;
         selected_festivals_json: string | null;
       }>)
     : (db
-        .prepare("SELECT id, name, owner_email, accent_color, coupon_prefix, offer_valid_days, selected_festivals_json FROM cafes WHERE plan_status = 'active'")
+        .prepare("SELECT id, name, coupon_prefix, offer_valid_days, selected_festivals_json FROM cafes WHERE plan_status = 'active'")
         .all() as Array<{
         id: string;
         name: string;
-        owner_email: string | null;
-        accent_color: string;
         coupon_prefix: string;
         offer_valid_days: number;
         selected_festivals_json: string | null;
       }>);
 
-  const estimatedCredits: Record<CreditChannel, number> = {
-    wa_marketing: 0,
-    wa_utility: 0,
-    email: 0,
-    sms: 0,
-  };
+  const estimatedCredits: Record<CreditChannel, number> = { wa_marketing: 0, wa_utility: 0 };
   let eligibleCount = 0;
   let sentCount = 0;
   let failedCount = 0;
@@ -318,9 +269,6 @@ export async function runScheduledJobs(
   const items: Array<ScheduledTaskPreview & { status: string; error?: string }> = [];
 
   for (const cafe of cafes) {
-    const cafeChannels = db
-      .prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?')
-      .get(cafe.id) as Record<string, string | null> | undefined;
     const tasks = collectEligibleForCafe(db, cafe, refDate);
     eligibleCount += tasks.length;
 
@@ -332,22 +280,11 @@ export async function runScheduledJobs(
         continue;
       }
 
-      // Idempotency guard: skip if already logged for this cafe+customer+campaign+date
-      const dup = db
-        .prepare('SELECT id FROM message_logs WHERE idempotency_key = ?')
-        .get(task.idempotencyKey);
-      if (dup) {
-        skippedDuplicateCount++;
-        items.push({ ...task, status: 'SKIPPED_DUPLICATE' });
-        continue;
-      }
-
       const cust = db
-        .prepare('SELECT phone, email, coupon_code FROM customers WHERE id = ? AND cafe_id = ?')
-        .get(task.customerId, cafe.id) as { phone: string; email: string | null; coupon_code: string } | undefined;
+        .prepare('SELECT phone, coupon_code FROM customers WHERE id = ? AND cafe_id = ?')
+        .get(task.customerId, cafe.id) as { phone: string; coupon_code: string } | undefined;
       if (!cust) continue;
 
-      // Ensure returning guests whose welcome pass was already used receive a fresh unique single-use voucher
       const activeVoucherCode = ensureActiveVoucherForCustomer(
         db,
         cafe.id,
@@ -360,107 +297,31 @@ export async function runScheduledJobs(
           ? task.message.split(cust.coupon_code).join(activeVoucherCode)
           : task.message;
 
-      const msgId = newId('msg');
-      const gate = deductCreditAtomic(db, {
+      const res = await sendGuardedWhatsApp(db, {
         cafeId: cafe.id,
-        channel: task.creditChannel,
-        amount: 1,
-        reason: `${task.campaignKey} (${sendDateIST})`,
-        refId: msgId,
-        recipient: task.channel === 'email' ? cust.email || cust.phone : cust.phone,
+        customerId: task.customerId,
+        automationType: task.campaignKey,
+        to: cust.phone,
         body: finalMessage,
+        category: 'MARKETING',
+        bodyParams: [task.customerName.split(' ')[0], cafe.name, activeVoucherCode],
+        idempotencyKey: task.idempotencyKey,
         now: refDate,
       });
 
-      if (!gate.allowed) {
-        quotaExhaustedCount++;
-        items.push({ ...task, message: finalMessage, status: gate.code || 'quota_exhausted', error: gate.message });
+      if (res.skippedDuplicate) {
+        skippedDuplicateCount++;
+        items.push({ ...task, message: finalMessage, status: 'SKIPPED_DUPLICATE' });
         continue;
       }
 
-      let ok = false;
-      let status = 'FAILED';
-      let adapter: string = task.channel;
-      let providerMessageId: string | null = null;
-      let httpStatus: number | null = null;
-      let errorCode: string | null = null;
-      let errorDetail: string | null = null;
-
-      if (task.channel === 'whatsapp') {
-        const res = await sendWhatsAppMessage({
-          channels: cafeChannels,
-          to: cust.phone,
-          body: finalMessage,
-          category: 'MARKETING',
-          bodyParams: [task.customerName.split(' ')[0], cafe.name, activeVoucherCode],
-        });
-        ok = res.ok;
-        status = res.status;
-        adapter = res.adapter;
-        providerMessageId = res.providerMessageId || null;
-        httpStatus = res.httpStatus || null;
-        errorCode = res.errorCode || null;
-        errorDetail = res.error || null;
-      } else if (task.channel === 'email' && cust.email) {
-        const res = await sendEmailMessage({
-          channels: cafeChannels,
-          cafeName: cafe.name,
-          accentColor: cafe.accent_color,
-          ownerEmail: cafe.owner_email,
-          to: cust.email,
-          subject: `${cafe.name} — Special Greeting`,
-          body: finalMessage,
-          couponCode: activeVoucherCode,
-        });
-        ok = res.ok;
-        status = res.status;
-        adapter = res.adapter;
-        providerMessageId = res.providerMessageId || null;
-        httpStatus = res.httpStatus || null;
-        errorCode = res.errorCode || null;
-        errorDetail = res.error || null;
-      } else {
-        const res = await sendDltSms({
-          to: cust.phone,
-          body: finalMessage,
-          variableValues: [task.customerName.split(' ')[0], cafe.name, activeVoucherCode],
-          kind: 'promotional',
-        });
-        ok = res.ok;
-        status = res.status;
-        adapter = res.adapter;
-        providerMessageId = res.providerMessageId || null;
-        httpStatus = res.httpStatus || null;
-        errorCode = res.errorCode || null;
-        errorDetail = res.error || null;
+      if (res.blocked) {
+        quotaExhaustedCount++;
+        items.push({ ...task, message: finalMessage, status: res.gateCode || 'quota_exhausted', error: res.error });
+        continue;
       }
 
-      db.prepare(
-        `INSERT INTO message_logs (
-          id, cafe_id, customer_id, automation_type, channel, adapter, recipient, body,
-          status, reason, provider_message_id, provider_http_status, provider_error_code, provider_error_detail,
-          idempotency_key, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(
-        msgId,
-        cafe.id,
-        task.customerId,
-        task.campaignKey,
-        task.creditChannel,
-        adapter,
-        task.channel === 'email' ? cust.email || cust.phone : cust.phone,
-        finalMessage,
-        status,
-        errorDetail,
-        providerMessageId,
-        httpStatus,
-        errorCode,
-        errorDetail,
-        task.idempotencyKey,
-        refDate.toISOString()
-      );
-
-      if (ok) {
+      if (res.ok) {
         sentCount++;
         if (task.campaignKey === 'WINBACK') {
           db.prepare('UPDATE customers SET last_winback_at = ? WHERE id = ? AND cafe_id = ?').run(
@@ -469,19 +330,11 @@ export async function runScheduledJobs(
             cafe.id
           );
         }
-        items.push({ ...task, status });
+        items.push({ ...task, message: finalMessage, status: res.status });
       } else {
         failedCount++;
-        refundCreditAtomic(db, {
-          cafeId: cafe.id,
-          channel: task.creditChannel,
-          amount: 1,
-          reason: `Refund: ${errorCode || status} on ${task.campaignKey}`,
-          refId: msgId,
-          now: refDate,
-        });
-        refundedCount++;
-        items.push({ ...task, status, error: errorDetail || undefined });
+        if (res.refunded) refundedCount++;
+        items.push({ ...task, message: finalMessage, status: res.status, error: res.error });
       }
     }
   }

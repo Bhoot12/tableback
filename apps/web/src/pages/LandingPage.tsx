@@ -36,14 +36,13 @@ interface PlanRow {
   priceMonthlyInr: number;
   waMarketingCap: number;
   waUtilityCap: number;
-  emailCap: number;
-  smsCap: number;
+  hourlyBurstLimit?: number;
 }
 
 const FALLBACK_TIERS: PlanRow[] = [
-  { tier: 'starter', name: 'Starter', priceMonthlyInr: 500, waMarketingCap: 200, waUtilityCap: 300, emailCap: 500, smsCap: 0 },
-  { tier: 'growth', name: 'Growth', priceMonthlyInr: 1000, waMarketingCap: 450, waUtilityCap: 600, emailCap: 1500, smsCap: 0 },
-  { tier: 'pro', name: 'Pro', priceMonthlyInr: 2000, waMarketingCap: 1000, waUtilityCap: 1500, emailCap: 3000, smsCap: 0 },
+  { tier: 'starter', name: 'Starter', priceMonthlyInr: 500, waMarketingCap: 250, waUtilityCap: 500, hourlyBurstLimit: 60 },
+  { tier: 'growth', name: 'Growth', priceMonthlyInr: 1000, waMarketingCap: 550, waUtilityCap: 1200, hourlyBurstLimit: 150 },
+  { tier: 'pro', name: 'Pro', priceMonthlyInr: 2000, waMarketingCap: 1200, waUtilityCap: 2500, hourlyBurstLimit: 400 },
 ];
 
 const PLAN_FIT: Record<string, string> = {
@@ -335,7 +334,7 @@ export const LandingPage: React.FC = () => {
                     Flat pricing. Pay via Razorpay or UPI.
                   </h2>
                   <p className="mt-3 text-[15px] leading-relaxed text-[#5C534A]">
-                    Every plan includes branded table QR standees, Counter Mode, Android APK, and bundled WhatsApp and Brevo email credits. No annual lock-in and no extra Meta API bills.
+                    Every plan includes branded table QR standees, Counter Mode, Android APK, and 100% official Meta WhatsApp Cloud credits — zero extra Meta bills, hard monthly caps, and instant top-ups when you need more.
                   </p>
                 </div>
                 <HandwrittenSideNote text="Switch or pause anytime!" direction="down-left" />
@@ -397,6 +396,12 @@ export const LandingPage: React.FC = () => {
 
                           <dl className="mt-7 divide-y divide-[#14110E]/10 border-t border-[#14110E]/10 text-sm">
                             <div className="flex items-center justify-between py-3">
+                              <dt className="text-[#5C534A]">Total WhatsApp msgs</dt>
+                              <dd className="tabular-nums font-bold text-[#1B5E43]">
+                                {(plan.waMarketingCap + plan.waUtilityCap).toLocaleString('en-IN')} / mo
+                              </dd>
+                            </div>
+                            <div className="flex items-center justify-between py-3">
                               <dt className="text-[#5C534A]">WhatsApp campaigns</dt>
                               <dd className="tabular-nums font-bold text-[#14110E]">
                                 {plan.waMarketingCap.toLocaleString('en-IN')} / mo
@@ -409,18 +414,14 @@ export const LandingPage: React.FC = () => {
                               </dd>
                             </div>
                             <div className="flex items-center justify-between py-3">
-                              <dt className="text-[#5C534A]">Brevo emails</dt>
-                              <dd className="tabular-nums font-bold text-[#14110E]">
-                                {plan.emailCap.toLocaleString('en-IN')} / mo
+                              <dt className="text-[#5C534A]">Burst safety shield</dt>
+                              <dd className="tabular-nums font-semibold text-[#5C534A]">
+                                {(plan.hourlyBurstLimit || (plan.tier === 'pro' ? 400 : plan.tier === 'growth' ? 150 : 60)).toLocaleString('en-IN')} / hr
                               </dd>
                             </div>
                             <div className="flex items-center justify-between py-3">
-                              <dt className="text-[#5C534A]">Indian DLT SMS</dt>
-                              <dd className="tabular-nums text-[#5C534A]">
-                                {plan.smsCap > 0
-                                  ? `${plan.smsCap.toLocaleString('en-IN')} / mo`
-                                  : 'Optional add-on'}
-                              </dd>
+                              <dt className="text-[#5C534A]">Meta Cloud onboarding</dt>
+                              <dd className="font-semibold text-[#1B5E43]">Included</dd>
                             </div>
                           </dl>
                         </div>

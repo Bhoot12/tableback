@@ -191,8 +191,7 @@ export function finalizeApprovedPayment(
     } else if (payment.kind === 'topup' && payment.topup_pack) {
       const pack = TOPUP_PACKS[payment.topup_pack];
       if (pack) {
-        const col = pack.channel === 'whatsapp' ? 'wa_topup' : pack.channel === 'sms' ? 'sms_topup' : 'email_topup';
-        db.prepare(`UPDATE cafe_quotas SET ${col} = ${col} + ?, updated_at = ? WHERE cafe_id = ?`).run(
+        db.prepare('UPDATE cafe_quotas SET wa_topup = wa_topup + ?, updated_at = ? WHERE cafe_id = ?').run(
           pack.amount,
           ts,
           payment.cafe_id
@@ -219,6 +218,16 @@ export function finalizeApprovedPayment(
       JSON.stringify({ paymentId, kind: payment.kind, planTier: payment.plan_tier, topupPack: payment.topup_pack }),
       ts
     );
+
+    // Clear quota-exhaustion lock on plan activation
+    if (payment.kind === 'plan' && payment.plan_tier) {
+      db.prepare(
+        `UPDATE cafes
+         SET wa_api_locked = CASE WHEN wa_api_lock_reason LIKE '%limit%' OR wa_api_lock_reason LIKE '%quota%' THEN 0 ELSE wa_api_locked END,
+             wa_api_lock_reason = CASE WHEN wa_api_lock_reason LIKE '%limit%' OR wa_api_lock_reason LIKE '%quota%' THEN NULL ELSE wa_api_lock_reason END
+         WHERE id = ?`
+      ).run(payment.cafe_id);
+    }
 
     const updated = db.prepare('SELECT * FROM payments WHERE id = ?').get(paymentId) as Record<string, unknown>;
     db.exec('COMMIT');

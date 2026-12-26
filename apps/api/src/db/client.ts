@@ -52,6 +52,10 @@ export function initSchema(db: AppDb): void {
       selected_festivals_json TEXT NOT NULL DEFAULT '["diwali","holi","new_year"]',
       auto_fallback_email INTEGER NOT NULL DEFAULT 1,
       owner_email TEXT,
+      owner_whatsapp TEXT,
+      wa_api_locked INTEGER NOT NULL DEFAULT 0,
+      wa_api_lock_reason TEXT,
+      hourly_wa_limit INTEGER NOT NULL DEFAULT 60,
       owner_pin_hash TEXT NOT NULL,
       cashier_pin_hash TEXT NOT NULL,
       owner_pin_version INTEGER NOT NULL DEFAULT 1,
@@ -82,15 +86,18 @@ export function initSchema(db: AppDb): void {
       wa_utility_cap INTEGER NOT NULL DEFAULT 0,
       email_cap INTEGER NOT NULL DEFAULT 0,
       sms_cap INTEGER NOT NULL DEFAULT 0,
+      hourly_burst_limit INTEGER NOT NULL DEFAULT 60,
       updated_at TEXT NOT NULL
     );
 
-    -- 4. Tenant Quotas (Centralized Prepaid Balances)
+    -- 4. Tenant Quotas (Centralized Prepaid WhatsApp Balances)
     CREATE TABLE IF NOT EXISTS tenant_quotas (
       cafe_id TEXT PRIMARY KEY REFERENCES cafes(id) ON DELETE CASCADE,
       month_key TEXT NOT NULL,
       wa_marketing_remaining INTEGER NOT NULL DEFAULT 0,
       wa_utility_remaining INTEGER NOT NULL DEFAULT 0,
+      wa_marketing_topup_remaining INTEGER NOT NULL DEFAULT 0,
+      wa_utility_topup_remaining INTEGER NOT NULL DEFAULT 0,
       email_remaining INTEGER NOT NULL DEFAULT 0,
       sms_remaining INTEGER NOT NULL DEFAULT 0,
       wa_marketing_used INTEGER NOT NULL DEFAULT 0,
@@ -104,7 +111,7 @@ export function initSchema(db: AppDb): void {
     CREATE TABLE IF NOT EXISTS credit_ledger (
       id TEXT PRIMARY KEY,
       cafe_id TEXT NOT NULL REFERENCES cafes(id) ON DELETE CASCADE,
-      channel TEXT NOT NULL CHECK (channel IN ('wa_marketing', 'wa_utility', 'email', 'sms')),
+      channel TEXT NOT NULL CHECK (channel IN ('wa_marketing', 'wa_utility')),
       delta INTEGER NOT NULL,
       balance_after INTEGER NOT NULL,
       reason TEXT NOT NULL,
@@ -186,7 +193,7 @@ export function initSchema(db: AppDb): void {
     CREATE TABLE IF NOT EXISTS message_templates (
       id TEXT PRIMARY KEY,
       cafe_id TEXT REFERENCES cafes(id) ON DELETE CASCADE,
-      channel TEXT NOT NULL CHECK (channel IN ('whatsapp', 'email', 'sms')),
+      channel TEXT NOT NULL CHECK (channel IN ('whatsapp')),
       category TEXT NOT NULL CHECK (category IN ('UTILITY', 'MARKETING')),
       name TEXT NOT NULL,
       provider_template_id TEXT,
@@ -213,7 +220,7 @@ export function initSchema(db: AppDb): void {
     -- 12. Webhook Events (Audit + Idempotency)
     CREATE TABLE IF NOT EXISTS webhook_events (
       id TEXT PRIMARY KEY,
-      provider TEXT NOT NULL CHECK (provider IN ('meta', 'brevo', 'razorpay')),
+      provider TEXT NOT NULL CHECK (provider IN ('meta', 'razorpay')),
       event_id TEXT NOT NULL UNIQUE,
       event_type TEXT NOT NULL,
       payload_json TEXT NOT NULL,
@@ -279,17 +286,20 @@ export function initSchema(db: AppDb): void {
       wa_display_phone TEXT,
       wa_token_enc TEXT,
       wa_token_hint TEXT,
-      email_mode TEXT NOT NULL DEFAULT 'central_brevo',
-      email_sender TEXT,
-      email_sender_name TEXT,
-      email_secret_enc TEXT,
-      email_secret_hint TEXT,
-      sms_mode TEXT NOT NULL DEFAULT 'central_dlt',
-      sms_sender_id TEXT,
-      sms_entity_id TEXT,
-      sms_template_id TEXT,
-      sms_secret_enc TEXT,
-      sms_secret_hint TEXT,
+      wa_verification_status TEXT NOT NULL DEFAULT 'not_connected',
+      wa_quality_rating TEXT NOT NULL DEFAULT 'UNKNOWN',
+      wa_business_id TEXT,
+      wa_credit_line_attached INTEGER NOT NULL DEFAULT 0,
+      wa_connected_at TEXT,
+      wa_last_health_check_at TEXT,
+      wa_last_error TEXT,
+      updated_at TEXT NOT NULL
+    );
+
+    -- Global platform controls (24/7 WhatsApp API kill-switch & daily safety cap)
+    CREATE TABLE IF NOT EXISTS system_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
 
@@ -315,7 +325,7 @@ export function initSchema(db: AppDb): void {
       bday0_template TEXT NOT NULL DEFAULT 'Happy Birthday {{name}}! Enjoy a warm treat from {{cafe}}. Show code {{code}} at billing.',
       winback_enabled INTEGER NOT NULL DEFAULT 1,
       winback_days INTEGER NOT NULL DEFAULT 30,
-      winback_channel TEXT NOT NULL DEFAULT 'email',
+      winback_channel TEXT NOT NULL DEFAULT 'whatsapp',
       winback_template TEXT NOT NULL DEFAULT 'Hi {{name}}, we miss seeing you at {{cafe}}! Enjoy 15% OFF your next cup with code {{code}}.',
       updated_at TEXT NOT NULL
     );
@@ -393,6 +403,23 @@ export function initSchema(db: AppDb): void {
   safeAddColumn('cafes', 'standee_theme', "TEXT NOT NULL DEFAULT 'cute_crew'");
   safeAddColumn('cafes', 'guest_form_config_json', 'TEXT');
   safeAddColumn('cafes', 'selected_festivals_json', 'TEXT NOT NULL DEFAULT \'["diwali","holi","new_year"]\'');
+  safeAddColumn('cafes', 'owner_whatsapp', 'TEXT');
+  safeAddColumn('cafes', 'wa_api_locked', 'INTEGER NOT NULL DEFAULT 0');
+  safeAddColumn('cafes', 'wa_api_lock_reason', 'TEXT');
+  safeAddColumn('cafes', 'hourly_wa_limit', 'INTEGER NOT NULL DEFAULT 60');
+
+  safeAddColumn('cafe_channels', 'wa_verification_status', "TEXT NOT NULL DEFAULT 'not_connected'");
+  safeAddColumn('cafe_channels', 'wa_quality_rating', "TEXT NOT NULL DEFAULT 'UNKNOWN'");
+  safeAddColumn('cafe_channels', 'wa_business_id', 'TEXT');
+  safeAddColumn('cafe_channels', 'wa_credit_line_attached', 'INTEGER NOT NULL DEFAULT 0');
+  safeAddColumn('cafe_channels', 'wa_connected_at', 'TEXT');
+  safeAddColumn('cafe_channels', 'wa_last_health_check_at', 'TEXT');
+  safeAddColumn('cafe_channels', 'wa_last_error', 'TEXT');
+
+  safeAddColumn('tenant_quotas', 'wa_marketing_topup_remaining', 'INTEGER NOT NULL DEFAULT 0');
+  safeAddColumn('tenant_quotas', 'wa_utility_topup_remaining', 'INTEGER NOT NULL DEFAULT 0');
+
+  safeAddColumn('plan_configs', 'hourly_burst_limit', 'INTEGER NOT NULL DEFAULT 60');
 
   safeAddColumn('customers', 'custom_answer', 'TEXT');
   safeAddColumn('customers', 'wa_suppressed_at', 'TEXT');
@@ -410,21 +437,45 @@ export function initSchema(db: AppDb): void {
 
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_message_logs_provider_id ON message_logs(provider_message_id);
+    CREATE INDEX IF NOT EXISTS idx_cafe_channels_phone_id ON cafe_channels(wa_phone_number_id);
+    CREATE INDEX IF NOT EXISTS idx_cafe_channels_waba_id ON cafe_channels(wa_waba_id);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_message_logs_idempotency
     ON message_logs(idempotency_key)
     WHERE idempotency_key IS NOT NULL;
   `);
 
-  // Seed default DB-backed plan_configs (editable by Super-Admin)
+  // Seed default DB-backed WhatsApp-only plan_configs (same prices ₹500/₹1,000/₹2,000, smarter WA quotas)
   const now = new Date().toISOString();
   const upsertPlan = db.prepare(`
-    INSERT OR IGNORE INTO plan_configs (tier, name, price_monthly_inr, wa_marketing_cap, wa_utility_cap, email_cap, sms_cap, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT OR IGNORE INTO plan_configs (tier, name, price_monthly_inr, wa_marketing_cap, wa_utility_cap, email_cap, sms_cap, hourly_burst_limit, updated_at)
+    VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)
   `);
-  upsertPlan.run('test', 'Test Pass', 5, 10, 10, 20, 0, now);
-  upsertPlan.run('starter', 'Starter', 500, 200, 300, 500, 0, now);
-  upsertPlan.run('growth', 'Growth', 1000, 450, 600, 1500, 0, now);
-  upsertPlan.run('pro', 'Pro', 2000, 1000, 1500, 3000, 0, now);
+  upsertPlan.run('test', 'Test Pass', 5, 15, 25, 30, now);
+  upsertPlan.run('starter', 'Starter', 500, 250, 500, 60, now);
+  upsertPlan.run('growth', 'Growth', 1000, 550, 1200, 150, now);
+  upsertPlan.run('pro', 'Pro', 2000, 1200, 2500, 400, now);
+
+  // Idempotent pivot migration for pre-existing DBs that still have old multi-channel defaults
+  db.prepare(`UPDATE plan_configs SET email_cap = 0, sms_cap = 0, updated_at = ? WHERE email_cap != 0 OR sms_cap != 0`).run(now);
+  db.prepare(`UPDATE plan_configs SET wa_marketing_cap = 15, wa_utility_cap = 25, hourly_burst_limit = 30, updated_at = ? WHERE tier = 'test' AND wa_marketing_cap = 10 AND wa_utility_cap = 10`).run(now);
+  db.prepare(`UPDATE plan_configs SET wa_marketing_cap = 250, wa_utility_cap = 500, hourly_burst_limit = 60, updated_at = ? WHERE tier = 'starter' AND wa_marketing_cap = 200 AND wa_utility_cap = 300`).run(now);
+  db.prepare(`UPDATE plan_configs SET wa_marketing_cap = 550, wa_utility_cap = 1200, hourly_burst_limit = 150, updated_at = ? WHERE tier = 'growth' AND wa_marketing_cap = 450 AND wa_utility_cap = 600`).run(now);
+  db.prepare(`UPDATE plan_configs SET wa_marketing_cap = 1200, wa_utility_cap = 2500, hourly_burst_limit = 400, updated_at = ? WHERE tier = 'pro' AND wa_marketing_cap = 1000 AND wa_utility_cap = 1500`).run(now);
+
+  // Migrate any legacy automation channels to WhatsApp
+  db.prepare(`
+    UPDATE automations
+    SET welcome_channel = 'whatsapp',
+        bday7_channel = 'whatsapp',
+        bday0_channel = 'whatsapp',
+        winback_channel = 'whatsapp'
+    WHERE welcome_channel != 'whatsapp' OR bday7_channel != 'whatsapp' OR bday0_channel != 'whatsapp' OR winback_channel != 'whatsapp'
+  `).run();
+
+  // Seed default global 24/7 WhatsApp API guard settings
+  const upsertSetting = db.prepare('INSERT OR IGNORE INTO system_settings (key, value, updated_at) VALUES (?, ?, ?)');
+  upsertSetting.run('global_wa_paused', '0', now);
+  upsertSetting.run('global_wa_daily_cap', '10000', now);
 }
 
 export async function checkDatabaseHealth(db: AppDb): Promise<{

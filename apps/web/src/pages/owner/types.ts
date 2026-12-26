@@ -7,8 +7,6 @@ export interface GuestFormConfig {
   requirePhone: boolean;
   showBirthday: boolean;
   requireBirthday: boolean;
-  showEmail: boolean;
-  requireEmail: boolean;
   requirePhoneOtp: boolean;
   showWaJoin: boolean;
   requireWaJoin: boolean;
@@ -33,7 +31,7 @@ export interface OverviewResponse {
     logoInitials: string;
     logoUrl: string | null;
     coverImageUrl: string | null;
-    ownerEmail: string;
+    ownerWhatsapp: string;
     waCommunityUrl: string;
     guestFormConfig?: GuestFormConfig;
     standeeTheme?: string;
@@ -45,7 +43,9 @@ export interface OverviewResponse {
     stampCardEnabled: boolean;
     stamp_target: number;
     stamp_reward: string;
-    autoFallbackEmail: boolean;
+    waApiLocked?: boolean;
+    waApiLockReason?: string | null;
+    hourlyWaLimit?: number;
   };
   kpis: {
     totalGuests: number;
@@ -62,29 +62,34 @@ export interface OverviewResponse {
     planTier: string;
     isExpired: boolean;
     daysUntilExpiry: number;
+    apiLocked?: boolean;
+    apiLockReason?: string | null;
+    hourlyBurstLimit?: number;
   };
   credits: {
     monthKey: string;
     waMarketingRemaining: number;
     waMarketingUsed: number;
     waMarketingCap: number;
+    waMarketingTopupRemaining?: number;
     waUtilityRemaining: number;
     waUtilityUsed: number;
     waUtilityCap: number;
-    emailRemaining: number;
-    emailUsed: number;
-    emailCap: number;
-    smsRemaining: number;
-    smsUsed: number;
-    smsCap: number;
+    waUtilityTopupRemaining?: number;
   } | null;
-  smsConfigured: boolean;
+  waStatus?: {
+    mode: 'central' | 'embedded_signup' | 'dedicated';
+    displayPhone: string;
+    verificationStatus: string;
+    qualityRating: string;
+    creditLineAttached: boolean;
+    globalPaused?: boolean;
+  };
   series: Array<{ date: string; scans: number; redemptions: number }>;
   upcomingBirthdays: Array<{
     id: string;
     name: string;
     phone: string;
-    email: string | null;
     birthday: string;
     couponCode: string;
     daysAway: number;
@@ -102,7 +107,6 @@ export interface CustomerItem {
   id: string;
   name: string;
   phone: string;
-  email: string | null;
   birthday: string | null;
   customAnswer?: string | null;
   tableCode: string | null;
@@ -122,13 +126,13 @@ export interface PlanConfig {
   priceMonthlyInr: number;
   waMarketingCap: number;
   waUtilityCap: number;
-  emailCap: number;
-  smsCap: number;
+  hourlyBurstLimit?: number;
 }
 
 export interface TopUpPack {
-  id: 'wa_250' | 'sms_500' | 'email_2000';
-  channel: 'whatsapp' | 'sms' | 'email';
+  id: 'wa_250' | 'wa_600' | 'wa_util_500';
+  channel: 'whatsapp';
+  bucket: 'wa_marketing' | 'wa_utility';
   label: string;
   amount: number;
   priceInr: number;

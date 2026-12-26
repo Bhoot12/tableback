@@ -6,13 +6,22 @@ import { encryptSecret, hashPin, maskSecret, newId, verifyPin } from '../lib/cry
 import { clearLoginLockout } from '../lib/securityHelpers.js';
 import { listPlanConfigs, PLANS, TOPUP_PACKS, updatePlanConfig, type PlanTier, type TopUpPackId } from '../services/plans.js';
 import { getCurrentMonthKey, getQuotaSnapshot } from '../services/quota.js';
-import { addTopUpCredits, ensureTenantQuota, refillTenantQuotaForPlan } from '../services/creditGate.js';
+import {
+  addTopUpCredits,
+  ensureTenantQuota,
+  getGlobalWaStatus,
+  refillTenantQuotaForPlan,
+  setSystemSetting,
+} from '../services/creditGate.js';
 import { finalizeApprovedPayment } from '../adapters/payments.js';
 import { runAutomationsForCafe } from '../services/automations.js';
 import { runScheduledJobs } from '../services/scheduler.js';
-import { checkWhatsAppHealth, sendWhatsAppMessage } from '../adapters/whatsapp.js';
-import { checkBrevoHealth, sendEmailMessage } from '../adapters/email.js';
-import { checkSmsHealth, sendDltSms } from '../services/sms/index.js';
+import {
+  checkWhatsAppHealth,
+  getEmbeddedSignupPublicConfig,
+  getMetaWaEnv,
+  sendWhatsAppMessage,
+} from '../adapters/whatsapp.js';
 import { checkDatabaseHealth } from '../db/client.js';
 
 export function createAdminRouter(db: AppDb): Router {
@@ -20,13 +29,14 @@ export function createAdminRouter(db: AppDb): Router {
   router.use(requireRole(['admin']));
 
   router.get('/overview', (_req, res) => {
-    const cafes = db.prepare('SELECT id, name, slug, plan_tier, plan_status, plan_expires_at FROM cafes').all() as Array<{
+    const cafes = db.prepare('SELECT id, name, slug, plan_tier, plan_status, plan_expires_at, wa_api_locked FROM cafes').all() as Array<{
       id: string;
       name: string;
       slug: string;
       plan_tier: PlanTier;
       plan_status: string;
       plan_expires_at: string;
+      wa_api_locked: number;
     }>;
 
     const planConfigs = listPlanConfigs(db);
@@ -39,17 +49,32 @@ export function createAdminRouter(db: AppDb): Router {
       }
       const q = getQuotaSnapshot(db, c.id);
       if (q) {
-        if (q.whatsapp.totalLimit > 0 && q.whatsapp.used / q.whatsapp.totalLimit >= 0.75) {
-          nearCapCafes.push({ id: c.id, name: c.name, slug: c.slug, channel: 'whatsapp', used: q.whatsapp.used, limit: q.whatsapp.totalLimit });
+        if (q.waMarketing.totalLimit > 0 && q.waMarketing.used / q.waMarketing.totalLimit >= 0.75) {
+          nearCapCafes.push({
+            id: c.id,
+            name: c.name,
+            slug: c.slug,
+            channel: 'wa_marketing',
+            used: q.waMarketing.used,
+            limit: q.waMarketing.totalLimit,
+          });
         }
-        if (q.email.totalLimit > 0 && q.email.used / q.email.totalLimit >= 0.75) {
-          nearCapCafes.push({ id: c.id, name: c.name, slug: c.slug, channel: 'email', used: q.email.used, limit: q.email.totalLimit });
+        if (q.waUtility.totalLimit > 0 && q.waUtility.used / q.waUtility.totalLimit >= 0.75) {
+          nearCapCafes.push({
+            id: c.id,
+            name: c.name,
+            slug: c.slug,
+            channel: 'wa_utility',
+            used: q.waUtility.used,
+            limit: q.waUtility.totalLimit,
+          });
         }
       }
     }
 
     const pendingUpiCount = (db.prepare("SELECT COUNT(*) as c FROM payments WHERE status = 'PENDING_VERIFICATION' AND method = 'upi_manual'").get() as { c: number }).c;
     const totalMessages = (db.prepare('SELECT COUNT(*) as c FROM message_logs').get() as { c: number }).c;
+    const globalWa = getGlobalWaStatus(db);
 
     res.json({
       kpis: {
@@ -59,26 +84,120 @@ export function createAdminRouter(db: AppDb): Router {
         pendingUpiCount,
         totalMessages,
         nearCapCount: nearCapCafes.length,
+        lockedCafesCount: cafes.filter((c) => c.wa_api_locked === 1).length,
       },
+      globalWa,
       nearCapCafes,
     });
+  });
+
+  // --- 24/7 WHATSAPP FLEET & GUARD CONTROLS ---
+  router.get('/whatsapp/fleet', (_req, res) => {
+    const global = getGlobalWaStatus(db);
+    const cafes = db
+      .prepare(
+        `SELECT c.id, c.slug, c.name, c.city, c.plan_tier as planTier, c.plan_status as planStatus,
+                c.wa_api_locked as waApiLocked, c.wa_api_lock_reason as waApiLockReason,
+                ch.wa_mode as waMode, ch.wa_waba_id as waWabaId, ch.wa_phone_number_id as waPhoneNumberId,
+                ch.wa_display_phone as waDisplayPhone, ch.wa_verification_status as waVerificationStatus,
+                ch.wa_quality_rating as waQualityRating, ch.wa_credit_line_attached as waCreditLineAttached,
+                ch.wa_connected_at as waConnectedAt, ch.wa_last_health_check_at as waLastHealthCheckAt,
+                ch.wa_last_error as waLastError
+         FROM cafes c
+         LEFT JOIN cafe_channels ch ON ch.cafe_id = c.id
+         ORDER BY c.created_at DESC`
+      )
+      .all() as Array<Record<string, unknown>>;
+
+    const fleet = cafes.map((row) => {
+      const q = getQuotaSnapshot(db, String(row.id));
+      return {
+        id: row.id,
+        slug: row.slug,
+        name: row.name,
+        city: row.city,
+        planTier: row.planTier,
+        planStatus: row.planStatus,
+        waApiLocked: row.waApiLocked === 1,
+        waApiLockReason: row.waApiLockReason || null,
+        waMode: row.waMode || 'central',
+        waWabaId: row.waWabaId || null,
+        waPhoneNumberId: row.waPhoneNumberId || null,
+        waDisplayPhone: row.waDisplayPhone || null,
+        waVerificationStatus: row.waVerificationStatus || 'not_connected',
+        waQualityRating: row.waQualityRating || 'UNKNOWN',
+        waCreditLineAttached: row.waCreditLineAttached === 1,
+        waConnectedAt: row.waConnectedAt || null,
+        waLastHealthCheckAt: row.waLastHealthCheckAt || null,
+        waLastError: row.waLastError || null,
+        waMarketingRemaining: q?.waMarketing.remaining ?? 0,
+        waMarketingUsed: q?.waMarketing.used ?? 0,
+        waMarketingCap: q?.waMarketing.baseLimit ?? 0,
+        waMarketingTopup: q?.waMarketing.topupRemaining ?? 0,
+        waUtilityRemaining: q?.waUtility.remaining ?? 0,
+        waUtilityUsed: q?.waUtility.used ?? 0,
+        waUtilityCap: q?.waUtility.baseLimit ?? 0,
+        waUtilityTopup: q?.waUtility.topupRemaining ?? 0,
+      };
+    });
+
+    res.json({
+      global,
+      embeddedSignup: getEmbeddedSignupPublicConfig(),
+      cafes: fleet,
+    });
+  });
+
+  router.post('/whatsapp/global-controls', (req, res) => {
+    const parsed = z
+      .object({
+        paused: z.boolean().optional(),
+        dailyCap: z.number().int().min(0).max(1_000_000).optional(),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      apiError(res, 422, 'VALIDATION_ERROR', 'Invalid global WhatsApp control settings.');
+      return;
+    }
+
+    const now = new Date();
+    if (parsed.data.paused !== undefined) {
+      setSystemSetting(db, 'global_wa_paused', parsed.data.paused ? '1' : '0', now);
+    }
+    if (parsed.data.dailyCap !== undefined) {
+      setSystemSetting(db, 'global_wa_daily_cap', String(parsed.data.dailyCap), now);
+    }
+
+    db.prepare(
+      "INSERT INTO audit_logs (id, actor_role, action, details_json, created_at) VALUES (?, 'admin', 'GLOBAL_WA_CONTROLS_UPDATED', ?, ?)"
+    ).run(newId('aud'), JSON.stringify(parsed.data), now.toISOString());
+
+    res.json({ ok: true, global: getGlobalWaStatus(db, now) });
   });
 
   router.get('/cafes', (_req, res) => {
     const planConfigs = listPlanConfigs(db);
     const planPriceMap = new Map(planConfigs.map((p) => [p.tier, p.priceMonthlyInr]));
     const cafes = db
-      .prepare('SELECT id, slug, name, city, accent_color as accentColor, logo_initials as logoInitials, logo_url as logoUrl, plan_tier as planTier, plan_status as planStatus, plan_expires_at as planExpiresAt, created_at as createdAt FROM cafes ORDER BY created_at DESC')
+      .prepare(
+        `SELECT id, slug, name, city, accent_color as accentColor, logo_initials as logoInitials, logo_url as logoUrl,
+                plan_tier as planTier, plan_status as planStatus, plan_expires_at as planExpiresAt,
+                wa_api_locked as waApiLocked, wa_api_lock_reason as waApiLockReason, created_at as createdAt
+         FROM cafes ORDER BY created_at DESC`
+      )
       .all() as Array<Record<string, unknown>>;
 
     const enriched = cafes.map((c) => {
-      const ch = db.prepare('SELECT wa_mode, wa_token_enc, email_mode, email_secret_enc, sms_mode, sms_secret_enc FROM cafe_channels WHERE cafe_id = ?').get(c.id as string) as Record<string, string | null> | undefined;
+      const ch = db
+        .prepare('SELECT wa_mode, wa_display_phone, wa_verification_status, wa_quality_rating FROM cafe_channels WHERE cafe_id = ?')
+        .get(c.id as string) as Record<string, string | null> | undefined;
       const guests = (db.prepare('SELECT COUNT(*) as cnt FROM customers WHERE cafe_id = ?').get(c.id as string) as { cnt: number }).cnt;
       const optedIn = (db.prepare('SELECT COUNT(*) as cnt FROM customers WHERE cafe_id = ? AND opt_in = 1 AND unsubscribed_at IS NULL').get(c.id as string) as { cnt: number }).cnt;
       const redemptions = db.prepare('SELECT COUNT(*) as cnt, COALESCE(SUM(bill_amount),0) as rev FROM redemptions WHERE cafe_id = ?').get(c.id as string) as { cnt: number; rev: number };
       const campaignCount = (db.prepare('SELECT COUNT(*) as cnt FROM campaigns WHERE cafe_id = ?').get(c.id as string) as { cnt: number }).cnt;
       return {
         ...c,
+        waApiLocked: c.waApiLocked === 1,
         guests,
         optedIn,
         redemptionsCount: redemptions.cnt,
@@ -88,8 +207,9 @@ export function createAdminRouter(db: AppDb): Router {
         quota: getQuotaSnapshot(db, c.id as string),
         channels: {
           wa: ch?.wa_mode || 'central',
-          email: ch?.email_mode || 'central_brevo',
-          sms: ch?.sms_mode || 'central_dlt',
+          displayPhone: ch?.wa_display_phone || null,
+          verificationStatus: ch?.wa_verification_status || 'not_connected',
+          qualityRating: ch?.wa_quality_rating || 'UNKNOWN',
         },
       };
     });
@@ -156,8 +276,8 @@ export function createAdminRouter(db: AppDb): Router {
     db.prepare('INSERT INTO users (id, cafe_id, role, name, pin_hash, is_active, created_at) VALUES (?, ?, \'cashier\', ?, ?, 1, ?)').run(newId('usr'), id, `${d.name} Cashier`, cashierHash, now);
     db.prepare('INSERT INTO cafe_quotas (cafe_id, month_key, updated_at) VALUES (?, ?, ?)').run(id, getCurrentMonthKey(), now);
     ensureTenantQuota(db, id);
-    db.prepare('INSERT INTO cafe_channels (cafe_id, updated_at) VALUES (?, ?)').run(id, now);
-    db.prepare('INSERT INTO automations (cafe_id, updated_at) VALUES (?, ?)').run(id, now);
+    db.prepare("INSERT INTO cafe_channels (cafe_id, wa_mode, wa_verification_status, wa_quality_rating, updated_at) VALUES (?, 'central', 'not_connected', 'UNKNOWN', ?)").run(id, now);
+    db.prepare("INSERT INTO automations (cafe_id, welcome_channel, bday7_channel, bday0_channel, winback_channel, updated_at) VALUES (?, 'whatsapp', 'whatsapp', 'whatsapp', 'whatsapp', ?)").run(id, now);
     db.prepare("INSERT INTO cafe_tables (id, cafe_id, code, label, scan_count, created_at) VALUES (?, ?, 'T01', 'Table 1', 0, ?)").run(newId('tbl'), id, now);
     db.prepare("INSERT INTO cafe_tables (id, cafe_id, code, label, scan_count, created_at) VALUES (?, ?, 'COUNTER', 'Billing Counter', 0, ?)").run(newId('tbl'), id, now);
 
@@ -170,8 +290,8 @@ export function createAdminRouter(db: AppDb): Router {
   router.post('/cafes/:id/action', (req, res) => {
     const cafeId = req.params.id;
     const action = req.body?.action as string;
-    const cafe = db.prepare('SELECT id, plan_expires_at FROM cafes WHERE id = ?').get(cafeId) as
-      | { id: string; plan_expires_at: string }
+    const cafe = db.prepare('SELECT id, plan_tier, plan_expires_at FROM cafes WHERE id = ?').get(cafeId) as
+      | { id: string; plan_tier: PlanTier; plan_expires_at: string }
       | undefined;
     if (!cafe) {
       apiError(res, 404, 'CAFE_NOT_FOUND', 'Cafe not found');
@@ -183,23 +303,29 @@ export function createAdminRouter(db: AppDb): Router {
       db.prepare("UPDATE cafes SET plan_status = 'suspended' WHERE id = ?").run(cafeId);
     } else if (action === 'activate') {
       db.prepare("UPDATE cafes SET plan_status = 'active' WHERE id = ?").run(cafeId);
+    } else if (action === 'lock_api') {
+      const reason =
+        typeof req.body?.reason === 'string' && req.body.reason.trim()
+          ? req.body.reason.trim().slice(0, 180)
+          : 'WhatsApp API restricted by administrator';
+      db.prepare('UPDATE cafes SET wa_api_locked = 1, wa_api_lock_reason = ? WHERE id = ?').run(reason, cafeId);
+    } else if (action === 'unlock_api') {
+      db.prepare('UPDATE cafes SET wa_api_locked = 0, wa_api_lock_reason = NULL WHERE id = ?').run(cafeId);
     } else if (action === 'extend_30d') {
       const base = Math.max(new Date(cafe.plan_expires_at).getTime(), now.getTime());
       db.prepare("UPDATE cafes SET plan_status = 'active', plan_expires_at = ? WHERE id = ?").run(
         new Date(base + 30 * 86400 * 1000).toISOString(),
         cafeId
       );
+    } else if (action === 'reset_quota') {
+      refillTenantQuotaForPlan(db, cafeId, cafe.plan_tier, 'Admin monthly quota reset', undefined, now);
     } else if (action === 'grant_topup') {
       const packId = (req.body?.packId as TopUpPackId) || 'wa_250';
       const pack = TOPUP_PACKS[packId];
       if (!pack) {
-        apiError(res, 400, 'INVALID_PACK', 'Invalid top-up pack');
+        apiError(res, 400, 'INVALID_PACK', 'Invalid WhatsApp top-up pack');
         return;
       }
-      const col = pack.channel === 'whatsapp' ? 'wa_topup' : pack.channel === 'sms' ? 'sms_topup' : 'email_topup';
-      db.prepare(`UPDATE cafe_quotas SET ${col} = ${col} + ?, updated_at = ? WHERE cafe_id = ?`).run(
-        pack.amount, now.toISOString(), cafeId
-      );
       addTopUpCredits(db, cafeId, pack.creditChannel, pack.amount, `Admin grant: ${pack.label}`, undefined, now);
     } else {
       apiError(res, 400, 'UNKNOWN_ACTION', 'Unknown action');
@@ -289,20 +415,21 @@ export function createAdminRouter(db: AppDb): Router {
   router.get('/system', (_req, res) => {
     const countTable = (name: string) =>
       (db.prepare(`SELECT COUNT(*) as c FROM ${name}`).get() as { c: number }).c;
+    const env = getMetaWaEnv();
 
     res.json({
       runtime: {
         nodeEnv: process.env.NODE_ENV || 'development',
         demoMode: process.env.DEMO_MODE !== 'false',
-        dbEngine: 'node:sqlite (WAL)',
         uptimeSeconds: Math.round(process.uptime()),
         port: Number(process.env.PORT || 4000),
       },
       integrations: {
-        metaWhatsApp: Boolean(process.env.META_APP_ID && process.env.META_APP_SECRET),
+        metaWhatsApp: Boolean(env.token && env.phoneNumberId),
+        metaEmbeddedSignup: Boolean(env.appId && env.configId && env.appSecret),
+        metaCreditLine: Boolean(env.creditLineId),
         razorpay: Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET),
         razorpayWebhook: Boolean(process.env.RAZORPAY_WEBHOOK_SECRET),
-        supabaseUrl: Boolean(process.env.SUPABASE_URL || process.env.DATABASE_URL),
         platformUpiId: process.env.PLATFORM_UPI_ID || 'tableback@upi',
       },
       tables: {
@@ -327,6 +454,8 @@ export function createAdminRouter(db: AppDb): Router {
         planTier: z.enum(['test', 'starter', 'growth', 'pro']).optional(),
         planStatus: z.enum(['active', 'suspended']).optional(),
         refillQuota: z.boolean().optional(),
+        waApiLocked: z.boolean().optional(),
+        waApiLockReason: z.string().trim().max(180).optional(),
         ownerPin: z.string().trim().regex(/^\d{4,8}$/, 'Owner PIN must be 4 to 8 digits').optional(),
         cashierPin: z.string().trim().regex(/^\d{4,8}$/, 'Staff PIN must be 4 to 8 digits').optional(),
       })
@@ -359,6 +488,13 @@ export function createAdminRouter(db: AppDb): Router {
     if (d.name) db.prepare('UPDATE cafes SET name = ? WHERE id = ?').run(d.name, cafeId);
     if (d.city) db.prepare('UPDATE cafes SET city = ? WHERE id = ?').run(d.city, cafeId);
     if (d.planStatus) db.prepare('UPDATE cafes SET plan_status = ? WHERE id = ?').run(d.planStatus, cafeId);
+    if (d.waApiLocked !== undefined) {
+      db.prepare('UPDATE cafes SET wa_api_locked = ?, wa_api_lock_reason = ? WHERE id = ?').run(
+        d.waApiLocked ? 1 : 0,
+        d.waApiLocked ? d.waApiLockReason || 'Restricted by administrator' : null,
+        cafeId
+      );
+    }
     if (d.planTier) {
       db.prepare('UPDATE cafes SET plan_tier = ? WHERE id = ?').run(d.planTier, cafeId);
       if (d.refillQuota) {
@@ -430,13 +566,13 @@ export function createAdminRouter(db: AppDb): Router {
         ORDER BY a.created_at DESC LIMIT 60
       `)
       .all();
-      const messageLogs = db
+    const messageLogs = db
       .prepare(`
         SELECT m.id, c.slug as cafeSlug, m.channel, m.adapter, m.recipient, m.status, m.reason,
                m.provider_http_status as providerHttpStatus, m.provider_error_code as providerErrorCode,
                m.provider_error_detail as providerErrorDetail, m.created_at as createdAt
         FROM message_logs m JOIN cafes c ON c.id = m.cafe_id
-        ORDER BY m.created_at DESC LIMIT 40
+        ORDER BY m.created_at DESC LIMIT 60
       `)
       .all();
     const webhookEvents = db
@@ -450,14 +586,15 @@ export function createAdminRouter(db: AppDb): Router {
     res.json({ auditLogs, messageLogs, webhookEvents });
   });
 
-  // --- LIVE CHANNEL DIAGNOSTICS (MASTER SERVER .ENV) ---
+  // --- LIVE META WHATSAPP CLOUD API DIAGNOSTICS ---
   router.get('/channels/health', async (_req, res) => {
-    const [database, whatsapp, brevo, sms] = await Promise.all([
+    const [database, whatsapp] = await Promise.all([
       checkDatabaseHealth(db),
       checkWhatsAppHealth(),
-      checkBrevoHealth(),
-      checkSmsHealth(),
     ]);
+    const env = getMetaWaEnv();
+    const embedded = getEmbeddedSignupPublicConfig();
+
     res.json({
       checkedAt: new Date().toISOString(),
       database: {
@@ -467,8 +604,25 @@ export function createAdminRouter(db: AppDb): Router {
         message: database.ok ? `Connected (${database.engine})` : database.error || 'DB error',
       },
       whatsapp,
-      brevo,
-      sms,
+      embeddedSignup: {
+        status: embedded.enabled ? 'PASS' : 'MISSING_CREDENTIAL',
+        message: embedded.enabled
+          ? `Ready (App ID: ${embedded.appId}, Graph ${embedded.graphVersion})`
+          : 'Set META_APP_ID, META_APP_SECRET & META_CONFIG_ID for self-serve cafe number onboarding',
+      },
+      webhook: {
+        status: env.verifyToken && env.appSecret ? 'PASS' : 'MISSING_CREDENTIAL',
+        message:
+          env.verifyToken && env.appSecret
+            ? 'X-Hub-Signature-256 & verify token configured'
+            : 'Missing META_WEBHOOK_VERIFY_TOKEN or META_APP_SECRET',
+      },
+      creditLine: {
+        status: env.creditLineId ? 'PASS' : 'MISSING_CREDENTIAL',
+        message: env.creditLineId
+          ? `Credit Line configured (${env.creditLineId})`
+          : 'Optional: set META_CREDIT_LINE_ID to share central billing across client WABAs',
+      },
       cron: {
         status: process.env.CRON_SECRET?.trim() ? 'PASS' : 'MISSING_CREDENTIAL',
         message: process.env.CRON_SECRET?.trim() ? 'CRON_SECRET configured' : 'CRON_SECRET not set',
@@ -479,50 +633,32 @@ export function createAdminRouter(db: AppDb): Router {
   router.post('/channels/test', async (req, res) => {
     const parsed = z
       .object({
-        channel: z.enum(['whatsapp', 'brevo', 'sms']),
-        to: z.string().trim().min(5).max(120),
+        channel: z.literal('whatsapp').default('whatsapp'),
+        to: z.string().trim().min(10).max(20),
         message: z.string().trim().min(2).max(500).optional(),
-        category: z.enum(['UTILITY', 'MARKETING']).optional(),
+        category: z.enum(['UTILITY', 'MARKETING']).default('UTILITY'),
       })
       .safeParse(req.body);
     if (!parsed.success) {
-      apiError(res, 422, 'VALIDATION_ERROR', parsed.error.issues[0]?.message || 'channel and recipient (to) required');
+      apiError(res, 422, 'VALIDATION_ERROR', parsed.error.issues[0]?.message || 'Valid WhatsApp number required (10 digits)');
       return;
     }
 
-    const { channel, to, message, category } = parsed.data;
-    if (channel === 'whatsapp') {
-      const result = await sendWhatsAppMessage({
-        to,
-        body: message || 'TableBack test verification receipt.',
-        category: category || 'UTILITY',
-        bodyParams: ['Admin', 'TableBack', 'TEST-01'],
-      });
-      res.status(result.ok ? 200 : 502).json({ ok: result.ok, channel, result });
-      return;
-    }
-    if (channel === 'brevo') {
-      const result = await sendEmailMessage({
-        cafeName: 'TableBack HQ',
-        accentColor: '#B85A2B',
-        to,
-        subject: 'TableBack Brevo Live Diagnostic Test',
-        body: message || 'This is a live test email from TableBack master Brevo credentials.',
-        couponCode: 'TEST-01',
-      });
-      res.status(result.ok ? 200 : 502).json({ ok: result.ok, channel, result });
-      return;
-    }
-    const result = await sendDltSms({
+    const { to, message, category } = parsed.data;
+    const result = await sendWhatsAppMessage({
       to,
-      body: message || 'TableBack test verification code 1234.',
-      variableValues: ['1234', 'TableBack'],
-      kind: 'otp',
+      body:
+        message ||
+        (category === 'UTILITY'
+          ? 'TableBack test verification receipt.'
+          : 'TableBack marketing campaign diagnostic test.'),
+      category,
+      bodyParams: ['Admin', 'TableBack', 'TEST-01'],
     });
-    res.status(result.ok ? 200 : 502).json({ ok: result.ok, channel, result });
+    res.status(result.ok ? 200 : 502).json({ ok: result.ok, channel: 'whatsapp', result });
   });
 
-  // --- SUPER-ADMIN EDITABLE PLAN CONFIGS ---
+  // --- SUPER-ADMIN EDITABLE WHATSAPP PLAN CONFIGS ---
   router.get('/plans', (_req, res) => {
     res.json({ plans: listPlanConfigs(db) });
   });
@@ -539,8 +675,7 @@ export function createAdminRouter(db: AppDb): Router {
         priceMonthlyInr: z.number().int().min(0).max(100000).optional(),
         waMarketingCap: z.number().int().min(0).max(1000000).optional(),
         waUtilityCap: z.number().int().min(0).max(1000000).optional(),
-        emailCap: z.number().int().min(0).max(1000000).optional(),
-        smsCap: z.number().int().min(0).max(1000000).optional(),
+        hourlyBurstLimit: z.number().int().min(1).max(10000).optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) {
@@ -554,41 +689,44 @@ export function createAdminRouter(db: AppDb): Router {
     res.json({ ok: true, plan: updated });
   });
 
-  // --- OPTION B: DEDICATED PER-CAFE SENDER SETUP (FOUNDER-ONLY, ENCRYPTED) ---
+  // --- PER-CAFE META WHATSAPP SENDER, VERIFICATION & QUOTA LIMITS ---
   router.get('/cafes/:id/channels', (req, res) => {
     const cafeId = req.params.id;
-    const cafe = db.prepare('SELECT id, name, slug FROM cafes WHERE id = ?').get(cafeId) as
-      | { id: string; name: string; slug: string }
+    const cafe = db
+      .prepare('SELECT id, name, slug, wa_api_locked, wa_api_lock_reason FROM cafes WHERE id = ?')
+      .get(cafeId) as
+      | { id: string; name: string; slug: string; wa_api_locked: number; wa_api_lock_reason: string | null }
       | undefined;
     if (!cafe) {
       apiError(res, 404, 'CAFE_NOT_FOUND', 'Cafe not found');
       return;
     }
     const ch = db.prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?').get(cafeId) as
-      | Record<string, string | null>
+      | Record<string, string | number | null>
       | undefined;
-    const quota = db.prepare('SELECT * FROM tenant_quotas WHERE cafe_id = ?').get(cafeId) as
-      | Record<string, number | string>
-      | undefined;
+    const quota = getQuotaSnapshot(db, cafeId);
     res.json({
-      cafe,
+      cafe: {
+        id: cafe.id,
+        name: cafe.name,
+        slug: cafe.slug,
+        waApiLocked: cafe.wa_api_locked === 1,
+        waApiLockReason: cafe.wa_api_lock_reason || '',
+      },
       channels: {
-        waMode: ch?.wa_mode || 'central',
-        waWabaId: ch?.wa_waba_id || '',
-        waPhoneNumberId: ch?.wa_phone_number_id || '',
-        waDisplayPhone: ch?.wa_display_phone || '',
-        waTokenHint: ch?.wa_token_hint || '',
-        emailMode: ch?.email_mode || 'central_brevo',
-        emailSender: ch?.email_sender || '',
-        emailSenderName: ch?.email_sender_name || cafe.name,
-        emailSecretHint: ch?.email_secret_hint || '',
+        waMode: (ch?.wa_mode as string) || 'central',
+        waWabaId: (ch?.wa_waba_id as string) || '',
+        waPhoneNumberId: (ch?.wa_phone_number_id as string) || '',
+        waDisplayPhone: (ch?.wa_display_phone as string) || '',
+        waTokenHint: (ch?.wa_token_hint as string) || '',
+        waVerificationStatus: (ch?.wa_verification_status as string) || 'not_connected',
+        waQualityRating: (ch?.wa_quality_rating as string) || 'UNKNOWN',
+        waCreditLineAttached: ch?.wa_credit_line_attached === 1,
       },
       quota: quota
         ? {
-            waMarketingRemaining: Number(quota.wa_marketing_remaining ?? 0),
-            waUtilityRemaining: Number(quota.wa_utility_remaining ?? 0),
-            emailRemaining: Number(quota.email_remaining ?? 0),
-            smsRemaining: Number(quota.sms_remaining ?? 0),
+            waMarketingRemaining: quota.waMarketing.remaining,
+            waUtilityRemaining: quota.waUtility.remaining,
           }
         : null,
     });
@@ -605,23 +743,22 @@ export function createAdminRouter(db: AppDb): Router {
     }
     const parsed = z
       .object({
-        waMode: z.enum(['central', 'dedicated']).optional(),
+        waMode: z.enum(['central', 'embedded_signup', 'dedicated']).optional(),
         waWabaId: z.string().trim().max(100).optional(),
         waPhoneNumberId: z.string().trim().max(100).optional(),
         waDisplayPhone: z.string().trim().max(30).optional(),
         waAccessToken: z.string().trim().max(600).optional(),
-        emailMode: z.enum(['central_brevo', 'dedicated_brevo']).optional(),
-        emailSender: z.string().trim().email().optional().or(z.literal('')),
-        emailSenderName: z.string().trim().max(80).optional(),
-        brevoApiKey: z.string().trim().max(300).optional(),
+        waVerificationStatus: z.enum(['not_connected', 'pending_verification', 'verified', 'restricted', 'error']).optional(),
+        waQualityRating: z.enum(['GREEN', 'YELLOW', 'RED', 'UNKNOWN']).optional(),
+        waCreditLineAttached: z.boolean().optional(),
+        waApiLocked: z.boolean().optional(),
+        waApiLockReason: z.string().trim().max(180).optional(),
         waMarketingRemaining: z.number().int().min(0).max(1000000).optional(),
         waUtilityRemaining: z.number().int().min(0).max(1000000).optional(),
-        emailRemaining: z.number().int().min(0).max(1000000).optional(),
-        smsRemaining: z.number().int().min(0).max(1000000).optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) {
-      apiError(res, 422, 'VALIDATION_ERROR', parsed.error.issues[0]?.message || 'Invalid channel settings');
+      apiError(res, 422, 'VALIDATION_ERROR', parsed.error.issues[0]?.message || 'Invalid WhatsApp settings');
       return;
     }
 
@@ -629,21 +766,17 @@ export function createAdminRouter(db: AppDb): Router {
     const now = new Date().toISOString();
     db.prepare('INSERT OR IGNORE INTO cafe_channels (cafe_id, updated_at) VALUES (?, ?)').run(cafeId, now);
 
-    const updates: Array<[string, string | null]> = [['updated_at', now]];
+    const updates: Array<[string, string | number | null]> = [['updated_at', now]];
     if (d.waMode !== undefined) updates.push(['wa_mode', d.waMode]);
     if (d.waWabaId !== undefined) updates.push(['wa_waba_id', d.waWabaId || null]);
     if (d.waPhoneNumberId !== undefined) updates.push(['wa_phone_number_id', d.waPhoneNumberId || null]);
     if (d.waDisplayPhone !== undefined) updates.push(['wa_display_phone', d.waDisplayPhone || null]);
+    if (d.waVerificationStatus !== undefined) updates.push(['wa_verification_status', d.waVerificationStatus]);
+    if (d.waQualityRating !== undefined) updates.push(['wa_quality_rating', d.waQualityRating]);
+    if (d.waCreditLineAttached !== undefined) updates.push(['wa_credit_line_attached', d.waCreditLineAttached ? 1 : 0]);
     if (d.waAccessToken) {
       updates.push(['wa_token_enc', encryptSecret(d.waAccessToken)]);
       updates.push(['wa_token_hint', maskSecret(d.waAccessToken)]);
-    }
-    if (d.emailMode !== undefined) updates.push(['email_mode', d.emailMode]);
-    if (d.emailSender !== undefined) updates.push(['email_sender', d.emailSender || null]);
-    if (d.emailSenderName !== undefined) updates.push(['email_sender_name', d.emailSenderName || null]);
-    if (d.brevoApiKey) {
-      updates.push(['email_secret_enc', encryptSecret(d.brevoApiKey)]);
-      updates.push(['email_secret_hint', maskSecret(d.brevoApiKey)]);
     }
 
     const setSql = updates.map(([k]) => `${k} = ?`).join(', ');
@@ -652,18 +785,19 @@ export function createAdminRouter(db: AppDb): Router {
       cafeId
     );
 
-    if (
-      d.waMarketingRemaining !== undefined ||
-      d.waUtilityRemaining !== undefined ||
-      d.emailRemaining !== undefined ||
-      d.smsRemaining !== undefined
-    ) {
+    if (d.waApiLocked !== undefined) {
+      db.prepare('UPDATE cafes SET wa_api_locked = ?, wa_api_lock_reason = ? WHERE id = ?').run(
+        d.waApiLocked ? 1 : 0,
+        d.waApiLocked ? d.waApiLockReason || 'Restricted by administrator' : null,
+        cafeId
+      );
+    }
+
+    if (d.waMarketingRemaining !== undefined || d.waUtilityRemaining !== undefined) {
       ensureTenantQuota(db, cafeId);
       const qUpdates: Array<[string, number | string]> = [['updated_at', now]];
       if (d.waMarketingRemaining !== undefined) qUpdates.push(['wa_marketing_remaining', d.waMarketingRemaining]);
       if (d.waUtilityRemaining !== undefined) qUpdates.push(['wa_utility_remaining', d.waUtilityRemaining]);
-      if (d.emailRemaining !== undefined) qUpdates.push(['email_remaining', d.emailRemaining]);
-      if (d.smsRemaining !== undefined) qUpdates.push(['sms_remaining', d.smsRemaining]);
       const qSql = qUpdates.map(([k]) => `${k} = ?`).join(', ');
       db.prepare(`UPDATE tenant_quotas SET ${qSql} WHERE cafe_id = ?`).run(
         ...qUpdates.map(([, v]) => v),
@@ -678,9 +812,8 @@ export function createAdminRouter(db: AppDb): Router {
       cafeId,
       JSON.stringify({
         waMode: d.waMode,
-        emailMode: d.emailMode,
         updatedWaToken: Boolean(d.waAccessToken),
-        updatedBrevoKey: Boolean(d.brevoApiKey),
+        waApiLocked: d.waApiLocked,
       }),
       now
     );

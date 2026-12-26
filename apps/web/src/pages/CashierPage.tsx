@@ -621,7 +621,7 @@ export const CashierPage: React.FC = () => {
                 <input
                   value={codeInput}
                   onChange={(e) => setCodeInput(e.target.value)}
-                  placeholder="Pass code, 10-digit phone, or guest name"
+                  placeholder="Pass code, 10-digit WhatsApp mobile, or guest name"
                   className="tb-input text-sm font-medium"
                 />
                 <button type="submit" disabled={busy} className="tb-btn-primary shrink-0 px-5 text-sm">
@@ -651,7 +651,7 @@ export const CashierPage: React.FC = () => {
                 </div>
               )}
               <p className="text-[11px] text-[#6B6056]">
-                Type a guest’s name, 10-digit phone number, or pass code.
+                Type a guest’s name, 10-digit WhatsApp mobile number, or pass code.
               </p>
             </form>
           )}

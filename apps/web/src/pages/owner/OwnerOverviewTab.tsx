@@ -110,31 +110,20 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
       label: 'WhatsApp Campaigns & Birthdays',
       hint: 'Promotional offers, festival greetings & birthday invites',
       remaining: credits?.waMarketingRemaining ?? 0,
-      cap: Math.max(1, credits?.waMarketingCap ?? 200, (credits?.waMarketingRemaining ?? 0) + (credits?.waMarketingUsed ?? 0)),
+      cap: Math.max(1, credits?.waMarketingCap ?? 250, (credits?.waMarketingRemaining ?? 0) + (credits?.waMarketingUsed ?? 0)),
       rawCap: Math.max(credits?.waMarketingCap ?? 0, (credits?.waMarketingRemaining ?? 0) + (credits?.waMarketingUsed ?? 0)),
     },
     {
       label: 'WhatsApp Pass Receipts',
-      hint: 'Instant pass confirmations sent after table scans',
+      hint: 'Instant Meta Cloud pass confirmations sent after table scans',
       remaining: credits?.waUtilityRemaining ?? 0,
-      cap: Math.max(1, credits?.waUtilityCap ?? 300, (credits?.waUtilityRemaining ?? 0) + (credits?.waUtilityUsed ?? 0)),
+      cap: Math.max(1, credits?.waUtilityCap ?? 500, (credits?.waUtilityRemaining ?? 0) + (credits?.waUtilityUsed ?? 0)),
       rawCap: Math.max(credits?.waUtilityCap ?? 0, (credits?.waUtilityRemaining ?? 0) + (credits?.waUtilityUsed ?? 0)),
     },
-    {
-      label: 'Email Delivery',
-      hint: 'Backup reward passes & email campaigns',
-      remaining: credits?.emailRemaining ?? 0,
-      cap: Math.max(1, credits?.emailCap ?? 500, (credits?.emailRemaining ?? 0) + (credits?.emailUsed ?? 0)),
-      rawCap: Math.max(credits?.emailCap ?? 0, (credits?.emailRemaining ?? 0) + (credits?.emailUsed ?? 0)),
-    },
-    {
-      label: 'SMS Credits',
-      hint: overview.smsConfigured ? 'DLT SMS active' : 'Optional add-on (enable in Billing)',
-      remaining: credits?.smsRemaining ?? 0,
-      cap: Math.max(1, credits?.smsCap ?? 0, (credits?.smsRemaining ?? 0) + (credits?.smsUsed ?? 0)),
-      rawCap: Math.max(credits?.smsCap ?? 0, (credits?.smsRemaining ?? 0) + (credits?.smsUsed ?? 0)),
-    },
   ];
+  const apiLocked = Boolean(overview.quota.apiLocked || cafe.waApiLocked);
+  const apiLockReason = overview.quota.apiLockReason || cafe.waApiLockReason;
+  const burstLimit = overview.quota.hourlyBurstLimit ?? cafe.hourlyWaLimit ?? 60;
 
   const runDryRun = async () => {
     setDryRunBusy(true);
@@ -247,6 +236,27 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
           </div>
         </div>
       </div>
+
+      {/* API Lock / Global Pause Warning Banner */}
+      {apiLocked && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#B24334]/35 bg-[#FAECEA] px-5 py-4 text-sm text-[#B24334]">
+          <div>
+            <p className="font-semibold">WhatsApp API Restricted — Action Required</p>
+            <p className="mt-0.5 text-xs">
+              {apiLockReason === 'QUOTA_EXHAUSTED'
+                ? 'Your monthly WhatsApp message cap has been reached. Outbound messaging is paused to prevent overages — buy a top-up pack to unlock instantly.'
+                : `Outbound WhatsApp sends are currently locked (${apiLockReason || 'admin restriction'}). Contact support or top up to resume.`}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('settings', 'billing')}
+            className="shrink-0 rounded-xl bg-[#B24334] px-4 py-2 text-xs font-semibold text-white hover:bg-[#913529]"
+          >
+            Unlock with Top-Up
+          </button>
+        </div>
+      )}
 
       {/* Quick-Copy Strip */}
       <div className="flex flex-wrap items-center gap-2">
@@ -479,7 +489,7 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
         <div className="tb-card flex flex-col justify-between p-6 lg:col-span-5">
           <div>
             <div className="flex items-baseline justify-between gap-2">
-              <h2 className="font-display text-lg font-semibold text-[#1F1A17]">Monthly message credits</h2>
+              <h2 className="font-display text-lg font-semibold text-[#1F1A17]">Meta WhatsApp credits</h2>
               <span className="text-[11px] text-[#6B6056]">Resets {resetDate}</span>
             </div>
             <div className="mt-4 space-y-4">
@@ -491,21 +501,41 @@ export const OwnerOverviewTab: React.FC<OwnerOverviewTabProps> = ({
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="text-xs font-semibold text-[#1F1A17]">{q.label}</span>
                       <span className={`tabular-nums text-xs font-semibold ${low ? 'text-[#B26A27]' : 'text-[#6B6056]'}`}>
-                        {q.rawCap === 0 ? 'Add-on' : `${q.remaining.toLocaleString('en-IN')} / ${q.rawCap.toLocaleString('en-IN')}`}
+                        {`${q.remaining.toLocaleString('en-IN')} / ${q.rawCap.toLocaleString('en-IN')}`}
                       </span>
                     </div>
                     <p className="text-[11px] text-[#6B6056]">{q.hint}</p>
                     <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#F3EEE5]">
                       <div
                         className={`h-full rounded-full transition-all duration-300 ${
-                          low ? 'bg-[#B26A27]' : q.rawCap === 0 ? 'bg-[#D8CEBF]' : 'bg-[#2D6A4F]'
+                          low ? 'bg-[#B26A27]' : 'bg-[#2D6A4F]'
                         }`}
-                        style={{ width: `${q.rawCap === 0 ? 0 : pct}%` }}
+                        style={{ width: `${pct}%` }}
                       />
                     </div>
                   </div>
                 );
               })}
+            </div>
+            <div className="mt-4 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-3.5 py-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-[#1F1A17]">Meta Cloud API</span>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${apiLocked ? 'bg-[#FAECEA] text-[#B24334]' : 'bg-[#EAF3EE] text-[#2D6A4F]'}`}>
+                  {apiLocked ? 'Locked' : overview.waStatus?.mode === 'embedded_signup' ? 'Connected' : 'Managed Line'}
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] text-[#6B6056]">
+                Burst safety shield: <strong className="tabular-nums text-[#1F1A17]">{burstLimit}/hr</strong>
+                {overview.waStatus?.displayPhone ? ` · ${overview.waStatus.displayPhone}` : ''}
+                {overview.waStatus?.qualityRating ? ` · Quality: ${overview.waStatus.qualityRating}` : ''}
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigate('settings', 'whatsapp')}
+                className="mt-2 inline-block text-[11px] font-semibold text-[#966F2F] hover:underline"
+              >
+                Manage Meta WhatsApp connection →
+              </button>
             </div>
           </div>
 

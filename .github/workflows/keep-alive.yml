@@ -1,8 +1,8 @@
-name: Keep TableBack API Awake
+name: Keep TableBack API Awake & Monitor Health
 
 on:
   schedule:
-    # Ping every 10 minutes so Render free tier never sleeps after 15 min idle
+    # Ping every 10 minutes for 24/7 uptime monitoring and warm Render API
     - cron: '*/10 * * * *'
   workflow_dispatch:
 
@@ -10,7 +10,15 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     steps:
-      - name: Ping Render API health check
+      - name: Verify TableBack API health & WhatsApp guard status
         run: |
-          STATUS=$(curl -s -o /dev/null -w "%{http_code}" --max-time 60 https://tableback-api.onrender.com/api/health)
-          echo "Health check HTTP status: $STATUS"
+          BODY=$(curl -sS -w "\n%{http_code}" --max-time 60 https://tableback-api.onrender.com/healthz)
+          STATUS=$(echo "$BODY" | tail -n1)
+          JSON=$(echo "$BODY" | sed '$d')
+          echo "HTTP Status: $STATUS"
+          echo "Payload: $JSON"
+          if [ "$STATUS" != "200" ]; then
+            echo "ERROR: Health check failed with HTTP $STATUS"
+            exit 1
+          fi
+          echo "$JSON" | grep -q '"status":"ok"' || { echo "ERROR: API status not ok"; exit 1; }

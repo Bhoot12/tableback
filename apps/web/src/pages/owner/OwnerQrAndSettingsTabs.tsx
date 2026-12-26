@@ -17,7 +17,9 @@ import {
   Zap,
   Download,
   Pencil,
-  Mail,
+  MessageCircle,
+  Lock,
+  RefreshCw,
 } from 'lucide-react';
 import { apiFetch, ApiError, formatInr, formatShortDate, setToken } from '../../lib/api';
 import { compressImageFile } from '../../lib/images';
@@ -544,12 +546,18 @@ export const OwnerSettingsAndBillingTab: React.FC<{
   onUpdated: () => void;
   onFlash: (msg: string, type?: 'ok' | 'err') => void;
 }> = ({ overview, initialSub, onUpdated, onFlash }) => {
-  const [sub, setSub] = useState<'branding' | 'staff' | 'billing'>(
-    initialSub === 'staff' ? 'staff' : initialSub === 'billing' ? 'billing' : 'branding'
+  const [sub, setSub] = useState<'branding' | 'whatsapp' | 'staff' | 'billing'>(
+    initialSub === 'whatsapp'
+      ? 'whatsapp'
+      : initialSub === 'staff'
+        ? 'staff'
+        : initialSub === 'billing'
+          ? 'billing'
+          : 'branding'
   );
 
   useEffect(() => {
-    if (initialSub === 'branding' || initialSub === 'staff' || initialSub === 'billing') {
+    if (initialSub === 'branding' || initialSub === 'whatsapp' || initialSub === 'staff' || initialSub === 'billing') {
       setSub(initialSub);
     }
   }, [initialSub]);
@@ -587,7 +595,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
   // --- Security / Staff state ---
   const [security, setSecurity] = useState<{
     slug: string;
-    ownerEmail: string;
+    ownerWhatsapp: string;
     staffPinVersion: number;
     staffCounterPath: string;
   } | null>(null);
@@ -598,10 +606,30 @@ export const OwnerSettingsAndBillingTab: React.FC<{
   const [sandboxOtpHint, setSandboxOtpHint] = useState('');
   const [sendingCode, setSendingCode] = useState(false);
   const [newOwnerPin, setNewOwnerPin] = useState('');
-  const [ownerEmail, setOwnerEmail] = useState('');
+  const [ownerWhatsapp, setOwnerWhatsapp] = useState('');
   const [newSlug, setNewSlug] = useState('');
   const [secBusy, setSecBusy] = useState(false);
   const [copiedStaffLink, setCopiedStaffLink] = useState(false);
+
+  // --- Meta WhatsApp Cloud API state ---
+  const [waInfo, setWaInfo] = useState<{
+    mode: string;
+    verificationStatus: string;
+    displayPhone: string | null;
+    wabaId: string | null;
+    phoneNumberId: string | null;
+    qualityRating: string;
+    creditLineAttached: boolean;
+    tokenConnected: boolean;
+    tokenHint: string | null;
+    connectedAt: string | null;
+    lastHealthCheckAt: string | null;
+    lastError: string | null;
+    apiLocked: boolean;
+    apiLockReason: string | null;
+    embeddedSignup: { enabled: boolean; appId: string; configId: string; graphVersion: string };
+  } | null>(null);
+  const [waBusy, setWaBusy] = useState(false);
 
   // --- Billing state ---
   const [plans, setPlans] = useState<PlanConfig[]>([]);
@@ -612,30 +640,159 @@ export const OwnerSettingsAndBillingTab: React.FC<{
   const [selectedTier, setSelectedTier] = useState<'test' | 'starter' | 'growth' | 'pro'>('growth');
   const [months, setMonths] = useState<1 | 3>(1);
   const [checkoutKind, setCheckoutKind] = useState<'plan' | 'topup'>('plan');
-  const [selectedTopup, setSelectedTopup] = useState<'wa_250' | 'sms_500' | 'email_2000'>('wa_250');
+  const [selectedTopup, setSelectedTopup] = useState<'wa_250' | 'wa_600' | 'wa_util_500'>('wa_250');
   const [utr, setUtr] = useState('');
   const [billingBusy, setBillingBusy] = useState(false);
 
   const loadSecAndBilling = async () => {
     try {
-      const [s, b, o] = await Promise.all([
+      const [s, b, o, w] = await Promise.all([
         apiFetch<{ security: NonNullable<typeof security> }>('/api/owner/security', { scope: 'owner' }),
         apiFetch<{ plans: PlanConfig[]; topups: TopUpPack[]; payments: PaymentRow[]; upi: { upiId: string } }>(
           '/api/owner/billing',
           { scope: 'owner' }
         ),
         apiFetch<{ logs: OutboxRow[] }>('/api/owner/outbox', { scope: 'owner' }),
+        apiFetch<NonNullable<typeof waInfo>>('/api/owner/whatsapp/status', { scope: 'owner' }),
       ]);
       setSecurity(s.security);
-      setOwnerEmail(s.security.ownerEmail || '');
+      setOwnerWhatsapp(s.security.ownerWhatsapp || '');
       setNewSlug(s.security.slug || '');
       setPlans(b.plans || []);
       setTopups(b.topups || []);
       setPayments(b.payments || []);
       setUpiId(b.upi?.upiId || 'tableback@upi');
       setOutbox(o.logs || []);
+      setWaInfo(w);
     } catch {
       // handled gracefully
+    }
+  };
+
+  const launchMetaEmbeddedSignup = async () => {
+    const es = waInfo?.embeddedSignup;
+    if (!es?.enabled || !es.appId || !es.configId) {
+      onFlash('Meta Embedded Signup is not configured yet by platform admin. Ask admin to set META_APP_ID, META_APP_SECRET & META_CONFIG_ID.', 'err');
+      return;
+    }
+    setWaBusy(true);
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const w = window as unknown as {
+          FB?: {
+            init: (cfg: Record<string, unknown>) => void;
+            login: (cb: (resp: { authResponse?: { code?: string } }) => void, opts: Record<string, unknown>) => void;
+          };
+          fbAsyncInit?: () => void;
+        };
+        if (w.FB) return resolve();
+        w.fbAsyncInit = () => {
+          w.FB?.init({ appId: es.appId, autoLogAppEvents: true, xfbml: true, version: es.graphVersion || 'v21.0' });
+          resolve();
+        };
+        const existing = document.getElementById('facebook-jssdk');
+        if (existing) return resolve();
+        const s = document.createElement('script');
+        s.id = 'facebook-jssdk';
+        s.src = 'https://connect.facebook.net/en_US/sdk.js';
+        s.async = true;
+        s.defer = true;
+        s.onerror = () => reject(new Error('Could not load Meta Facebook SDK.'));
+        document.body.appendChild(s);
+      });
+
+      const sessionData = { wabaId: '', phoneNumberId: '', businessId: '' };
+      const messageHandler = (event: MessageEvent) => {
+        if (!event.origin.endsWith('facebook.com')) return;
+        try {
+          const payload = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
+          if (payload?.type === 'WA_EMBEDDED_SIGNUP' && payload?.event === 'FINISH') {
+            sessionData.wabaId = String(payload.data?.waba_id || '');
+            sessionData.phoneNumberId = String(payload.data?.phone_number_id || '');
+            sessionData.businessId = String(payload.data?.business_id || '');
+          }
+        } catch {
+          // ignore unrelated postMessage events
+        }
+      };
+      window.addEventListener('message', messageHandler);
+
+      const w = window as unknown as {
+        FB: {
+          init: (cfg: Record<string, unknown>) => void;
+          login: (cb: (resp: { authResponse?: { code?: string } }) => void, opts: Record<string, unknown>) => void;
+        };
+      };
+      w.FB.init({ appId: es.appId, autoLogAppEvents: true, xfbml: true, version: es.graphVersion || 'v21.0' });
+
+      const authCode = await new Promise<string>((resolve, reject) => {
+        w.FB.login(
+          (resp) => {
+            if (resp?.authResponse?.code) resolve(resp.authResponse.code);
+            else reject(new Error('Meta signup was closed or denied before completion.'));
+          },
+          {
+            config_id: es.configId,
+            response_type: 'code',
+            override_default_response_type: true,
+            extras: { setup: {}, featureType: '', sessionInfoVersion: '3' },
+          }
+        );
+      });
+      window.removeEventListener('message', messageHandler);
+
+      if (!sessionData.wabaId || !sessionData.phoneNumberId) {
+        onFlash('Meta authorization received, but phone/WABA details were missing. Please retry signup and complete number verification.', 'err');
+        return;
+      }
+
+      const res = await apiFetch<{ displayPhone?: string; warning?: string }>('/api/owner/whatsapp/embedded-signup', {
+        method: 'POST',
+        scope: 'owner',
+        body: JSON.stringify({
+          code: authCode,
+          wabaId: sessionData.wabaId,
+          phoneNumberId: sessionData.phoneNumberId,
+          businessId: sessionData.businessId || undefined,
+        }),
+      });
+      onFlash(res.warning ? `Connected (${res.displayPhone || 'WhatsApp'}), note: ${res.warning}` : `Meta WhatsApp verified & connected (${res.displayPhone || 'Ready'})!`);
+      await loadSecAndBilling();
+      onUpdated();
+    } catch (err) {
+      onFlash(err instanceof Error ? err.message : 'Meta Embedded Signup failed.', 'err');
+    } finally {
+      setWaBusy(false);
+    }
+  };
+
+  const verifyWaHealth = async () => {
+    setWaBusy(true);
+    try {
+      const res = await apiFetch<{ ok: boolean; health: { message?: string } }>('/api/owner/whatsapp/verify-health', {
+        method: 'POST',
+        scope: 'owner',
+      });
+      onFlash(res.ok ? 'Meta WhatsApp number is healthy and verified!' : `Health check note: ${res.health?.message || 'check status'}`, res.ok ? 'ok' : 'err');
+      await loadSecAndBilling();
+    } catch (err) {
+      onFlash(err instanceof ApiError ? err.message : 'Health check failed.', 'err');
+    } finally {
+      setWaBusy(false);
+    }
+  };
+
+  const disconnectWa = async () => {
+    setWaBusy(true);
+    try {
+      await apiFetch('/api/owner/whatsapp/disconnect', { method: 'POST', scope: 'owner' });
+      onFlash('Disconnected custom number. Returned to TableBack managed WhatsApp line.');
+      await loadSecAndBilling();
+      onUpdated();
+    } catch (err) {
+      onFlash(err instanceof ApiError ? err.message : 'Could not disconnect.', 'err');
+    } finally {
+      setWaBusy(false);
     }
   };
 
@@ -718,7 +875,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
     setSendingCode(true);
     setSandboxOtpHint('');
     try {
-      const res = await apiFetch<{ ok: boolean; emailStatus: string; sandboxCode?: string }>(
+      const res = await apiFetch<{ ok: boolean; waStatus: string; sandboxCode?: string }>(
         '/api/owner/security/request-code',
         { method: 'POST', scope: 'owner', body: JSON.stringify({}) }
       );
@@ -726,7 +883,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
         setSandboxOtpHint(res.sandboxCode);
         onFlash(`Dev mode verification code generated: ${res.sandboxCode}`);
       } else {
-        onFlash('6-digit verification code sent to your owner email.');
+        onFlash('6-digit verification code sent to your owner WhatsApp number.');
       }
     } catch (err) {
       onFlash(err instanceof ApiError ? err.message : 'Could not send verification code.', 'err');
@@ -748,7 +905,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
             : { verificationCode: verificationCode.trim() }),
           ...(newOwnerPin.trim() ? { newOwnerPin: newOwnerPin.trim() } : {}),
           ...(newSlug.trim() && newSlug.trim() !== security?.slug ? { newSlug: newSlug.trim() } : {}),
-          ownerEmail: ownerEmail.trim(),
+          ownerWhatsapp: ownerWhatsapp.trim(),
         }),
       });
       if (res.token) setToken('owner', res.token, res.slug, overview?.cafe.name);
@@ -765,7 +922,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
           ? err.message
           : verifyMode === 'pin'
             ? 'Verification failed — check current PIN.'
-            : 'Verification failed — check 6-digit email code.',
+            : 'Verification failed — check 6-digit WhatsApp code.',
         'err'
       );
     } finally {
@@ -817,8 +974,8 @@ export const OwnerSettingsAndBillingTab: React.FC<{
         description:
           checkoutKind === 'plan'
             ? `${activePlan?.name || selectedTier} Plan (${months}m)`
-            : activeTopup?.label || 'Credit Top-Up',
-        prefillEmail: security?.ownerEmail || undefined,
+            : activeTopup?.label || 'WhatsApp Credit Top-Up',
+        prefillContact: security?.ownerWhatsapp || undefined,
       });
 
       await apiFetch('/api/owner/billing/razorpay/verify', {
@@ -882,9 +1039,10 @@ export const OwnerSettingsAndBillingTab: React.FC<{
             Upload your cafe logo &amp; photos, manage Staff Counter PINs, and renew plans or top-up credits.
           </p>
         </div>
-        <div className="flex rounded-xl border border-[#E6DFD3] bg-white p-1 text-xs font-semibold">
+        <div className="flex flex-wrap rounded-xl border border-[#E6DFD3] bg-white p-1 text-xs font-semibold">
           {[
             { id: 'branding', label: 'Branding & Photos', icon: Palette },
+            { id: 'whatsapp', label: 'WhatsApp API', icon: MessageCircle },
             { id: 'staff', label: 'Staff & Security', icon: ShieldCheck },
             { id: 'billing', label: 'Plans & Billing', icon: Receipt },
           ].map((t) => {
@@ -1095,7 +1253,154 @@ export const OwnerSettingsAndBillingTab: React.FC<{
         </form>
       )}
 
-      {/* SUB 2: STAFF COUNTER & OWNER SECURITY */}
+      {/* SUB 2: META WHATSAPP CLOUD API ONBOARDING */}
+      {sub === 'whatsapp' && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          <div className="tb-card space-y-5 p-6 lg:col-span-7">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="font-display flex items-center gap-2 text-xl font-semibold text-[#1F1A17]">
+                  <MessageCircle className="h-5 w-5 text-[#2D6A4F]" strokeWidth={1.75} />
+                  Meta WhatsApp Cloud API
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-[#6B6056]">
+                  Connect your cafe’s Meta-verified WhatsApp number using official Embedded Signup. TableBack manages webhooks, templates, and strict monthly usage caps automatically.
+                </p>
+              </div>
+              <span
+                className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
+                  waInfo?.apiLocked
+                    ? 'bg-[#FAECEA] text-[#B24334]'
+                    : waInfo?.verificationStatus === 'verified'
+                      ? 'bg-[#EAF3EE] text-[#2D6A4F]'
+                      : 'bg-[#F7F1E3] text-[#966F2F]'
+                }`}
+              >
+                {waInfo?.apiLocked
+                  ? 'API Locked'
+                  : waInfo?.verificationStatus === 'verified'
+                    ? 'Verified'
+                    : waInfo?.mode === 'central'
+                      ? 'Managed Shared Line'
+                      : waInfo?.verificationStatus || 'Pending'}
+              </span>
+            </div>
+
+            {waInfo?.apiLocked && (
+              <div className="flex items-start gap-2.5 rounded-xl border border-[#B24334]/30 bg-[#FAECEA] px-4 py-3 text-xs text-[#B24334]">
+                <Lock className="mt-0.5 h-4 w-4 shrink-0" />
+                <div>
+                  <p className="font-semibold">WhatsApp API Restricted</p>
+                  <p className="mt-0.5">{waInfo.apiLockReason || 'Monthly cap reached or locked by platform admin.'} Go to Plans &amp; Billing to top up and unlock instantly.</p>
+                </div>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[#E6DFD3] bg-[#FAF7F2] p-4 text-xs sm:grid-cols-2">
+              <div>
+                <p className="text-[#6B6056]">Connection mode</p>
+                <p className="mt-0.5 font-semibold text-[#1F1A17]">
+                  {waInfo?.mode === 'embedded_signup'
+                    ? 'Own Meta-verified number'
+                    : waInfo?.mode === 'dedicated'
+                      ? 'Dedicated WhatsApp line'
+                      : 'TableBack Managed Line'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[#6B6056]">Display phone</p>
+                <p className="tabular-nums mt-0.5 font-semibold text-[#1F1A17]">
+                  {waInfo?.displayPhone || 'Using shared platform number'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[#6B6056]">Meta quality rating</p>
+                <p className="mt-0.5 font-semibold text-[#2D6A4F]">
+                  {waInfo?.qualityRating || 'UNKNOWN'}
+                </p>
+              </div>
+              <div>
+                <p className="text-[#6B6056]">Central credit line</p>
+                <p className="mt-0.5 font-semibold text-[#1F1A17]">
+                  {waInfo?.creditLineAttached ? 'Attached (TableBack billed)' : 'Managed plan quota'}
+                </p>
+              </div>
+            </div>
+
+            {waInfo?.lastError && (
+              <div className="rounded-xl border border-[#B26A27]/30 bg-[#FBF2E6] px-4 py-2.5 text-xs text-[#B26A27]">
+                Last health notice: {waInfo.lastError}
+              </div>
+            )}
+
+            <div className="flex flex-wrap gap-2.5">
+              <button
+                type="button"
+                disabled={waBusy}
+                onClick={launchMetaEmbeddedSignup}
+                className="tb-btn-primary inline-flex items-center gap-2 px-5 py-3 text-xs"
+              >
+                <MessageCircle className="h-4 w-4" />
+                {waBusy
+                  ? 'Connecting…'
+                  : waInfo?.mode === 'embedded_signup'
+                    ? 'Reconnect / Switch Meta Number'
+                    : 'Connect & Verify WhatsApp via Meta'}
+              </button>
+              {waInfo?.phoneNumberId && (
+                <>
+                  <button
+                    type="button"
+                    disabled={waBusy}
+                    onClick={verifyWaHealth}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6DFD3] bg-white px-4 py-2.5 text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${waBusy ? 'animate-spin' : ''}`} />
+                    Check Health
+                  </button>
+                  <button
+                    type="button"
+                    disabled={waBusy}
+                    onClick={disconnectWa}
+                    className="rounded-xl border border-[#B24334]/30 px-4 py-2.5 text-xs font-semibold text-[#B24334] hover:bg-[#FAECEA]"
+                  >
+                    Disconnect
+                  </button>
+                </>
+              )}
+            </div>
+            {!waInfo?.embeddedSignup?.enabled && (
+              <p className="text-[11px] text-[#6B6056]">
+                Note: Your cafe currently sends through the managed TableBack Meta line. Self-serve Meta Embedded Signup activates automatically once the platform owner finishes linking META_APP_ID &amp; META_CONFIG_ID.
+              </p>
+            )}
+          </div>
+
+          <div className="tb-card space-y-4 p-6 lg:col-span-5">
+            <h3 className="font-display text-lg font-semibold text-[#1F1A17]">How strict protection works</h3>
+            <ul className="space-y-3 text-xs leading-relaxed text-[#6B6056]">
+              <li className="rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-3">
+                <strong className="text-[#1F1A17]">1. Meta Verification First</strong>
+                <span className="mt-0.5 block">Your business phone number is verified directly by Meta via OTP before sending live campaigns.</span>
+              </li>
+              <li className="rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-3">
+                <strong className="text-[#1F1A17]">2. Hard Monthly Quota Stop</strong>
+                <span className="mt-0.5 block">Outbound API access is locked atomically once your monthly WhatsApp credits hit 0 — zero runaway charges or bypasses.</span>
+              </li>
+              <li className="rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-3">
+                <strong className="text-[#1F1A17]">3. Hourly Burst Shield</strong>
+                <span className="mt-0.5 block">Velocity limits prevent accidental spam blasts and keep your Meta quality rating GREEN.</span>
+              </li>
+              <li className="rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] p-3">
+                <strong className="text-[#1F1A17]">4. Instant Top-Up Unlock</strong>
+                <span className="mt-0.5 block">Buying any WhatsApp top-up pack unlocks your API immediately and preserves unused top-up credits across renewals.</span>
+              </li>
+            </ul>
+          </div>
+        </div>
+      )}
+
+      {/* SUB 3: STAFF COUNTER & OWNER SECURITY */}
       {sub === 'staff' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {/* Staff Counter Mode */}
@@ -1171,7 +1476,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
                 Owner Login &amp; Recovery
               </h2>
               <p className="mt-1 text-xs text-[#6B6056]">
-                Update your cafe handle, owner PIN, or reply-to recovery email.
+                Update your cafe handle, owner PIN, or recovery WhatsApp number.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-[#F3EEE5] p-1 text-[11px] font-semibold">
@@ -1187,7 +1492,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
                 onClick={() => setVerifyMode('code')}
                 className={`rounded-lg py-2 transition ${verifyMode === 'code' ? 'bg-white text-[#1F1A17] shadow-sm' : 'text-[#6B6056]'}`}
               >
-                Forgot PIN? Email Code
+                Forgot PIN? WhatsApp Code
               </button>
             </div>
 
@@ -1213,8 +1518,8 @@ export const OwnerSettingsAndBillingTab: React.FC<{
                     onClick={sendVerificationCode}
                     className="inline-flex items-center gap-1 rounded-lg border border-[#E6DFD3] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#966F2F] hover:border-[#B58A42]"
                   >
-                    <Mail className="h-3 w-3" />
-                    {sendingCode ? 'Sending…' : 'Send verification code'}
+                    <MessageCircle className="h-3 w-3" />
+                    {sendingCode ? 'Sending…' : 'Send WhatsApp code'}
                   </button>
                 </div>
                 <input
@@ -1233,8 +1538,14 @@ export const OwnerSettingsAndBillingTab: React.FC<{
               </div>
             )}
             <label className="block">
-              <span className="mb-1 block text-xs font-medium text-[#6B6056]">Owner Email (used as Reply-To on guest emails)</span>
-              <input type="email" className="tb-input" value={ownerEmail} onChange={(e) => setOwnerEmail(e.target.value)} placeholder="owner@yourcafe.in" />
+              <span className="mb-1 block text-xs font-medium text-[#6B6056]">Owner WhatsApp Number (10 digits, for recovery OTP &amp; alerts)</span>
+              <input
+                inputMode="numeric"
+                className="tb-input tabular-nums"
+                value={ownerWhatsapp}
+                onChange={(e) => setOwnerWhatsapp(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                placeholder="9876543210"
+              />
             </label>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block">
@@ -1310,8 +1621,11 @@ export const OwnerSettingsAndBillingTab: React.FC<{
                         <p className="font-display tabular-nums mt-1 text-2xl font-semibold text-[#1F1A17]">
                           {formatInr(p.priceMonthlyInr)}
                         </p>
-                        <p className="tabular-nums mt-1 text-[11px] text-[#6B6056]">
-                          {p.waMarketingCap} WA Mkt · {p.waUtilityCap} Util · {p.emailCap} Email
+                        <p className="tabular-nums mt-1 text-[11px] font-semibold text-[#2D6A4F]">
+                          {(p.waMarketingCap + p.waUtilityCap).toLocaleString('en-IN')} WA msgs / mo
+                        </p>
+                        <p className="tabular-nums mt-0.5 text-[10px] text-[#6B6056]">
+                          {p.waMarketingCap} Campaigns · {p.waUtilityCap} Receipts · {p.hourlyBurstLimit || 60}/hr shield
                         </p>
                       </button>
                     ))}

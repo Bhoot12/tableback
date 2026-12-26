@@ -8,7 +8,6 @@ import {
   Award,
   Sparkles,
   Play,
-  AlertCircle,
   CheckCircle2,
 } from 'lucide-react';
 import { apiFetch, ApiError, formatInr, formatShortDate } from '../../lib/api';
@@ -24,8 +23,6 @@ const DEFAULT_GUEST_FORM: GuestFormConfig = {
   requirePhone: true,
   showBirthday: true,
   requireBirthday: false,
-  showEmail: true,
-  requireEmail: false,
   requirePhoneOtp: true,
   showWaJoin: true,
   requireWaJoin: false,
@@ -181,7 +178,7 @@ const OFFER_BANNER_PRESETS = [
 const GUEST_FORM_PRESETS = [
   {
     id: 'phone_only',
-    label: 'Phone Only',
+    label: 'WhatsApp Only',
     desc: 'Fastest 5-sec scan',
     patch: {
       showName: false,
@@ -190,26 +187,6 @@ const GUEST_FORM_PRESETS = [
       requirePhone: true,
       showBirthday: false,
       requireBirthday: false,
-      showEmail: false,
-      requireEmail: false,
-      showWaJoin: false,
-      requireWaJoin: false,
-    },
-  },
-  {
-    id: 'email_only',
-    label: 'Gmail / Email Only',
-    desc: 'No phone asked',
-    patch: {
-      showName: false,
-      requireName: false,
-      showPhone: false,
-      requirePhone: false,
-      requirePhoneOtp: false,
-      showBirthday: false,
-      requireBirthday: false,
-      showEmail: true,
-      requireEmail: true,
       showWaJoin: false,
       requireWaJoin: false,
     },
@@ -226,16 +203,14 @@ const GUEST_FORM_PRESETS = [
       requirePhoneOtp: false,
       showBirthday: false,
       requireBirthday: false,
-      showEmail: false,
-      requireEmail: false,
       showWaJoin: true,
       requireWaJoin: true,
     },
   },
   {
     id: 'phone_wa',
-    label: 'Phone + WhatsApp',
-    desc: 'Mobile + Channel',
+    label: 'Mobile + Channel',
+    desc: 'Number + WA join',
     patch: {
       showName: true,
       requireName: false,
@@ -243,8 +218,6 @@ const GUEST_FORM_PRESETS = [
       requirePhone: true,
       showBirthday: false,
       requireBirthday: false,
-      showEmail: false,
-      requireEmail: false,
       showWaJoin: true,
       requireWaJoin: true,
     },
@@ -252,7 +225,7 @@ const GUEST_FORM_PRESETS = [
   {
     id: 'full_vip',
     label: 'Full VIP Profile',
-    desc: 'Name, Phone, Bday, Email',
+    desc: 'Name, WA Phone, Bday',
     patch: {
       showName: true,
       requireName: true,
@@ -260,24 +233,10 @@ const GUEST_FORM_PRESETS = [
       requirePhone: true,
       showBirthday: true,
       requireBirthday: false,
-      showEmail: true,
-      requireEmail: false,
       showWaJoin: true,
       requireWaJoin: false,
     },
   },
-];
-
-const CHANNEL_OPTIONS = [
-  { value: 'whatsapp', label: 'WhatsApp' },
-  { value: 'email', label: 'Email (Brevo)' },
-  { value: 'sms', label: 'Indian DLT SMS' },
-];
-
-const SHORT_CHANNEL_OPTIONS = [
-  { value: 'whatsapp', label: 'WhatsApp' },
-  { value: 'email', label: 'Email' },
-  { value: 'sms', label: 'SMS' },
 ];
 
 const AUDIENCE_OFFER_OPTIONS = [
@@ -396,29 +355,23 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
   const [guestForm, setGuestForm] = useState<GuestFormConfig>(DEFAULT_GUEST_FORM);
   const [savingOffer, setSavingOffer] = useState(false);
 
-  // --- Automations & Festivals state ---
+  // --- Automations & Festivals state (100% WhatsApp Cloud API) ---
   const [welcomeEnabled, setWelcomeEnabled] = useState(true);
-  const [welcomeChannel, setWelcomeChannel] = useState<'whatsapp' | 'email' | 'sms'>('whatsapp');
   const [bday7Enabled, setBday7Enabled] = useState(true);
-  const [bday7Channel, setBday7Channel] = useState<'whatsapp' | 'email' | 'sms'>('whatsapp');
   const [bday7Template, setBday7Template] = useState(
     'Your birthday is coming up, {{name}}! Celebrate at {{cafe}} with code {{code}}.'
   );
   const [bday0Enabled, setBday0Enabled] = useState(true);
-  const [bday0Channel, setBday0Channel] = useState<'whatsapp' | 'email' | 'sms'>('whatsapp');
   const [bday0Template, setBday0Template] = useState(
     'Happy Birthday {{name}}! Enjoy a treat on us at {{cafe}} today. Show code {{code}}.'
   );
   const [winbackEnabled, setWinbackEnabled] = useState(true);
   const [winbackDays, setWinbackDays] = useState<30 | 45>(30);
-  const [winbackChannel, setWinbackChannel] = useState<'whatsapp' | 'email' | 'sms'>('email');
   const [winbackTemplate, setWinbackTemplate] = useState(
     'Hi {{name}}, we miss seeing you at {{cafe}}! Enjoy 15% OFF your next visit with code {{code}}.'
   );
-  const [autoFallbackEmail, setAutoFallbackEmail] = useState(true);
   const [festivals, setFestivals] = useState<Array<{ id: string; name: string; mmdd: string; messageTemplate: string }>>([]);
   const [selectedFests, setSelectedFests] = useState<string[]>([]);
-  const [previewChannel, setPreviewChannel] = useState<'whatsapp' | 'email'>('whatsapp');
   const [savingAuto, setSavingAuto] = useState(false);
   const [dryRunPreview, setDryRunPreview] = useState<{
     sendDateIST: string;
@@ -428,7 +381,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
 
   // --- Broadcast Campaigns state ---
   const [cmpTitle, setCmpTitle] = useState(CAMPAIGN_TEMPLATES[0].title);
-  const [cmpChannel, setCmpChannel] = useState<'whatsapp' | 'email' | 'sms'>('whatsapp');
+  const [cmpChannel] = useState<'whatsapp'>('whatsapp');
   const [cmpAudience, setCmpAudience] = useState<'all' | 'unused' | 'redeemed' | 'dormant' | 'bday_month'>('all');
   const [cmpBody, setCmpBody] = useState(CAMPAIGN_TEMPLATES[0].body);
   const [cmpImage, setCmpImage] = useState<string>(CAMPAIGN_TEMPLATES[0].image);
@@ -440,8 +393,6 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
     wouldExceedCap: boolean;
     maxSendableGuests: number;
     isExpired: boolean;
-    smsAnalysis?: { encoding: string; length: number; credits: number };
-    promoWindow?: { allowed: boolean; istHour: number; message?: string };
   } | null>(null);
   const [campaigns, setCampaigns] = useState<
     Array<{
@@ -518,18 +469,13 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
         apiFetch<{
           automations: {
             welcomeEnabled: boolean;
-            welcomeChannel: 'whatsapp' | 'email' | 'sms';
             bday7Enabled: boolean;
-            bday7Channel: 'whatsapp' | 'email' | 'sms';
             bday7Template: string;
             bday0Enabled: boolean;
-            bday0Channel: 'whatsapp' | 'email' | 'sms';
             bday0Template: string;
             winbackEnabled: boolean;
             winbackDays: 30 | 45;
-            winbackChannel: 'whatsapp' | 'email' | 'sms';
             winbackTemplate: string;
-            autoFallbackEmail: boolean;
           };
         }>('/api/owner/automations', { scope: 'owner' }),
         apiFetch<{ available: typeof festivals; selected: string[] }>('/api/owner/festivals', { scope: 'owner' }),
@@ -551,18 +497,13 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
       }
 
       setWelcomeEnabled(Boolean(a.automations.welcomeEnabled));
-      setWelcomeChannel(a.automations.welcomeChannel || 'whatsapp');
       setBday7Enabled(Boolean(a.automations.bday7Enabled));
-      setBday7Channel(a.automations.bday7Channel || 'whatsapp');
       if (a.automations.bday7Template) setBday7Template(a.automations.bday7Template);
       setBday0Enabled(Boolean(a.automations.bday0Enabled));
-      setBday0Channel(a.automations.bday0Channel || 'whatsapp');
       if (a.automations.bday0Template) setBday0Template(a.automations.bday0Template);
       setWinbackEnabled(Boolean(a.automations.winbackEnabled));
       setWinbackDays(a.automations.winbackDays === 45 ? 45 : 30);
-      setWinbackChannel(a.automations.winbackChannel || 'email');
       if (a.automations.winbackTemplate) setWinbackTemplate(a.automations.winbackTemplate);
-      setAutoFallbackEmail(Boolean(a.automations.autoFallbackEmail));
 
       setFestivals(f.available || []);
       setSelectedFests(f.selected || []);
@@ -601,8 +542,8 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
       onFlash('Enter a short headline for your free item reward (e.g. Free brownie with any coffee).', 'err');
       return;
     }
-    if (!guestForm.showPhone && !guestForm.showEmail && !(guestForm.showWaJoin && waCommunityUrl.trim())) {
-      onFlash('Turn on at least one guest requirement: Mobile, Email/Gmail, or WhatsApp Channel (with a valid WhatsApp link).', 'err');
+    if (!guestForm.showPhone && !(guestForm.showWaJoin && waCommunityUrl.trim())) {
+      onFlash('Turn on at least one guest requirement: WhatsApp Mobile or WhatsApp Channel (with a valid WhatsApp link).', 'err');
       return;
     }
     setSavingOffer(true);
@@ -643,18 +584,17 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
           scope: 'owner',
           body: JSON.stringify({
             welcomeEnabled,
-            welcomeChannel,
+            welcomeChannel: 'whatsapp',
             bday7Enabled,
-            bday7Channel,
+            bday7Channel: 'whatsapp',
             bday7Template,
             bday0Enabled,
-            bday0Channel,
+            bday0Channel: 'whatsapp',
             bday0Template,
             winbackEnabled,
             winbackDays,
-            winbackChannel,
+            winbackChannel: 'whatsapp',
             winbackTemplate,
-            autoFallbackEmail,
           }),
         }),
         apiFetch('/api/owner/festivals', {
@@ -1056,12 +996,12 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                   4. Customize What Guests See on QR Scan
                 </h2>
                 <p className="text-xs text-[#6B6056]">
-                  Ask only for what you need — Phone only, Gmail only, WhatsApp Channel join only, or a full VIP profile.
+                  Ask only for what you need — WhatsApp number only, Channel join only, or a full VIP profile.
                 </p>
               </div>
 
               {/* 1-Click Form Presets */}
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {GUEST_FORM_PRESETS.map((preset) => (
                   <button
                     key={preset.id}
@@ -1086,8 +1026,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                 {(
                   [
                     { label: 'Guest Name', showKey: 'showName', reqKey: 'requireName' },
-                    { label: 'Mobile Number (+91)', showKey: 'showPhone', reqKey: 'requirePhone' },
-                    { label: 'Email / Gmail', showKey: 'showEmail', reqKey: 'requireEmail' },
+                    { label: 'WhatsApp Mobile (+91)', showKey: 'showPhone', reqKey: 'requirePhone' },
                     { label: 'Birthday', showKey: 'showBirthday', reqKey: 'requireBirthday' },
                   ] as const
                 ).map((field) => (
@@ -1131,9 +1070,9 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
               {guestForm.showPhone && (
                 <label className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[#E6DFD3] bg-white px-4 py-3 text-xs">
                   <span>
-                    <strong className="text-[#1F1A17]">Mobile OTP Verification</strong>
+                    <strong className="text-[#1F1A17]">WhatsApp OTP Verification</strong>
                     <span className="block text-[#6B6056]">
-                      Verifies guest phone via SMS → WhatsApp → Email fallback (gracefully skips if unconfigured).
+                      Verifies guest mobile numbers via Meta WhatsApp Cloud API (gracefully skips if unconfigured).
                     </span>
                   </span>
                   <input
@@ -1329,11 +1268,6 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                       Birthday{guestForm.requireBirthday ? ' *' : ' (opt)'}
                     </span>
                   )}
-                  {guestForm.showEmail && (
-                    <span className="rounded-full bg-[#F7F1E3] px-2.5 py-1 font-medium text-[#966F2F]">
-                      Email / Gmail{guestForm.requireEmail ? ' *' : ' (opt)'}
-                    </span>
-                  )}
                   {guestForm.customQuestionLabel.trim() && (
                     <span className="rounded-full bg-[#F7F1E3] px-2.5 py-1 font-medium text-[#966F2F]">
                       {guestForm.customQuestionLabel.trim().slice(0, 26)}
@@ -1387,12 +1321,9 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="block">
                   <span className="mb-1 block text-xs font-medium text-[#6B6056]">Channel</span>
-                  <PremiumSelect
-                    ariaLabel="Campaign channel"
-                    value={cmpChannel}
-                    onChange={(v) => setCmpChannel(v as typeof cmpChannel)}
-                    options={CHANNEL_OPTIONS}
-                  />
+                  <div className="tb-input flex items-center text-sm font-semibold text-[#1B5E43]">
+                    Meta WhatsApp Cloud
+                  </div>
                 </div>
                 <div className="block">
                   <span className="mb-1 block text-xs font-medium text-[#6B6056]">Audience</span>
@@ -1406,7 +1337,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
               </div>
 
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-[#6B6056]">Campaign title / Email subject</span>
+                <span className="mb-1 block text-xs font-medium text-[#6B6056]">Campaign title</span>
                 <input
                   className="tb-input"
                   value={cmpTitle}
@@ -1474,13 +1405,6 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                       <strong>{cmpEstimate.remainingQuota}</strong>
                     </span>
                   </div>
-                  {cmpChannel === 'sms' && cmpEstimate.smsAnalysis && (
-                    <p className="mt-1.5 text-[11px] text-[#6B6056]">
-                      SMS encoding: <strong>{cmpEstimate.smsAnalysis.encoding}</strong> ({cmpEstimate.smsAnalysis.length} chars ·{' '}
-                      {cmpEstimate.smsAnalysis.credits} credit{cmpEstimate.smsAnalysis.credits === 1 ? '' : 's'}/guest)
-                      {cmpEstimate.promoWindow && !cmpEstimate.promoWindow.allowed ? ' · Note: Outside TRAI 9 AM–9 PM IST promo window.' : ''}
-                    </p>
-                  )}
                   {cmpEstimate.isExpired && (
                     <p className="mt-1 font-semibold text-[#B24334]">Plan expired — renew in Billing to send.</p>
                   )}
@@ -1593,9 +1517,9 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
       {sub === 'automations' && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <form data-tour="auto-rules" onSubmit={handleSaveAutomations} className="tb-card space-y-6 p-6 lg:col-span-7">
-            {/* Welcome + Fallback */}
+            {/* Welcome */}
             <div className="space-y-3">
-              <h2 className="font-display text-lg font-semibold text-[#1F1A17]">Instant Welcome &amp; Fallback</h2>
+              <h2 className="font-display text-lg font-semibold text-[#1F1A17]">Instant WhatsApp Receipt</h2>
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E6DFD3] bg-[#FAF7F2] px-4 py-3">
                 <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-[#1F1A17]">
                   <input
@@ -1604,50 +1528,24 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                     onChange={(e) => setWelcomeEnabled(e.target.checked)}
                     className="h-4 w-4 accent-[#B58A42]"
                   />
-                  Send instant pass receipt on QR scan
+                  Send instant WhatsApp pass receipt on QR scan
                 </label>
-                <div className="w-32 shrink-0">
-                  <PremiumSelect
-                    size="sm"
-                    ariaLabel="Welcome channel"
-                    value={welcomeChannel}
-                    onChange={(v) => setWelcomeChannel(v as typeof welcomeChannel)}
-                    options={SHORT_CHANNEL_OPTIONS}
-                  />
-                </div>
-              </div>
-              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-[#E6DFD3] bg-white px-4 py-3 text-xs">
-                <span>
-                  <strong className="text-[#1F1A17]">Auto-fallback to Email</strong>
-                  <span className="block text-[#6B6056]">If WhatsApp credits run out, deliver via Email instead of dropping wishes.</span>
+                <span className="rounded-full bg-[#EAF3EE] px-2.5 py-1 text-[11px] font-semibold text-[#2D6A4F]">
+                  Meta WhatsApp
                 </span>
-                <input
-                  type="checkbox"
-                  checked={autoFallbackEmail}
-                  onChange={(e) => setAutoFallbackEmail(e.target.checked)}
-                  className="h-4 w-4 accent-[#2D6A4F]"
-                />
-              </label>
+              </div>
             </div>
 
             {/* Birthday Wishes */}
             <div className="space-y-4 border-t border-[#E6DFD3] pt-5">
-              <h2 className="font-display text-lg font-semibold text-[#1F1A17]">Birthday Automations</h2>
+              <h2 className="font-display text-lg font-semibold text-[#1F1A17]">Birthday Automations (WhatsApp)</h2>
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-[#1F1A17]">
                     <input type="checkbox" checked={bday7Enabled} onChange={(e) => setBday7Enabled(e.target.checked)} className="h-4 w-4 accent-[#B58A42]" />
                     7 days before birthday
                   </label>
-                  <div className="w-32 shrink-0">
-                    <PremiumSelect
-                      size="sm"
-                      ariaLabel="7-day birthday channel"
-                      value={bday7Channel}
-                      onChange={(v) => setBday7Channel(v as typeof bday7Channel)}
-                      options={SHORT_CHANNEL_OPTIONS}
-                    />
-                  </div>
+                  <span className="rounded-full bg-[#EAF3EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#2D6A4F]">WhatsApp</span>
                 </div>
                 <textarea rows={2} className="tb-input text-sm" value={bday7Template} onChange={(e) => setBday7Template(e.target.value)} />
               </div>
@@ -1658,15 +1556,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                     <input type="checkbox" checked={bday0Enabled} onChange={(e) => setBday0Enabled(e.target.checked)} className="h-4 w-4 accent-[#B58A42]" />
                     Exact birthday morning
                   </label>
-                  <div className="w-32 shrink-0">
-                    <PremiumSelect
-                      size="sm"
-                      ariaLabel="Birthday morning channel"
-                      value={bday0Channel}
-                      onChange={(v) => setBday0Channel(v as typeof bday0Channel)}
-                      options={SHORT_CHANNEL_OPTIONS}
-                    />
-                  </div>
+                  <span className="rounded-full bg-[#EAF3EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#2D6A4F]">WhatsApp</span>
                 </div>
                 <textarea rows={2} className="tb-input text-sm" value={bday0Template} onChange={(e) => setBday0Template(e.target.value)} />
               </div>
@@ -1679,7 +1569,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                   <input type="checkbox" checked={winbackEnabled} onChange={(e) => setWinbackEnabled(e.target.checked)} className="h-4 w-4 accent-[#B58A42]" />
                   “We miss you” win-back invite
                 </label>
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2">
                   <div className="w-32 shrink-0">
                     <PremiumSelect
                       size="sm"
@@ -1689,15 +1579,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                       options={WINBACK_DAYS_OPTIONS}
                     />
                   </div>
-                  <div className="w-32 shrink-0">
-                    <PremiumSelect
-                      size="sm"
-                      ariaLabel="Win-back channel"
-                      value={winbackChannel}
-                      onChange={(v) => setWinbackChannel(v as typeof winbackChannel)}
-                      options={SHORT_CHANNEL_OPTIONS}
-                    />
-                  </div>
+                  <span className="rounded-full bg-[#EAF3EE] px-2.5 py-1 text-[11px] font-semibold text-[#2D6A4F]">WhatsApp</span>
                 </div>
               </div>
               <textarea rows={2} className="tb-input text-sm" value={winbackTemplate} onChange={(e) => setWinbackTemplate(e.target.value)} />
@@ -1785,54 +1667,30 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
           <div className="lg:col-span-5">
             <div className="tb-card sticky top-6 p-6">
               <div className="mb-4 flex items-center justify-between">
-                <p className="text-sm font-semibold text-[#1F1A17]">Birthday wish preview</p>
-                <div className="flex rounded-lg bg-[#F3EEE5] p-0.5 text-xs">
-                  {(['whatsapp', 'email'] as const).map((ch) => (
-                    <button
-                      key={ch}
-                      type="button"
-                      onClick={() => setPreviewChannel(ch)}
-                      className={`rounded-md px-2.5 py-1 font-medium capitalize ${
-                        previewChannel === ch ? 'bg-white text-[#1F1A17]' : 'text-[#6B6056]'
-                      }`}
-                    >
-                      {ch}
-                    </button>
-                  ))}
-                </div>
+                <p className="text-sm font-semibold text-[#1F1A17]">WhatsApp birthday preview</p>
+                <span className="rounded-full bg-[#EAF3EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#2D6A4F]">
+                  Meta Cloud
+                </span>
               </div>
 
               <div className="mx-auto max-w-[290px] rounded-[28px] border-[5px] border-[#1F1A17] bg-[#FAF7F2] p-4">
                 <div className="mx-auto mb-4 h-1 w-14 rounded-full bg-[#D8CEBF]" />
-                {previewChannel === 'whatsapp' ? (
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-2 border-b border-[#E6DFD3] pb-2">
-                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#2D6A4F] text-[10px] font-semibold text-white">
-                        {cafeName.slice(0, 2).toUpperCase()}
-                      </span>
-                      <div>
-                        <p className="text-xs font-semibold text-[#1F1A17]">{cafeName}</p>
-                        <p className="text-[10px] text-[#6B6056]">Verified business template</p>
-                      </div>
-                    </div>
-                    <div className="rounded-2xl rounded-tl-sm border border-[#E6DFD3] bg-white p-3.5 text-xs leading-relaxed text-[#1F1A17]">
-                      <p>{sampleBday}</p>
-                      <p className="mt-2 font-semibold text-[#966F2F]">{offerPreview}</p>
-                      <p className="mt-2 text-[10px] text-[#6B6056]">Reply STOP to opt out</p>
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2 border-b border-[#E6DFD3] pb-2">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#2D6A4F] text-[10px] font-semibold text-white">
+                      {cafeName.slice(0, 2).toUpperCase()}
+                    </span>
+                    <div>
+                      <p className="text-xs font-semibold text-[#1F1A17]">{cafeName}</p>
+                      <p className="text-[10px] text-[#6B6056]">Verified Meta business template</p>
                     </div>
                   </div>
-                ) : (
-                  <div className="rounded-xl border border-[#E6DFD3] bg-white p-4 text-left">
-                    <p className="text-[10px] font-medium text-[#6B6056]">From: {cafeName} via TableBack</p>
-                    <p className="font-display mt-1 text-base font-semibold text-[#1F1A17]">
-                      A birthday treat from {cafeName}
-                    </p>
-                    <p className="mt-2 text-xs leading-relaxed text-[#6B6056]">{sampleBday}</p>
-                    <div className="mt-3 rounded-lg bg-[#F7F1E3] px-3 py-2 text-center text-xs font-semibold text-[#966F2F]">
-                      {offerPreview}
-                    </div>
+                  <div className="rounded-2xl rounded-tl-sm border border-[#E6DFD3] bg-white p-3.5 text-xs leading-relaxed text-[#1F1A17]">
+                    <p>{sampleBday}</p>
+                    <p className="mt-2 font-semibold text-[#966F2F]">{offerPreview}</p>
+                    <p className="mt-2 text-[10px] text-[#6B6056]">Reply STOP to opt out</p>
                   </div>
-                )}
+                </div>
               </div>
             </div>
           </div>

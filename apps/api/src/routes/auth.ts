@@ -113,8 +113,8 @@ export function createAuthRouter(db: AppDb): Router {
         offer_discount_type, offer_discount_value, offer_min_bill, offer_audience, offer_valid_days,
         coupon_prefix, plan_tier, plan_status, plan_expires_at, billing_cycle_start,
         stamp_card_enabled, stamp_target, stamp_reward, wa_community_url,
-        auto_fallback_email, owner_pin_hash, cashier_pin_hash, staff_pin_version, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'all', 30, ?, 'starter', 'active', ?, ?, ?, ?, ?, ?, 0, ?, ?, 1, ?)
+        owner_pin_hash, cashier_pin_hash, staff_pin_version, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'all', 30, ?, 'starter', 'active', ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
     `).run(
       cafeId,
       slug,
@@ -159,9 +159,15 @@ export function createAuthRouter(db: AppDb): Router {
 
     const starterCfg = getPlanConfig(db, 'starter');
     db.prepare(`
-      INSERT INTO tenant_quotas (cafe_id, month_key, wa_marketing_remaining, wa_utility_remaining, email_remaining, sms_remaining, wa_marketing_used, wa_utility_used, email_used, sms_used, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?)
-    `).run(cafeId, currentMonthKey(), starterCfg.waMarketingCap, starterCfg.waUtilityCap, starterCfg.emailCap, starterCfg.smsCap, now);
+      INSERT INTO tenant_quotas (
+        cafe_id, month_key,
+        wa_marketing_remaining, wa_utility_remaining,
+        wa_marketing_topup_remaining, wa_utility_topup_remaining,
+        email_remaining, sms_remaining,
+        wa_marketing_used, wa_utility_used, email_used, sms_used, updated_at
+      )
+      VALUES (?, ?, ?, ?, 0, 0, 0, 0, 0, 0, 0, 0, ?)
+    `).run(cafeId, currentMonthKey(), starterCfg.waMarketingCap, starterCfg.waUtilityCap, now);
 
     db.prepare(`
       INSERT INTO subscriptions (id, cafe_id, plan_tier, amount_inr, provider, status, starts_at, ends_at, created_at)
@@ -169,8 +175,8 @@ export function createAuthRouter(db: AppDb): Router {
     `).run(newId('sub'), cafeId, now, trialExpires, now);
 
     db.prepare(`
-      INSERT INTO cafe_channels (cafe_id, wa_mode, email_mode, sms_mode, updated_at)
-      VALUES (?, 'central', 'central_brevo', 'central_dlt', ?)
+      INSERT INTO cafe_channels (cafe_id, wa_mode, wa_verification_status, wa_quality_rating, updated_at)
+      VALUES (?, 'central', 'not_connected', 'UNKNOWN', ?)
     `).run(cafeId, now);
 
     db.prepare(`

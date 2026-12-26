@@ -5,7 +5,7 @@ export interface RazorpayOrderPayload {
   currency: string;
   cafeName: string;
   description: string;
-  prefillEmail?: string;
+  prefillContact?: string;
 }
 
 export interface RazorpaySuccessResponse {
@@ -60,7 +60,7 @@ export async function openRazorpayCheckout(
       name: 'TableBack',
       description: payload.description,
       order_id: payload.orderId,
-      prefill: payload.prefillEmail ? { email: payload.prefillEmail } : undefined,
+      prefill: payload.prefillContact ? { contact: payload.prefillContact } : undefined,
       theme: { color: '#B58A42' },
       handler: (response: RazorpaySuccessResponse) => resolve(response),
       modal: {

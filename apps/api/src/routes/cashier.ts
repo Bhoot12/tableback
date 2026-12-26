@@ -37,11 +37,7 @@ interface LookupCustomerRow {
   created_at: string;
 }
 
-function formatMaskedContact(phone: string, email?: string | null): string {
-  if (phone.startsWith('em_') && email) {
-    const [local, domain] = email.split('@');
-    return `${(local || 'g').slice(0, 2)}***@${domain || 'mail'}`;
-  }
+function formatMaskedContact(phone: string): string {
   if (phone.startsWith('wa_')) return 'WhatsApp VIP';
   return `•••••${phone.slice(-4)}`;
 }
@@ -113,30 +109,7 @@ function resolvePassByCodeOrPhone(db: AppDb, cafeId: string, raw: string): Resol
     };
   }
 
-  // 3. Lookup by email address (for Gmail/email-only passes)
-  if (raw.includes('@')) {
-    const byEmail = db
-      .prepare(
-        'SELECT id, name, phone, email, birthday, coupon_code, coupon_redeemed_at, stamps_count, total_visits, total_spend, created_at FROM customers WHERE cafe_id = ? AND LOWER(email) = ?'
-      )
-      .get(cafeId, raw.trim().toLowerCase()) as LookupCustomerRow | undefined;
-    if (byEmail) {
-      const primaryQr = db
-        .prepare('SELECT id, expires_at FROM qr_passes WHERE cafe_id = ? AND coupon_code = ?')
-        .get(cafeId, byEmail.coupon_code) as { id: string; expires_at: string | null } | undefined;
-      return {
-        customer: byEmail,
-        activeCode: byEmail.coupon_code,
-        isPrimaryCoupon: true,
-        passId: primaryQr?.id || null,
-        passStatus: byEmail.coupon_redeemed_at ? 'redeemed' : 'active',
-        passExpiresAt: primaryQr?.expires_at || null,
-        passRedeemedAt: byEmail.coupon_redeemed_at,
-      };
-    }
-  }
-
-  // 4. Lookup by 10-digit Indian mobile number
+  // 3. Lookup by 10-digit Indian WhatsApp mobile number
   const digits = raw.replace(/\D/g, '');
   if (digits.length >= 10) {
     const phone10 = digits.slice(-10);
@@ -267,11 +240,11 @@ export function createCashierRouter(db: AppDb): Router {
         SELECT id, name, phone, email, coupon_code, coupon_redeemed_at, stamps_count, total_visits
         FROM customers
         WHERE cafe_id = ?
-          AND (LOWER(name) LIKE ? OR UPPER(coupon_code) LIKE ? OR phone LIKE ? OR LOWER(COALESCE(email, '')) LIKE ?)
+          AND (LOWER(name) LIKE ? OR UPPER(coupon_code) LIKE ? OR phone LIKE ?)
         ORDER BY COALESCE(last_visit_at, created_at) DESC
         LIMIT 8
       `)
-      .all(cafeId, qLower, qUpper, phonePattern, qLower) as Array<{
+      .all(cafeId, qLower, qUpper, phonePattern) as Array<{
       id: string;
       name: string;
       phone: string;
@@ -286,7 +259,7 @@ export function createCashierRouter(db: AppDb): Router {
       guests: rows.map((r) => ({
         id: r.id,
         name: r.name,
-        phoneMasked: formatMaskedContact(r.phone, r.email),
+        phoneMasked: formatMaskedContact(r.phone),
         couponCode: r.coupon_code,
         alreadyRedeemed: !!r.coupon_redeemed_at,
         stampsCount: r.stamps_count,
@@ -391,7 +364,7 @@ export function createCashierRouter(db: AppDb): Router {
         code: resolved.activeCode,
         isBonusVoucher: !resolved.isPrimaryCoupon,
         customerName: customer.name,
-        phoneMasked: formatMaskedContact(customer.phone, customer.email),
+        phoneMasked: formatMaskedContact(customer.phone),
         businessName: cafe?.name || '',
         offerTitle: cafe?.welcome_offer_title || 'Welcome offer',
         discountType: cafe?.offer_discount_type || 'percent',

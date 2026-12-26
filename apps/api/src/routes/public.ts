@@ -11,10 +11,8 @@ import {
   signPassToken,
   verifyPassToken,
 } from '../lib/securityHelpers.js';
-import { enforceQuotaAndExpiry, refundLegacyQuota } from '../services/quota.js';
-import { sendEmailMessage } from '../adapters/email.js';
-import { sendWhatsAppMessage } from '../adapters/whatsapp.js';
-import { sendDltSms } from '../services/sms/index.js';
+import { getMetaWaEnv } from '../adapters/whatsapp.js';
+import { sendGuardedWhatsApp } from '../services/whatsappGateway.js';
 import { listPlanConfigs } from '../services/plans.js';
 
 export function normalizeIndianPhone(raw: string): string {
@@ -59,17 +57,16 @@ export function isPlausibleIndianPhone(phone: string): boolean {
   return true;
 }
 
-function hasLiveOtpProvider(channels: Record<string, string | null> | undefined): boolean {
-  const smsConfigured = Boolean(
-    process.env.SMS_PROVIDER?.trim() &&
-      process.env.SMS_API_KEY?.trim() &&
-      process.env.SMS_SENDER_ID?.trim()
+function hasLiveWhatsAppOtpProvider(channels: Record<string, string | number | null> | undefined): boolean {
+  const env = getMetaWaEnv();
+  const centralReady = Boolean(env.token && env.phoneNumberId);
+  const tenantReady = Boolean(
+    channels &&
+      (channels.wa_mode === 'embedded_signup' || channels.wa_mode === 'dedicated') &&
+      channels.wa_phone_number_id &&
+      (channels.wa_token_enc || env.systemUserToken)
   );
-  const waConfigured = Boolean(
-    (process.env.META_WA_TOKEN?.trim() && process.env.META_PHONE_NUMBER_ID?.trim()) ||
-      (channels?.wa_mode === 'dedicated' && channels?.wa_phone_number_id && channels?.wa_token_enc)
-  );
-  return smsConfigured || waConfigured;
+  return centralReady || tenantReady;
 }
 
 function namesRoughlyMatch(entered: string, stored: string): boolean {
@@ -83,7 +80,6 @@ function namesRoughlyMatch(entered: string, stored: string): boolean {
   return a.slice(0, 3) === b.slice(0, 3);
 }
 
-// Per-IP signup throttle (blocks one device from farming dozens of fake-number coupons)
 const ipSignupTracker = new Map<string, number[]>();
 function checkIpSignupLimit(cafeId: string, ip: string): boolean {
   if (process.env.NODE_ENV === 'test' || process.env.VITEST === 'true') return true;
@@ -107,19 +103,19 @@ export function createPublicRouter(db: AppDb): Router {
   router.post('/:slug/send-otp', async (req, res) => {
     const slug = req.params.slug.toLowerCase();
     const cafe = db
-      .prepare('SELECT id, name, accent_color, owner_email FROM cafes WHERE slug = ?')
-      .get(slug) as { id: string; name: string; accent_color: string; owner_email: string | null } | undefined;
+      .prepare('SELECT id, name FROM cafes WHERE slug = ?')
+      .get(slug) as { id: string; name: string } | undefined;
     if (!cafe) {
       apiError(res, 404, 'CAFE_NOT_FOUND', 'Business not found');
       return;
     }
+
     const phone = normalizeIndianPhone(String(req.body?.phone || ''));
     if (!isPlausibleIndianPhone(phone)) {
-      apiError(res, 422, 'FAKE_OR_INVALID_PHONE', 'Please enter your real 10-digit Indian mobile number (starts with 6–9).');
+      apiError(res, 422, 'FAKE_OR_INVALID_PHONE', 'Please enter your real 10-digit WhatsApp mobile number (starts with 6–9).');
       return;
     }
 
-    // Per-phone OTP spam protection (max 5 OTPs per 10 minutes per phone per cafe)
     const tenMinAgo = new Date(Date.now() - 10 * 60 * 1000).toISOString();
     const recentCount = (
       db
@@ -129,128 +125,48 @@ export function createPublicRouter(db: AppDb): Router {
         .get(cafe.id, `${phone}:%`, tenMinAgo) as { c: number }
     ).c;
     if (recentCount >= 5) {
-      apiError(res, 429, 'OTP_RATE_LIMITED', 'Too many OTP requests for this mobile number. Please wait 10 minutes.');
+      apiError(res, 429, 'OTP_RATE_LIMITED', 'Too many OTP requests for this WhatsApp number. Please wait 10 minutes.');
       return;
     }
 
-    const emailRaw = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    const hasValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw);
     const otp = String(Math.floor(1000 + Math.random() * 9000));
     const now = new Date();
     const nowIso = now.toISOString();
     const expires = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
     const otpText = `Your ${cafe.name} verification code is ${otp}. Valid for 10 min.`;
 
-    // Invalidate all previous unused OTPs for this phone at this cafe
     db.prepare(
       "UPDATE security_codes SET used_at = ? WHERE cafe_id = ? AND purpose = 'customer_phone_otp' AND code LIKE ? AND used_at IS NULL"
     ).run(nowIso, cafe.id, `${phone}:%`);
 
-    const smsRes = await sendDltSms({
+    const env = getMetaWaEnv();
+    const waRes = await sendGuardedWhatsApp(db, {
+      cafeId: cafe.id,
+      automationType: 'PHONE_OTP',
       to: phone,
       body: otpText,
-      variableValues: [otp, cafe.name],
-      kind: 'otp',
+      category: 'UTILITY',
+      templateName: env.otpTemplate,
+      bodyParams: ['Guest', cafe.name, otp],
+      now,
     });
 
-    let otpMode: 'sms' | 'whatsapp' | 'email' | 'pending_dlt' | 'failed' = smsRes.ok
-      ? 'sms'
-      : smsRes.status === 'MISSING_CREDENTIAL'
-        ? 'pending_dlt'
+    const otpMode: 'whatsapp' | 'pending_meta' | 'failed' = waRes.ok
+      ? 'whatsapp'
+      : waRes.status === 'MISSING_CREDENTIAL' || waRes.blocked
+        ? 'pending_meta'
         : 'failed';
-    let channel: 'sms' | 'whatsapp' | 'email' = 'sms';
-    let logAdapter: string = smsRes.adapter;
-    let logStatus: string = smsRes.status;
-    let logRecipient = phone;
-    let logError = smsRes.error || null;
-    let logProviderMsgId = smsRes.providerMessageId || null;
-    let logHttpStatus = smsRes.httpStatus || null;
-    let logErrorCode = smsRes.errorCode || null;
-    let logRawError = smsRes.rawError || smsRes.error || null;
-
-    if (smsRes.status === 'MISSING_CREDENTIAL') {
-      const channels = db.prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?').get(cafe.id) as
-        | Record<string, string | null>
-        | undefined;
-      const waConfigured = Boolean(
-        (process.env.META_WA_TOKEN?.trim() && process.env.META_PHONE_NUMBER_ID?.trim()) ||
-          (channels?.wa_mode === 'dedicated' && channels?.wa_phone_number_id && channels?.wa_token_enc)
-      );
-      const brevoConfigured = Boolean(
-        process.env.BREVO_API_KEY?.trim() || (channels?.email_mode === 'dedicated_brevo' && channels?.email_secret_enc)
-      );
-
-      if (waConfigured) {
-        const waRes = await sendWhatsAppMessage({
-          channels,
-          to: phone,
-          body: otpText,
-          category: 'UTILITY',
-          bodyParams: ['Guest', cafe.name, otp],
-        });
-        channel = 'whatsapp';
-        logAdapter = waRes.adapter;
-        logStatus = waRes.status;
-        logError = waRes.error || null;
-        logProviderMsgId = waRes.providerMessageId || null;
-        logHttpStatus = waRes.httpStatus || null;
-        logErrorCode = waRes.errorCode || null;
-        logRawError = waRes.rawError || waRes.error || null;
-        if (waRes.ok) otpMode = 'whatsapp';
-      } else if (hasValidEmail && brevoConfigured) {
-        const mailRes = await sendEmailMessage({
-          channels,
-          cafeName: cafe.name,
-          accentColor: cafe.accent_color || '#B58A42',
-          ownerEmail: cafe.owner_email,
-          to: emailRaw,
-          subject: `Your ${cafe.name} verification code: ${otp}`,
-          body: otpText,
-        });
-        channel = 'email';
-        logRecipient = emailRaw;
-        logAdapter = mailRes.adapter;
-        logStatus = mailRes.status;
-        logError = mailRes.error || null;
-        logProviderMsgId = mailRes.providerMessageId || null;
-        logHttpStatus = mailRes.httpStatus || null;
-        logErrorCode = mailRes.errorCode || null;
-        logRawError = mailRes.rawError || mailRes.error || null;
-        if (mailRes.ok) otpMode = 'email';
-      }
-    }
 
     db.prepare(
       'INSERT INTO security_codes (id, cafe_id, code, purpose, expires_at, attempts, delivery_mode, created_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)'
     ).run(newId('otp'), cafe.id, `${phone}:${otp}`, 'customer_phone_otp', expires, otpMode, nowIso);
 
-    db.prepare(`
-      INSERT INTO message_logs (
-        id, cafe_id, automation_type, channel, adapter, recipient, body, status,
-        reason, provider_message_id, provider_http_status, provider_error_code, provider_error_detail, created_at
-      ) VALUES (?, ?, 'PHONE_OTP', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
-      newId('msg'),
-      cafe.id,
-      channel,
-      logAdapter,
-      logRecipient,
-      otpText,
-      logStatus,
-      logError,
-      logProviderMsgId,
-      logHttpStatus,
-      logErrorCode,
-      logRawError,
-      nowIso
-    );
-
     res.json({
       ok: true,
       expiresInMinutes: 10,
       otpMode,
-      smsStatus: smsRes.status,
-      ...(smsRes.error ? { smsError: smsRes.error } : {}),
+      waStatus: waRes.status,
+      ...(waRes.error ? { waError: waRes.error } : {}),
       ...(process.env.NODE_ENV !== 'production' ? { sandboxOtp: otp } : {}),
     });
   });
@@ -282,7 +198,7 @@ export function createPublicRouter(db: AppDb): Router {
     }
 
     const channels = db.prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?').get(cafe.id as string) as
-      | Record<string, string | null>
+      | Record<string, string | number | null>
       | undefined;
     const isExpired =
       cafe.plan_status !== 'active' || new Date(cafe.plan_expires_at as string).getTime() < Date.now();
@@ -308,7 +224,7 @@ export function createPublicRouter(db: AppDb): Router {
         waCommunityUrl: cafe.wa_community_url,
         guestFormConfig: parseGuestFormConfig(cafe.guest_form_config_json as string | null | undefined),
         standeeTheme: (cafe.standee_theme as string) || 'cute_crew',
-        otpDeliveryAvailable: hasLiveOtpProvider(channels),
+        otpDeliveryAvailable: hasLiveWhatsAppOtpProvider(channels),
         tableCode,
         isLeadCaptureOnly: isExpired,
       },
@@ -321,7 +237,6 @@ export function createPublicRouter(db: AppDb): Router {
       .object({
         name: z.string().trim().max(80).optional().or(z.literal('')),
         phone: z.string().trim().max(20).optional().or(z.literal('')),
-        email: z.string().trim().email('Please enter a valid email address').optional().or(z.literal('')),
         birthday: z.string().trim().max(20).optional().or(z.literal('')),
         customAnswer: z.string().trim().max(160).optional().or(z.literal('')),
         tableCode: z.string().trim().max(16).optional(),
@@ -329,7 +244,7 @@ export function createPublicRouter(db: AppDb): Router {
         deviceKey: z.string().trim().max(120).optional().or(z.literal('')),
         joinedWaChannel: z.boolean().optional(),
         optIn: z.literal(true, {
-          errorMap: () => ({ message: 'Please agree to receive your coupon and updates' }),
+          errorMap: () => ({ message: 'Please agree to receive your reward pass on WhatsApp' }),
         }),
       })
       .safeParse(req.body);
@@ -353,7 +268,6 @@ export function createPublicRouter(db: AppDb): Router {
           welcome_offer_title: string;
           offer_min_bill?: number;
           offer_valid_days?: number;
-          owner_email?: string | null;
           plan_status: string;
           plan_expires_at: string;
           stamp_card_enabled: number;
@@ -376,25 +290,18 @@ export function createPublicRouter(db: AppDb): Router {
 
     const formCfg = parseGuestFormConfig(cafe.guest_form_config_json);
 
-    // 1. Name requirement (configurable)
     const rawName = (parsed.data.name || '').trim();
     if (formCfg.showName && formCfg.requireName && rawName.length < 2) {
       apiError(res, 422, 'VALIDATION_ERROR', 'Please enter your full name');
       return;
     }
 
-    // 2. Email & Phone requirements (supports Phone-only, Email/Gmail-only, WhatsApp-only, or combined)
     const rawPhone = (parsed.data.phone || '').trim();
-    const cleanEmail = parsed.data.email ? parsed.data.email.trim().toLowerCase() : null;
     const isPhoneProvided = rawPhone.length > 0;
     const isPhoneNeeded = formCfg.showPhone && formCfg.requirePhone;
 
     if (isPhoneNeeded && !isPhoneProvided) {
-      apiError(res, 422, 'INVALID_PHONE', 'Please enter your 10-digit Indian mobile number.');
-      return;
-    }
-    if (formCfg.showEmail && formCfg.requireEmail && !cleanEmail) {
-      apiError(res, 422, 'EMAIL_REQUIRED', 'Please enter your email address to unlock your reward.');
+      apiError(res, 422, 'INVALID_PHONE', 'Please enter your 10-digit Indian WhatsApp mobile number.');
       return;
     }
 
@@ -407,12 +314,7 @@ export function createPublicRouter(db: AppDb): Router {
         return;
       }
       hasRealPhone = true;
-    } else if (cleanEmail) {
-      // Email/Gmail-only capture: deterministic synthetic key per email keeps DB UNIQUE(cafe_id, phone) intact
-      const hash = crypto.createHash('sha256').update(`${cafe.id}:${cleanEmail}`).digest('hex').slice(0, 12);
-      phone = `em_${hash}`;
     } else if (cafe.wa_community_url && formCfg.showWaJoin) {
-      // WhatsApp-Channel-only capture: require join confirmation + stable deviceKey/IP key so a device cannot farm infinite passes
       if (!parsed.data.joinedWaChannel) {
         apiError(res, 422, 'WA_JOIN_REQUIRED', 'Please join the shop WhatsApp Channel first to unlock your offer.');
         return;
@@ -422,21 +324,17 @@ export function createPublicRouter(db: AppDb): Router {
       const hash = crypto.createHash('sha256').update(`${cafe.id}:wa:${seed}`).digest('hex').slice(0, 12);
       phone = `wa_${hash}`;
     } else {
-      apiError(res, 422, 'CONTACT_REQUIRED', 'Please enter your mobile number or email address to unlock your reward.');
+      apiError(res, 422, 'CONTACT_REQUIRED', 'Please enter your WhatsApp mobile number to unlock your reward.');
       return;
     }
 
-    // Derive a friendly display name when Name field is hidden or optional
     const finalName =
       rawName.length >= 2
         ? rawName
-        : cleanEmail
-          ? cleanEmail.split('@')[0].replace(/[._-]+/g, ' ').slice(0, 40) || 'Cafe Guest'
-          : hasRealPhone
-            ? `Guest ${phone.slice(-4)}`
-            : 'VIP Guest';
+        : hasRealPhone
+          ? `Guest ${phone.slice(-4)}`
+          : 'VIP Guest';
 
-    // Enforce remaining owner-configured required fields
     if (formCfg.showBirthday && formCfg.requireBirthday && !parsed.data.birthday) {
       apiError(res, 422, 'BIRTHDAY_REQUIRED', 'Please select your birthday day and month to unlock your reward.');
       return;
@@ -446,7 +344,6 @@ export function createPublicRouter(db: AppDb): Router {
       return;
     }
 
-    // Require WhatsApp Channel join confirmation when configured
     if (cafe.wa_community_url && parsed.data.joinedWaChannel === false) {
       apiError(res, 422, 'WA_JOIN_REQUIRED', 'Please join the shop WhatsApp Channel first to unlock your offer.');
       return;
@@ -456,9 +353,8 @@ export function createPublicRouter(db: AppDb): Router {
       return;
     }
 
-    // Strict OTP verification + brute-force protection (only applies when a real phone number is collected)
     const channels = db.prepare('SELECT * FROM cafe_channels WHERE cafe_id = ?').get(cafe.id) as
-      | Record<string, string | null>
+      | Record<string, string | number | null>
       | undefined;
     const latestOtp = hasRealPhone
       ? (db
@@ -470,13 +366,8 @@ export function createPublicRouter(db: AppDb): Router {
           | undefined)
       : undefined;
 
-    const liveDeliveryAvailable = hasLiveOtpProvider(channels);
-    const otpWasDelivered = Boolean(
-      latestOtp &&
-        (latestOtp.delivery_mode === 'sms' ||
-          latestOtp.delivery_mode === 'whatsapp' ||
-          latestOtp.delivery_mode === 'email')
-    );
+    const liveDeliveryAvailable = hasLiveWhatsAppOtpProvider(channels);
+    const otpWasDelivered = Boolean(latestOtp && latestOtp.delivery_mode === 'whatsapp');
     const providedOtp = (parsed.data.otpCode || '').trim();
     const otpMustBeVerified =
       hasRealPhone &&
@@ -485,7 +376,7 @@ export function createPublicRouter(db: AppDb): Router {
     let otpVerified = false;
     if (otpMustBeVerified) {
       if (!providedOtp) {
-        apiError(res, 401, 'OTP_REQUIRED', 'Please tap "Send OTP" and enter the 4-digit verification code first.');
+        apiError(res, 401, 'OTP_REQUIRED', 'Please tap "Send OTP" and enter the 4-digit WhatsApp code first.');
         return;
       }
       if (!latestOtp || new Date(latestOtp.expires_at).getTime() < Date.now()) {
@@ -516,15 +407,13 @@ export function createPublicRouter(db: AppDb): Router {
       otpVerified = true;
     }
 
-    // Duplicate shield (by phone/synthetic key OR by email in email-only mode)
-    let existing = db
+    const existing = db
       .prepare('SELECT * FROM customers WHERE cafe_id = ? AND phone = ?')
       .get(cafe.id, phone) as
       | {
           id: string;
           name: string;
           phone: string;
-          email: string | null;
           coupon_code: string;
           coupon_redeemed_at: string | null;
           stamps_count: number;
@@ -533,12 +422,6 @@ export function createPublicRouter(db: AppDb): Router {
           created_at: string;
         }
       | undefined;
-
-    if (!existing && !hasRealPhone && cleanEmail) {
-      existing = db
-        .prepare('SELECT * FROM customers WHERE cafe_id = ? AND LOWER(email) = ?')
-        .get(cafe.id, cleanEmail) as typeof existing;
-    }
 
     if (existing) {
       const ownerVerified =
@@ -551,7 +434,7 @@ export function createPublicRouter(db: AppDb): Router {
           res,
           409,
           'PHONE_ALREADY_REGISTERED',
-          'This contact already has a reward pass. Switch to "Find my pass" and verify your registered details to open it.'
+          'This WhatsApp number already has a reward pass. Switch to "Find my pass" and verify your registered details to open it.'
         );
         return;
       }
@@ -569,7 +452,6 @@ export function createPublicRouter(db: AppDb): Router {
         pass: {
           name: existing.name,
           phone: existing.phone,
-          email: existing.email || undefined,
           couponCode: existing.coupon_code,
           passToken: signPassToken(cafe.id, existing.phone, existing.coupon_code),
           redeemed: !!existing.coupon_redeemed_at,
@@ -588,7 +470,6 @@ export function createPublicRouter(db: AppDb): Router {
       return;
     }
 
-    // Anti-farming per-IP check for brand-new guest signups
     if (!checkIpSignupLimit(cafe.id, req.ip || '')) {
       apiError(res, 429, 'SIGNUP_THROTTLED', 'Too many new passes created from this device recently. Please try again later.');
       return;
@@ -606,13 +487,12 @@ export function createPublicRouter(db: AppDb): Router {
         id, cafe_id, name, phone, email, birthday, custom_answer, table_code,
         opt_in, opt_in_at, unsubscribe_token, coupon_code, stamps_count,
         total_visits, total_spend, last_visit_at, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, 1, 1, 0, ?, ?)
+      ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, 1, ?, ?, ?, 1, 1, 0, ?, ?)
     `).run(
       customerId,
       cafe.id,
       finalName,
       phone,
-      cleanEmail,
       cleanBday,
       cleanCustomAnswer,
       parsed.data.tableCode?.toUpperCase() || null,
@@ -630,14 +510,14 @@ export function createPublicRouter(db: AppDb): Router {
       VALUES (?, ?, ?, ?, 'active', ?, ?)
     `).run(newId('pass'), cafe.id, customerId, couponCode, passExpiresAt, now);
 
-    // Trigger welcome message only if automation enabled, plan active, and a deliverable channel exists
-    const auto = db.prepare('SELECT welcome_enabled, welcome_channel FROM automations WHERE cafe_id = ?').get(cafe.id) as
-      | { welcome_enabled: number; welcome_channel: 'email' | 'whatsapp' | 'sms' }
+    // Send instant welcome pass receipt strictly via Meta WhatsApp Cloud API (UTILITY template)
+    const auto = db.prepare('SELECT welcome_enabled FROM automations WHERE cafe_id = ?').get(cafe.id) as
+      | { welcome_enabled: number }
       | undefined;
 
     let delivery: {
       attempted: boolean;
-      channel: 'email' | 'whatsapp' | 'none';
+      channel: 'whatsapp' | 'none';
       status: 'SENT' | 'DELIVERED' | 'FAILED' | 'MISSING_CREDENTIAL' | 'QUOTA_EXHAUSTED' | 'NOT_SENT';
       detail: string;
     } = {
@@ -647,101 +527,36 @@ export function createPublicRouter(db: AppDb): Router {
       detail: 'Saved below — screenshot anytime',
     };
 
-    if (auto?.welcome_enabled && (hasRealPhone || cleanEmail)) {
-      const targetChannel: 'email' | 'whatsapp' | 'sms' = !hasRealPhone
-        ? 'email'
-        : auto.welcome_channel === 'email' && !cleanEmail
-          ? 'whatsapp'
-          : auto.welcome_channel;
-      const gate = enforceQuotaAndExpiry(db, {
+    if (auto?.welcome_enabled && hasRealPhone) {
+      const firstName = finalName.split(' ')[0];
+      const receiptBody = `Hi ${firstName}, your ${cafe.name} pass code ${couponCode} is ready to show at billing.`;
+      const waRes = await sendGuardedWhatsApp(db, {
         cafeId: cafe.id,
-        channel: targetChannel,
-        count: 1,
-        allowFallbackEmail: !!cleanEmail,
+        customerId,
+        automationType: 'WELCOME',
+        to: phone,
+        body: receiptBody,
+        category: 'UTILITY',
+        bodyParams: [firstName, cafe.name, couponCode],
       });
 
-      if (gate.allowed) {
-        const firstName = finalName.split(' ')[0];
-        const msgBody = `Welcome to ${cafe.name}, ${firstName}! Show code ${couponCode} at billing to enjoy: ${cafe.welcome_offer_title}.`;
-        if (gate.effectiveChannel === 'email' && cleanEmail) {
-          const emailRes = await sendEmailMessage({
-            channels,
-            cafeName: cafe.name,
-            accentColor: cafe.accent_color,
-            ownerEmail: cafe.owner_email,
-            to: cleanEmail,
-            subject: `Your ${cafe.name} welcome treat (${couponCode})`,
-            body: msgBody,
-            couponCode,
-          });
-          if (!emailRes.ok) refundLegacyQuota(db, cafe.id, 'email', 1);
-          db.prepare(`
-            INSERT INTO message_logs (id, cafe_id, customer_id, automation_type, channel, adapter, recipient, subject, body, html_body, status, reason, created_at)
-            VALUES (?, ?, ?, 'WELCOME', 'email', ?, ?, ?, ?, ?, ?, ?, ?)
-          `).run(
-            newId('msg'), cafe.id, customerId, emailRes.adapter, cleanEmail,
-            `Your ${cafe.name} welcome treat`, msgBody, emailRes.htmlBody,
-            gate.fallback && emailRes.ok ? 'FALLBACK_EMAIL' : emailRes.status, emailRes.error || null, now
-          );
-          delivery = {
-            attempted: true,
-            channel: 'email',
-            status: emailRes.ok ? 'SENT' : emailRes.status === 'MISSING_CREDENTIAL' ? 'MISSING_CREDENTIAL' : 'FAILED',
-            detail: emailRes.ok
-              ? 'Sent to your email'
-              : emailRes.status === 'MISSING_CREDENTIAL'
-                ? 'Saved below — screenshot anytime'
-                : 'Email delayed — saved below',
-          };
-        } else if (gate.effectiveChannel === 'whatsapp' && hasRealPhone) {
-          const receiptBody = `Hi ${firstName}, your ${cafe.name} pass code ${couponCode} is ready to show at billing.`;
-          const waRes = await sendWhatsAppMessage({
-            channels,
-            to: phone,
-            body: receiptBody,
-            category: 'UTILITY',
-            bodyParams: [firstName, cafe.name, couponCode],
-          });
-          if (!waRes.ok) refundLegacyQuota(db, cafe.id, 'whatsapp', 1);
-          db.prepare(`
-            INSERT INTO message_logs (id, cafe_id, customer_id, automation_type, channel, adapter, recipient, body, status, reason, created_at)
-            VALUES (?, ?, ?, 'WELCOME', 'whatsapp', ?, ?, ?, ?, ?, ?)
-          `).run(newId('msg'), cafe.id, customerId, waRes.adapter, phone, receiptBody, waRes.status, waRes.error || null, now);
-          delivery = {
-            attempted: true,
-            channel: 'whatsapp',
-            status: waRes.ok ? 'SENT' : waRes.status === 'MISSING_CREDENTIAL' ? 'MISSING_CREDENTIAL' : 'FAILED',
-            detail: waRes.ok
-              ? 'Sent to WhatsApp'
-              : waRes.status === 'MISSING_CREDENTIAL'
-                ? 'Saved below — screenshot anytime'
-                : 'WhatsApp delayed — saved below',
-          };
-        } else if (gate.effectiveChannel === 'sms' && hasRealPhone) {
-          const smsRes = await sendDltSms({
-            to: phone,
-            body: msgBody,
-            variableValues: [firstName, cafe.name, couponCode],
-            kind: 'transactional',
-          });
-          if (!smsRes.ok) refundLegacyQuota(db, cafe.id, 'sms', 1);
-          db.prepare(`
-            INSERT INTO message_logs (id, cafe_id, customer_id, automation_type, channel, adapter, recipient, body, sms_credits, status, reason, created_at)
-            VALUES (?, ?, ?, 'WELCOME', 'sms', ?, ?, ?, ?, ?, ?, ?)
-          `).run(newId('msg'), cafe.id, customerId, smsRes.adapter, phone, msgBody, smsRes.credits || 1, smsRes.status, smsRes.error || null, now);
-          delivery = {
-            attempted: true,
-            channel: 'none',
-            status: smsRes.ok ? 'SENT' : smsRes.status === 'MISSING_CREDENTIAL' ? 'MISSING_CREDENTIAL' : 'FAILED',
-            detail: smsRes.ok ? 'Sent via SMS' : 'Saved below — screenshot anytime',
-          };
-        }
-      } else {
+      if (waRes.blocked) {
         delivery = {
           attempted: false,
           channel: 'none',
           status: 'QUOTA_EXHAUSTED',
           detail: 'Saved below — screenshot anytime',
+        };
+      } else {
+        delivery = {
+          attempted: true,
+          channel: 'whatsapp',
+          status: waRes.ok ? 'SENT' : waRes.status === 'MISSING_CREDENTIAL' ? 'MISSING_CREDENTIAL' : 'FAILED',
+          detail: waRes.ok
+            ? 'Sent to WhatsApp'
+            : waRes.status === 'MISSING_CREDENTIAL'
+              ? 'Saved below — screenshot anytime'
+              : 'WhatsApp delayed — saved below',
         };
       }
     }
@@ -753,7 +568,6 @@ export function createPublicRouter(db: AppDb): Router {
       pass: {
         name: finalName,
         phone,
-        email: cleanEmail || undefined,
         couponCode,
         passToken: signPassToken(cafe.id, phone, couponCode),
         redeemed: false,
@@ -789,12 +603,12 @@ export function createPublicRouter(db: AppDb): Router {
       apiError(res, 404, 'CAFE_NOT_FOUND', 'Cafe not found');
       return;
     }
+
     const rawLookup = decodeURIComponent(req.params.phone || '').trim();
     type PassCustRow = {
       id: string;
       name: string;
       phone: string;
-      email: string | null;
       coupon_code: string;
       coupon_redeemed_at: string | null;
       stamps_count: number;
@@ -802,23 +616,13 @@ export function createPublicRouter(db: AppDb): Router {
       unsubscribe_token: string;
       created_at: string;
     };
-    let customer: PassCustRow | undefined;
-    if (rawLookup.includes('@')) {
-      customer = db
-        .prepare('SELECT * FROM customers WHERE cafe_id = ? AND LOWER(email) = ?')
-        .get(cafe.id, rawLookup.toLowerCase()) as PassCustRow | undefined;
-    } else if (rawLookup.startsWith('em_') || rawLookup.startsWith('wa_')) {
-      customer = db
-        .prepare('SELECT * FROM customers WHERE cafe_id = ? AND phone = ?')
-        .get(cafe.id, rawLookup) as PassCustRow | undefined;
-    } else {
-      const phone = normalizeIndianPhone(rawLookup);
-      customer = db
-        .prepare('SELECT * FROM customers WHERE cafe_id = ? AND phone = ?')
-        .get(cafe.id, phone) as PassCustRow | undefined;
-    }
+
+    const customer = rawLookup.startsWith('wa_')
+      ? (db.prepare('SELECT * FROM customers WHERE cafe_id = ? AND phone = ?').get(cafe.id, rawLookup) as PassCustRow | undefined)
+      : (db.prepare('SELECT * FROM customers WHERE cafe_id = ? AND phone = ?').get(cafe.id, normalizeIndianPhone(rawLookup)) as PassCustRow | undefined);
+
     if (!customer) {
-      apiError(res, 404, 'PASS_NOT_FOUND', 'No pass found for that mobile number or email');
+      apiError(res, 404, 'PASS_NOT_FOUND', 'No pass found for that WhatsApp mobile number');
       return;
     }
 
@@ -833,14 +637,13 @@ export function createPublicRouter(db: AppDb): Router {
     const nameVerified = Boolean(nameParam && namesRoughlyMatch(nameParam, customer.name));
 
     if (nameParam && !nameVerified && !tokenVerified && !codeVerified) {
-      apiError(res, 403, 'PASS_VERIFICATION_FAILED', 'That name does not match the pass registered to this mobile number.');
+      apiError(res, 403, 'PASS_VERIFICATION_FAILED', 'That name does not match the pass registered to this WhatsApp number.');
       return;
     }
 
     const isVerified = tokenVerified || codeVerified || nameVerified;
     const isFullOwner = tokenVerified || codeVerified;
 
-    // Check if guest has a newer active bonus voucher (birthday/festival/campaign) when welcome coupon is used
     const activeBonus = db
       .prepare(
         "SELECT coupon_code, expires_at FROM qr_passes WHERE cafe_id = ? AND customer_id = ? AND status = 'active' AND coupon_code != ? ORDER BY created_at DESC LIMIT 1"
@@ -896,13 +699,13 @@ export function createPublicRouter(db: AppDb): Router {
     }
     const now = new Date().toISOString();
     const info = db
-      .prepare('UPDATE customers SET opt_in = 0, unsubscribed_at = ? WHERE cafe_id = ? AND unsubscribe_token = ?')
-      .run(now, cafe.id, token);
+      .prepare('UPDATE customers SET opt_in = 0, unsubscribed_at = ?, wa_suppressed_at = ? WHERE cafe_id = ? AND unsubscribe_token = ?')
+      .run(now, now, cafe.id, token);
     if (info.changes === 0) {
       apiError(res, 404, 'TOKEN_NOT_FOUND', 'Unsubscribe link not found or already used');
       return;
     }
-    res.json({ ok: true, message: `You have been unsubscribed from ${cafe.name} messages.` });
+    res.json({ ok: true, message: `You have been unsubscribed from ${cafe.name} WhatsApp messages.` });
   });
 
   return router;

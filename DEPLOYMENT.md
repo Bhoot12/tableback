@@ -1,69 +1,48 @@
 # TableBack — Production Launch & Deployment Guide
 
-Centralized prepaid QR loyalty SaaS for Indian cafes (**₹500 / ₹1,000 / ₹2,000** monthly flat plans). All outbound Meta WhatsApp Cloud API, Brevo Transactional Email, and Indian DLT SMS costs are billed centrally to the founder's master server credentials — cafe owners never enter API keys.
+100% **Meta WhatsApp Cloud API** prepaid QR loyalty SaaS for Indian cafes (**₹500 / ₹1,000 / ₹2,000** monthly flat plans). All outbound Meta WhatsApp Cloud API costs are paid centrally by the founder — cafe owners verify their number via Meta Embedded Signup (or use the managed shared line), and hard atomic monthly quota locks prevent any bypass or surprise bills.
 
 ---
 
-## 1. Prerequisites & Secrets Setup (Google Cloud Secret Manager)
+## 1. Prerequisites & Secrets Setup
 
-Create production secrets in Google Cloud Secret Manager (never commit `.env` files or pass secrets inline on the CLI):
+Configure these server-side environment variables on Render (or Google Cloud Secret Manager — never commit `.env` files):
 
-```bash
-PROJECT_ID="your-gcp-project-id"
-REGION="asia-south1" # Mumbai (or asia-south2 for Delhi)
-
-# Create each secret once, then paste its value via console or stdin
-printf "%s" "$(openssl rand -hex 32)" | gcloud secrets create tb-jwt-secret --data-file=- --project="$PROJECT_ID"
-printf "%s" "$(openssl rand -hex 32)" | gcloud secrets create tb-encryption-key --data-file=- --project="$PROJECT_ID"
-printf "%s" "$(openssl rand -hex 24)" | gcloud secrets create tb-cron-secret --data-file=- --project="$PROJECT_ID"
-
-# External credentials (add values as you activate each provider)
-for s in tb-database-url tb-meta-wa-token tb-meta-app-secret tb-brevo-api-key tb-sms-api-key tb-razorpay-secret tb-razorpay-webhook-secret; do
-  gcloud secrets create "$s" --replication-policy="automatic" --project="$PROJECT_ID"
-done
-```
+- **Core:** `NODE_ENV=production`, `PORT=8080`, `JWT_SECRET`, `ENCRYPTION_KEY` (64 hex chars), `CRON_SECRET`, `DATABASE_URL` (PostgreSQL with `DATABASE_SSL=true`), `CORS_ORIGINS`.
+- **Meta WhatsApp Cloud API & Tech Provider:**
+  - `META_APP_ID`
+  - `META_APP_SECRET`
+  - `META_CONFIG_ID` (Embedded Signup Configuration ID)
+  - `META_WA_TOKEN` (Permanent System User token)
+  - `META_PHONE_NUMBER_ID` (Master shared line phone number ID)
+  - `META_WABA_ID` (Master WhatsApp Business Account ID)
+  - `META_WEBHOOK_VERIFY_TOKEN`
+  - `META_GRAPH_VERSION=v21.0`
+  - `META_WA_UTILITY_TEMPLATE=qr_claim_receipt`
+  - `META_WA_MARKETING_TEMPLATE=cafe_promo_offer`
+  - Optional (for central billing across cafes' own WABAs as a Meta Solution Partner): `META_CREDIT_LINE_ID`, `META_SYSTEM_USER_TOKEN`.
+- **Payments:** `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `PLATFORM_UPI_ID`.
 
 Apply `supabase/schema.sql` once against your managed PostgreSQL instance (`DATABASE_URL`).
 
 ---
 
-## 2. Single-Command Google Cloud Run Deploy (Single-Origin: Frontend + `/api/*`)
+## 2. Smart Prepaid Plans (WhatsApp-Only)
 
-The multi-stage `Dockerfile` serves the compiled React frontend (`apps/web/dist`) and Express API (`apps/api/dist`) together on `0.0.0.0:${PORT:-8080}`:
+| Plan | Monthly Price | WA Campaigns | WA Pass Receipts | Total WA / Mo | Hourly Burst Shield |
+|---|---|---|---|---|---|
+| **Starter** | ₹500 | 250 | 500 | **750** | 60 / hr |
+| **Growth** | ₹1,000 | 550 | 1,200 | **1,750** | 150 / hr |
+| **Pro** | ₹2,000 | 1,200 | 2,500 | **3,700** | 400 / hr |
 
-```bash
-gcloud run deploy tableback \
-  --project="$PROJECT_ID" \
-  --region="$REGION" \
-  --source . \
-  --allow-unauthenticated \
-  --port=8080 \
-  --cpu=1 \
-  --memory=512Mi \
-  --min-instances=0 \
-  --max-instances=3 \
-  --set-env-vars="NODE_ENV=production,SERVE_STATIC=true,DEMO_MODE=false,DATABASE_SSL=true,META_GRAPH_VERSION=v21.0,META_WA_UTILITY_TEMPLATE=qr_claim_receipt,META_WA_MARKETING_TEMPLATE=cafe_promo_offer,PLATFORM_UPI_ID=yourupi@okaxis,CORS_ORIGINS=https://app.tableback.in" \
-  --set-secrets="JWT_SECRET=tb-jwt-secret:latest,ENCRYPTION_KEY=tb-encryption-key:latest,CRON_SECRET=tb-cron-secret:latest,DATABASE_URL=tb-database-url:latest,META_WA_TOKEN=tb-meta-wa-token:latest,META_APP_SECRET=tb-meta-app-secret:latest,BREVO_API_KEY=tb-brevo-api-key:latest,SMS_API_KEY=tb-sms-api-key:latest,RAZORPAY_KEY_SECRET=tb-razorpay-secret:latest,RAZORPAY_WEBHOOK_SECRET=tb-razorpay-webhook-secret:latest"
-```
-
-### Scale-to-Zero vs `min-instances=1` Cost Tradeoff
-- **`--min-instances=0` (Recommended for first 1–20 cafes):** ~₹0 idle cost; free tier covers early traffic. Occasional 1–2.5 s cold start when first QR scan arrives after quiet hours. External HTTP cron wakes the container reliably each morning.
-- **`--min-instances=1`:** Instant zero-cold-start QR scans and counter redemptions (~₹900–₹1,400/mo extra in `asia-south1`). Upgrade once 3+ paying cafes are live.
+Top-up packs: `+250 WA Campaigns (₹349)`, `+600 WA Campaigns (₹749)`, `+500 WA Receipts (₹149)`. Top-up credits roll over across monthly resets and automatically unlock `QUOTA_EXHAUSTED` locks upon purchase.
 
 ---
 
-## 3. External Daily Cron Setup (Birthday & Festival Automation)
+## 3. Billing Reality: Tech Provider vs Solution Partner Credit Line
 
-Because Cloud Run can scale to zero, trigger scheduled sends via **Google Cloud Scheduler** (or free **cron-job.org**) every day at **9:00 AM IST (`30 3 * * *` UTC)**:
-
-- **Method:** `POST`
-- **URL:** `https://<your-domain>/api/jobs/run-scheduled`
-- **Headers:**
-  - `Content-Type: application/json`
-  - `X-Cron-Secret: <exact value of CRON_SECRET>`
-- **Body:** `{"dryRun": false}`
-
-Test safely first with `{"dryRun": true}` — duplicate runs on the same IST date send **0 duplicates** thanks to idempotency keys.
+- **Managed Shared Line (`wa_mode='central'`):** Founder pays Meta centrally today using `META_WA_TOKEN` + `META_PHONE_NUMBER_ID`.
+- **Meta Embedded Signup (`wa_mode='embedded_signup'`):** Cafes verify and connect their own WhatsApp Business number inside the Owner Dashboard (**Setup → WhatsApp API**). Without an approved **Meta Solution Partner Extended Credit Line** (`META_CREDIT_LINE_ID`), Meta requires each business to attach a payment method in Meta Business Suite. Once TableBack receives Solution Partner Credit Line access, `attachMetaCreditLine(wabaId)` automatically shares central billing with newly connected cafes.
 
 ---
 
@@ -71,47 +50,34 @@ Test safely first with `{"dryRun": true}` — duplicate runs on the same IST dat
 
 | Provider | Dashboard Location | Webhook URL | Security / Header |
 |---|---|---|---|
-| **Meta WhatsApp** | Meta Developer Console → WhatsApp → Configuration | `https://<your-domain>/api/webhooks/meta` | Verify token = `META_WEBHOOK_VERIFY_TOKEN`; verifies `X-Hub-Signature-256` via `META_APP_SECRET` |
-| **Brevo Email** | Brevo → Transactional → Settings → Webhooks | `https://<your-domain>/api/webhooks/brevo` | Tracks hard bounces / unsubscribes and suppresses future sends |
-| **Razorpay** | Razorpay → Account & Settings → Webhooks | `https://<your-domain>/api/webhooks/razorpay` | Events: `payment.captured`, `order.paid`; verifies `X-Razorpay-Signature` via `RAZORPAY_WEBHOOK_SECRET` |
+| **Meta WhatsApp** | Meta Developer Console → WhatsApp → Configuration | `https://tableback-api.onrender.com/api/webhooks/meta` | Verify token = `META_WEBHOOK_VERIFY_TOKEN`; verifies `X-Hub-Signature-256` via `META_APP_SECRET`. Subscribe to: `messages`, `phone_number_quality_update`, `account_update` |
+| **Razorpay** | Razorpay → Account & Settings → Webhooks | `https://tableback-api.onrender.com/api/webhooks/razorpay` | Events: `payment.captured`, `order.paid`; verifies `X-Razorpay-Signature` via `RAZORPAY_WEBHOOK_SECRET` |
 
 ---
 
-## 5. India Compliance & Channel Activation Checklist
+## 5. External Daily Cron Setup (Birthday & Festival Automation)
 
-### A. Meta WhatsApp Cloud API (URGENT — Before December 31, 2026)
-- [ ] **Meta Billing Hub:** Set billing country to **India** and currency to **INR** before **December 31, 2026**. Starting **January 1, 2027**, Meta stops delivering WhatsApp API messages from non-INR eligible Indian accounts.
-- [ ] Create and approve **two separate templates** under your WABA:
-  1. **`qr_claim_receipt` (`UTILITY`):** Transactional receipt only — NO promo words (`off`, `discount`, `coupon`, `free`). Example: *"Hi {{1}}, your {{2}} pass code {{3}} is ready to show at billing."*
-  2. **`cafe_promo_offer` (`MARKETING`):** Birthday, win-back, and festival invites. Example: *"Happy Birthday {{1}}! Celebrate at {{2}} with code {{3}}. Reply STOP to opt out."*
-- [ ] Set `META_WA_TOKEN`, `META_PHONE_NUMBER_ID`, `META_WABA_ID`, `META_WEBHOOK_VERIFY_TOKEN`, and `META_APP_SECRET`.
+Trigger scheduled WhatsApp sends daily at **9:00 AM IST (`30 3 * * *` UTC)**:
 
-### B. Brevo Transactional Email
-- [ ] Add and verify your sending domain (`yourdomain.com`) in Brevo → Senders & Domains.
-- [ ] Publish the exact DNS records provided by Brevo: **SPF (`TXT`)**, **DKIM (`TXT`)**, and **DMARC (`TXT _dmarc`)**.
-- [ ] Set `BREVO_API_KEY` and `BREVO_SENDER_EMAIL` (messages send as `"[Cafe Name] via TableBack"`).
-
-### C. Indian DLT SMS (Optional Add-On)
-Paste these exact approved values from your operator DLT portal (Jio / Airtel / Vilpower / PingConnect) into server env:
-- `SMS_PROVIDER`: `msg91`, `fast2sms_dlt`, or `2factor`
-- `SMS_API_KEY`: API key from your SMS aggregator dashboard
-- `SMS_SENDER_ID`: Approved 6-character alphabetic **Header / Sender ID** (e.g. `TBLBCK`)
-- `DLT_ENTITY_ID`: Principal Entity (PE) ID from DLT portal
-- `DLT_TEMPLATE_ID`: Approved Content Template ID (template text MUST match character-for-character with `{#var#}` variables)
-
-Re-run `node scripts/verify-channels.mjs` — status flips from `MISSING_CREDENTIAL` to `PASS` only when credentials verify live.
-
-### Recommended Safe Launch Sequence
-Onboard your first paying cafes immediately on **Meta WhatsApp + Brevo Email** (`SMS` remains honestly marked *0 included / Pending DLT Setup*). Enable DLT SMS once operator approval completes.
+- **Method:** `POST`
+- **URL:** `https://tableback-api.onrender.com/api/jobs/run-scheduled`
+- **Header:** `X-Cron-Secret: <CRON_SECRET>`
+- **Body:** `{"dryRun": false}` (test first with `{"dryRun": true}`)
 
 ---
 
-## 6. Backup & Rollback Checklist
-- **Database backups:** Enable daily automated PostgreSQL backups / Point-in-Time Recovery (Supabase Pro or Cloud SQL automated backups).
-- **Release tagging:** Tag every production deploy (`git tag -a v1.0.0 -m "Launch" && git push origin --tags`).
-- **1-command Cloud Run rollback:**
-  ```bash
-  gcloud run revisions list --service=tableback --region="$REGION" --project="$PROJECT_ID"
-  gcloud run services update-traffic tableback --to-revisions=<PREVIOUS_REVISION>=100 --region="$REGION" --project="$PROJECT_ID"
-  ```
-- **Post-deploy smoke check:** Verify `GET https://<your-domain>/healthz` returns `200`, open `/admin` → **Diagnostics** → **Re-check all channels**, and scan 1 real cafe QR pass end-to-end.
+## 6. 24/7 Monitoring & Graceful Zero-Downtime Updates
+
+- **Health checks:** `GET /healthz` and `GET /api/health` report DB connectivity, uptime, and active in-flight request count.
+- **Graceful shutdown:** Server handles `SIGTERM` and `SIGINT`, stops accepting new connections, and drains in-flight requests for up to 15s during deploys.
+- **Global Guardrails:** Founder HQ (`/admin` → **WhatsApp Fleet & Guard**) provides a 1-click **Global Kill-Switch**, platform daily WhatsApp cap, per-cafe API Lock/Unlock, and quota reset tools.
+- **Verification CLI:** Run `node scripts/verify-channels.mjs` — status flips from `MISSING_CREDENTIAL` to `PASS` only when live Meta credentials verify.
+
+---
+
+## 7. Meta Compliance Checklist
+- Set **Meta Billing Hub** country to **India** and currency to **INR**.
+- Create two separate approved templates under your WABA:
+  1. `qr_claim_receipt` (`UTILITY`): *"Hi {{1}}, your {{2}} pass code {{3}} is ready to show at billing."*
+  2. `cafe_promo_offer` (`MARKETING`): *"Hi {{1}}, special offer from {{2}} with code {{3}}. Reply STOP to opt out."*
+- Never expose Meta access tokens to cafe owners or browsers; all sends route exclusively through `sendGuardedWhatsApp`.

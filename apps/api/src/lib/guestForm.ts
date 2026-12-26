@@ -15,8 +15,6 @@ export interface GuestFormConfig {
   requirePhone: boolean;
   showBirthday: boolean;
   requireBirthday: boolean;
-  showEmail: boolean;
-  requireEmail: boolean;
   requirePhoneOtp: boolean;
   showWaJoin: boolean;
   requireWaJoin: boolean;
@@ -37,8 +35,6 @@ export const DEFAULT_GUEST_FORM_CONFIG: GuestFormConfig = {
   requirePhone: true,
   showBirthday: true,
   requireBirthday: false,
-  showEmail: true,
-  requireEmail: false,
   requirePhoneOtp: true,
   showWaJoin: true,
   requireWaJoin: false,
@@ -59,8 +55,6 @@ export const guestFormConfigSchema = z.object({
   requirePhone: z.boolean().default(true),
   showBirthday: z.boolean().default(true),
   requireBirthday: z.boolean().default(false),
-  showEmail: z.boolean().default(true),
-  requireEmail: z.boolean().default(false),
   requirePhoneOtp: z.boolean().default(true),
   showWaJoin: z.boolean().default(true),
   requireWaJoin: z.boolean().default(false),

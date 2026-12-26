@@ -1,9 +1,9 @@
 import type { AppDb } from '../db/client.js';
 
 export type PlanTier = 'test' | 'starter' | 'growth' | 'pro';
-export type TopUpPackId = 'wa_250' | 'sms_500' | 'email_2000';
-export type Channel = 'email' | 'whatsapp' | 'sms';
-export type CreditChannel = 'wa_marketing' | 'wa_utility' | 'email' | 'sms';
+export type TopUpPackId = 'wa_250' | 'wa_600' | 'wa_util_500';
+export type Channel = 'whatsapp';
+export type CreditChannel = 'wa_marketing' | 'wa_utility';
 
 export interface PlanConfigRow {
   tier: PlanTier;
@@ -11,8 +11,7 @@ export interface PlanConfigRow {
   priceMonthlyInr: number;
   waMarketingCap: number;
   waUtilityCap: number;
-  emailCap: number;
-  smsCap: number;
+  hourlyBurstLimit: number;
   updatedAt?: string;
 }
 
@@ -23,15 +22,18 @@ export interface PlanDefinition {
   featured?: boolean;
   limits: Record<Channel, number>;
   creditCaps: Record<CreditChannel, number>;
+  hourlyBurstLimit: number;
   perks: string[];
   setupFeeInr: number;
+  numberSupport: string;
 }
 
 export const SETUP_FEE_INR = 750;
 
 /**
- * Default centralized prepaid plan definitions.
- * Authoritative runtime caps live in the DB table `plan_configs` (editable by Super-Admin).
+ * Smart 100% Meta WhatsApp Cloud API plan definitions.
+ * Prices remain flat at ₹500 / ₹1,000 / ₹2,000 per month (+ internal ₹5 Test Pass).
+ * Authoritative runtime caps live in DB table `plan_configs` (editable by Super-Admin).
  */
 export const PLANS: Record<PlanTier, PlanDefinition> = {
   test: {
@@ -39,13 +41,14 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     name: 'Test Pass',
     priceMonthlyInr: 5,
     setupFeeInr: 0,
-    limits: { email: 20, whatsapp: 10, sms: 0 },
-    creditCaps: { wa_marketing: 10, wa_utility: 10, email: 20, sms: 0 },
+    hourlyBurstLimit: 30,
+    limits: { whatsapp: 40 },
+    creditCaps: { wa_marketing: 15, wa_utility: 25 },
+    numberSupport: 'Shared Meta Cloud Sender',
     perks: [
       '₹5 live checkout & flow test',
-      '10 WhatsApp Marketing msgs/mo',
-      '10 WhatsApp Utility receipts/mo',
-      '20 Brevo Emails/mo',
+      '15 WhatsApp Campaigns & Birthdays/mo',
+      '25 WhatsApp Pass Receipts & OTPs/mo',
       'Zero setup fee',
     ],
   },
@@ -54,14 +57,16 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     name: 'Starter',
     priceMonthlyInr: 500,
     setupFeeInr: SETUP_FEE_INR,
-    limits: { email: 500, whatsapp: 200, sms: 0 },
-    creditCaps: { wa_marketing: 200, wa_utility: 300, email: 500, sms: 0 },
+    hourlyBurstLimit: 60,
+    limits: { whatsapp: 750 },
+    creditCaps: { wa_marketing: 250, wa_utility: 500 },
+    numberSupport: 'Shared or Meta-Verified',
     perks: [
-      '200 WhatsApp Marketing msgs/mo',
-      '300 WhatsApp Utility receipts/mo',
-      '500 Brevo Emails/mo',
-      'SMS optional add-on (0 included)',
-      'Table QR + Digital Scratch Card',
+      '250 WhatsApp Campaigns & Birthdays/mo',
+      '500 WhatsApp Pass Receipts & OTPs/mo',
+      '750 total official Meta Cloud msgs/mo',
+      '60 msgs/hr burst safety shield',
+      'Hard monthly cap + instant top-up unlock',
     ],
   },
   growth: {
@@ -70,14 +75,17 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     priceMonthlyInr: 1000,
     featured: true,
     setupFeeInr: SETUP_FEE_INR,
-    limits: { email: 1500, whatsapp: 450, sms: 0 },
-    creditCaps: { wa_marketing: 450, wa_utility: 600, email: 1500, sms: 0 },
+    hourlyBurstLimit: 150,
+    limits: { whatsapp: 1750 },
+    creditCaps: { wa_marketing: 550, wa_utility: 1200 },
+    numberSupport: 'Meta-Verified Own Number',
     perks: [
-      '450 WhatsApp Marketing msgs/mo',
-      '600 WhatsApp Utility receipts/mo',
-      '1,500 Brevo Emails/mo',
-      'SMS optional add-on (0 included)',
-      'Stamp Card + Birthday & Festival Automation',
+      '550 WhatsApp Campaigns & Birthdays/mo',
+      '1,200 WhatsApp Pass Receipts & OTPs/mo',
+      '1,750 total official Meta Cloud msgs/mo',
+      '150 msgs/hr burst safety shield',
+      'Connect your cafe Meta-verified number',
+      'Stamp card, 7d + morning birthdays & festivals',
     ],
   },
   pro: {
@@ -85,14 +93,17 @@ export const PLANS: Record<PlanTier, PlanDefinition> = {
     name: 'Pro',
     priceMonthlyInr: 2000,
     setupFeeInr: SETUP_FEE_INR,
-    limits: { email: 3000, whatsapp: 1000, sms: 0 },
-    creditCaps: { wa_marketing: 1000, wa_utility: 1500, email: 3000, sms: 0 },
+    hourlyBurstLimit: 400,
+    limits: { whatsapp: 3700 },
+    creditCaps: { wa_marketing: 1200, wa_utility: 2500 },
+    numberSupport: 'Priority Verified Hosting',
     perks: [
-      '1,000 WhatsApp Marketing msgs/mo',
-      '1,500 WhatsApp Utility receipts/mo',
-      '3,000 Brevo Emails/mo',
-      'SMS optional add-on (0 included)',
-      'Multi-table QR analytics & Staff PIN mode',
+      '1,200 WhatsApp Campaigns & Birthdays/mo',
+      '2,500 WhatsApp Pass Receipts & OTPs/mo',
+      '3,700 total official Meta Cloud msgs/mo',
+      '400 msgs/hr priority velocity shield',
+      'Dedicated Meta number health monitoring',
+      'Unlimited table QR analytics & Staff PIN mode',
     ],
   },
 };
@@ -102,7 +113,7 @@ export function listPlanConfigs(db: AppDb): PlanConfigRow[] {
     .prepare(
       `SELECT tier, name, price_monthly_inr as priceMonthlyInr,
               wa_marketing_cap as waMarketingCap, wa_utility_cap as waUtilityCap,
-              email_cap as emailCap, sms_cap as smsCap, updated_at as updatedAt
+              COALESCE(hourly_burst_limit, 60) as hourlyBurstLimit, updated_at as updatedAt
        FROM plan_configs ORDER BY price_monthly_inr ASC`
     )
     .all() as unknown as PlanConfigRow[];
@@ -114,7 +125,7 @@ export function getPlanConfig(db: AppDb, tier: PlanTier): PlanConfigRow {
     .prepare(
       `SELECT tier, name, price_monthly_inr as priceMonthlyInr,
               wa_marketing_cap as waMarketingCap, wa_utility_cap as waUtilityCap,
-              email_cap as emailCap, sms_cap as smsCap, updated_at as updatedAt
+              COALESCE(hourly_burst_limit, 60) as hourlyBurstLimit, updated_at as updatedAt
        FROM plan_configs WHERE tier = ?`
     )
     .get(tier) as PlanConfigRow | undefined;
@@ -126,8 +137,7 @@ export function getPlanConfig(db: AppDb, tier: PlanTier): PlanConfigRow {
     priceMonthlyInr: fallback.priceMonthlyInr,
     waMarketingCap: fallback.creditCaps.wa_marketing,
     waUtilityCap: fallback.creditCaps.wa_utility,
-    emailCap: fallback.creditCaps.email,
-    smsCap: fallback.creditCaps.sms,
+    hourlyBurstLimit: fallback.hourlyBurstLimit,
   };
 }
 
@@ -140,15 +150,15 @@ export function updatePlanConfig(
   const now = new Date().toISOString();
   db.prepare(
     `UPDATE plan_configs
-     SET name = ?, price_monthly_inr = ?, wa_marketing_cap = ?, wa_utility_cap = ?, email_cap = ?, sms_cap = ?, updated_at = ?
+     SET name = ?, price_monthly_inr = ?, wa_marketing_cap = ?, wa_utility_cap = ?,
+         email_cap = 0, sms_cap = 0, hourly_burst_limit = ?, updated_at = ?
      WHERE tier = ?`
   ).run(
     patch.name ?? current.name,
     patch.priceMonthlyInr ?? current.priceMonthlyInr,
     patch.waMarketingCap ?? current.waMarketingCap,
     patch.waUtilityCap ?? current.waUtilityCap,
-    patch.emailCap ?? current.emailCap,
-    patch.smsCap ?? current.smsCap,
+    patch.hourlyBurstLimit ?? current.hourlyBurstLimit,
     now,
     tier
   );
@@ -170,28 +180,28 @@ export const TOPUP_PACKS: Record<TopUpPackId, TopUpDefinition> = {
     id: 'wa_250',
     channel: 'whatsapp',
     creditChannel: 'wa_marketing',
-    label: '+250 WhatsApp Marketing Credits',
+    label: '+250 WhatsApp Campaigns',
     amount: 250,
-    priceInr: 350,
-    note: 'Adds 250 prepaid WhatsApp Marketing credits immediately from our master Meta Cloud account.',
+    priceInr: 349,
+    note: 'Adds 250 promotional, birthday & festival Meta Cloud credits and unlocks quota pause immediately.',
   },
-  sms_500: {
-    id: 'sms_500',
-    channel: 'sms',
-    creditChannel: 'sms',
-    label: '+500 Indian DLT SMS Credits',
+  wa_600: {
+    id: 'wa_600',
+    channel: 'whatsapp',
+    creditChannel: 'wa_marketing',
+    label: '+600 WhatsApp Campaigns',
+    amount: 600,
+    priceInr: 749,
+    note: 'Best value for festive rushes — adds 600 WhatsApp campaign credits (carries over until used).',
+  },
+  wa_util_500: {
+    id: 'wa_util_500',
+    channel: 'whatsapp',
+    creditChannel: 'wa_utility',
+    label: '+500 Pass Receipts & OTPs',
     amount: 500,
-    priceInr: 220,
-    note: 'Adds 500 prepaid DLT SMS credits (requires master SMS_PROVIDER configured).',
-  },
-  email_2000: {
-    id: 'email_2000',
-    channel: 'email',
-    creditChannel: 'email',
-    label: '+2,000 Brevo Email Credits',
-    amount: 2000,
-    priceInr: 99,
-    note: 'Adds 2,000 prepaid transactional email credits immediately.',
+    priceInr: 149,
+    note: 'Adds 500 official Meta utility credits for instant QR pass confirmations and OTP verification.',
   },
 };
 

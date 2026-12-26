@@ -347,7 +347,7 @@ export const VideoWalkthroughSection: React.FC = () => {
                 <strong className="text-[#14110E]">0:15 Counter Mode:</strong> Counter staff sign in using a separate Staff PIN on any phone or the Android counter app, scan the guest pass, apply the offer, and add a digital visit stamp in 3 seconds.
               </p>
               <p>
-                <strong className="text-[#14110E]">0:24 Automated outreach &amp; plans:</strong> TableBack sends birthday invites 7 days early and on the day itself, festival promos for Diwali or Holi, and 30-day win-back reminders using WhatsApp and email credits bundled inside ₹500, ₹1,000, or ₹2,000 prepaid monthly plans.
+                <strong className="text-[#14110E]">0:24 Automated outreach &amp; plans:</strong> TableBack sends WhatsApp birthday invites 7 days early and on the day itself, festival promos for Diwali or Holi, and 30-day win-back reminders using official Meta WhatsApp Cloud credits bundled inside ₹500 (750 msgs), ₹1,000 (1,750 msgs), or ₹2,000 (3,700 msgs) prepaid monthly plans.
               </p>
             </div>
           </div>

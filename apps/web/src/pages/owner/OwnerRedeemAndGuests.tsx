@@ -113,24 +113,23 @@ interface RecentActivity {
 
 const BILL_PRESETS = [200, 350, 500, 800, 1200];
 
-function parseBulkRows(text: string): Array<{ name: string; phone: string; email?: string; birthday?: string }> {
+function parseBulkRows(text: string): Array<{ name: string; phone: string; birthday?: string }> {
   const lines = text
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
-  const rows: Array<{ name: string; phone: string; email?: string; birthday?: string }> = [];
+  const rows: Array<{ name: string; phone: string; birthday?: string }> = [];
   for (const line of lines) {
     const parts = line.split(/[,\t]/).map((p) => p.replace(/^"|"$/g, '').trim());
     if (parts.length < 2) continue;
-    const [name, phone, email, birthday] = parts;
+    const [name, phone, maybeBday] = parts;
     if (/^name$/i.test(name) && /phone|mobile/i.test(phone)) continue; // skip header row
     const digits = phone.replace(/\D/g, '');
     if (name && digits.length >= 10) {
       rows.push({
         name,
         phone: digits.slice(-10),
-        ...(email ? { email } : {}),
-        ...(birthday ? { birthday } : {}),
+        ...(maybeBday && !maybeBday.includes('@') ? { birthday: maybeBday } : {}),
       });
     }
   }
@@ -816,7 +815,6 @@ export const OwnerCustomersTab: React.FC<{
   const [editMode, setEditMode] = useState(false);
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
-  const [editEmail, setEditEmail] = useState('');
   const [editBday, setEditBday] = useState('');
   const [editStamps, setEditStamps] = useState(0);
   const [editOptIn, setEditOptIn] = useState(true);
@@ -827,7 +825,6 @@ export const OwnerCustomersTab: React.FC<{
   const [addMode, setAddMode] = useState<'single' | 'bulk'>('single');
   const [addName, setAddName] = useState('');
   const [addPhone, setAddPhone] = useState('');
-  const [addEmail, setAddEmail] = useState('');
   const [addBday, setAddBday] = useState('');
   const [bulkText, setBulkText] = useState('');
   const [addBusy, setAddBusy] = useState(false);
@@ -873,7 +870,6 @@ export const OwnerCustomersTab: React.FC<{
   const populateEditFields = (c: Record<string, unknown>) => {
     setEditName(String(c.name || ''));
     setEditPhone(String(c.phone || ''));
-    setEditEmail(String(c.email || ''));
     setEditBday(String(c.birthday || ''));
     setEditStamps(Number(c.stamps_count || 0));
     setEditOptIn(Number(c.opt_in ?? 1) === 1 && !c.unsubscribed_at);
@@ -906,7 +902,6 @@ export const OwnerCustomersTab: React.FC<{
         body: JSON.stringify({
           name: editName.trim(),
           phone: editPhone.trim(),
-          email: editEmail.trim(),
           birthday: editBday.trim(),
           optIn: editOptIn,
           stampsCount: Number(editStamps) || 0,
@@ -978,17 +973,16 @@ export const OwnerCustomersTab: React.FC<{
         method: 'POST',
         scope: 'owner',
         body: JSON.stringify({
-          rows: [{ name: addName.trim(), phone: addPhone.trim(), email: addEmail.trim() || undefined, birthday: addBday || undefined }],
+          rows: [{ name: addName.trim(), phone: addPhone.trim(), birthday: addBday || undefined }],
         }),
       });
       if (res.imported === 0) {
-        onFlash('Guest already exists or phone number is invalid (use 10 digits).', 'err');
+        onFlash('Guest already exists or WhatsApp number is invalid (use 10 digits).', 'err');
       } else {
         onFlash(`Added ${addName.trim()} to your guest list.`);
         setShowAdd(false);
         setAddName('');
         setAddPhone('');
-        setAddEmail('');
         setAddBday('');
         load();
       }
@@ -1004,7 +998,7 @@ export const OwnerCustomersTab: React.FC<{
   const handleBulkImport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (parsedBulkRows.length === 0) {
-      onFlash('No valid rows detected. Use format: Name, Phone, Email, Birthday', 'err');
+      onFlash('No valid rows detected. Use format: Name, WhatsApp Phone, Birthday', 'err');
       return;
     }
     setAddBusy(true);
@@ -1094,7 +1088,7 @@ export const OwnerCustomersTab: React.FC<{
           <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8E8276]" strokeWidth={1.75} />
           <input
             className="tb-input pl-10"
-            placeholder="Search by name, mobile, email, or pass code"
+            placeholder="Search by name, WhatsApp mobile, or pass code"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -1162,7 +1156,7 @@ export const OwnerCustomersTab: React.FC<{
                       <td className="px-5 py-3.5">
                         <p className="font-semibold text-[#1F1A17]">{c.name}</p>
                         <p className="text-xs text-[#6B6056]">
-                          {c.email || (c.tableCode ? `Table ${c.tableCode}` : 'Walk-in QR')}
+                          {c.tableCode ? `Table ${c.tableCode}` : 'Walk-in QR'}
                         </p>
                       </td>
                       <td className="tabular-nums px-5 py-3.5 text-xs text-[#6B6056]">+91 {c.phone}</td>
@@ -1245,12 +1239,8 @@ export const OwnerCustomersTab: React.FC<{
                   <input className="tb-input" value={addName} onChange={(e) => setAddName(e.target.value)} placeholder="Guest full name" required />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-[#6B6056]">10-digit Mobile *</label>
-                  <input className="tb-input tabular-nums" value={addPhone} onChange={(e) => setAddPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="10-digit mobile number" required />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-[#6B6056]">Email (optional)</label>
-                  <input type="email" className="tb-input" value={addEmail} onChange={(e) => setAddEmail(e.target.value)} placeholder="guest@email.com" />
+                  <label className="mb-1 block text-xs font-medium text-[#6B6056]">10-digit WhatsApp Mobile *</label>
+                  <input className="tb-input tabular-nums" value={addPhone} onChange={(e) => setAddPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="10-digit WhatsApp number" required />
                 </div>
                 <div>
                   <span className="mb-1 block text-xs font-medium text-[#6B6056]">Birthday (optional)</span>
@@ -1289,7 +1279,7 @@ export const OwnerCustomersTab: React.FC<{
               <form onSubmit={handleBulkImport} className="space-y-4">
                 <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#D8CEBF] bg-[#FAF7F2] px-4 py-3 text-xs font-semibold text-[#1F1A17] hover:border-[#B58A42]">
                   <Upload className="h-4 w-4 text-[#B58A42]" />
-                  Upload .csv file (Name, Phone, Email, Birthday)
+                  Upload .csv file (Name, WhatsApp Phone, Birthday)
                   <input type="file" accept=".csv,text/csv,text/plain" onChange={handleCsvFileUpload} className="hidden" />
                 </label>
                 <div>
@@ -1299,7 +1289,7 @@ export const OwnerCustomersTab: React.FC<{
                   <textarea
                     rows={5}
                     className="tb-input text-xs"
-                    placeholder={'Aarav Sharma, 9820123456, aarav@email.com, 08-15\nMeera Nair, 9845123456'}
+                    placeholder={'Aarav Sharma, 9820123456, 08-15\nMeera Nair, 9845123456'}
                     value={bulkText}
                     onChange={(e) => setBulkText(e.target.value)}
                   />
@@ -1357,8 +1347,7 @@ export const OwnerCustomersTab: React.FC<{
                         </button>
                       </div>
                       <input className="tb-input text-sm" value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Name" required />
-                      <input className="tb-input tabular-nums text-sm" value={editPhone} onChange={(e) => setEditPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="10-digit phone" required />
-                      <input type="email" className="tb-input text-xs" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} placeholder="Email" />
+                      <input className="tb-input tabular-nums text-sm" value={editPhone} onChange={(e) => setEditPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="10-digit WhatsApp phone" required />
                       <div>
                         <span className="mb-1 block text-[11px] text-[#6B6056]">Birthday</span>
                         <div className="grid grid-cols-2 gap-2">
@@ -1411,7 +1400,6 @@ export const OwnerCustomersTab: React.FC<{
                           </p>
                           <p className="tabular-nums mt-0.5 text-xs text-[#6B6056]">
                             +91 {String(detail.customer.phone)}
-                            {detail.customer.email ? ` · ${String(detail.customer.email)}` : ''}
                           </p>
                           {Boolean(detail.customer.custom_answer) && (
                             <p className="mt-1 inline-block rounded-lg bg-[#F7F1E3] px-2 py-0.5 text-[11px] font-medium text-[#966F2F]">

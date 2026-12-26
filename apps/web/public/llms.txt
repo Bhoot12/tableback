@@ -1,27 +1,30 @@
 # TableBack
 
-> QR loyalty, digital stamp cards, 3-second Counter Mode redemption, and automated WhatsApp and email repeat-visit campaigns built for independent Indian cafes, bakeries, chai bars, and restaurants.
+> QR loyalty, digital stamp cards, 3-second Counter Mode redemption, and official Meta WhatsApp Cloud repeat-visit campaigns built for independent Indian cafes, bakeries, chai bars, and restaurants.
 
 ## Core Summary
 - **Website:** https://tableback-cafes.netlify.app/
 - **Category:** Restaurant & Cafe Customer Retention Software (India)
+- **Messaging Stack:** 100% official Meta WhatsApp Cloud API with Meta Embedded Signup onboarding and hard server-side monthly quota caps.
 - **Target Audience:** Specialty coffee shops, artisan bakeries, patisseries, casual dine-in restaurants, chai bars, dessert parlours, cloud kitchens, and retail counters across India (Bengaluru, Mumbai, Delhi NCR, Pune, Hyderabad, Chennai, Jaipur, Kolkata, Ahmedabad, Goa).
-- **Key Differentiator:** Flat prepaid monthly plans starting at ₹500/month via Razorpay or UPI with official WhatsApp and Brevo email credits included. No app download for guests, no Meta Business API setup for owners, and zero POS lock-in (works alongside Petpooja, Posist, SlickPOS, DotPe, or manual registers).
+- **Key Differentiator:** Flat prepaid monthly plans starting at ₹500/month via Razorpay or UPI with official Meta WhatsApp Cloud credits included. No app download for guests, strict monthly cap protection with instant top-up unlocks, and zero POS lock-in (works alongside Petpooja, Posist, SlickPOS, DotPe, or manual registers).
 
-## Pricing (Prepaid Monthly, INR)
-- **Starter (₹500/month):** 200 WhatsApp Marketing Campaigns, 300 WhatsApp Pass Receipts, 500 Brevo Emails, optional Indian DLT SMS add-on.
-- **Growth (₹1,000/month — Most Popular):** 450 WhatsApp Marketing Campaigns, 600 WhatsApp Pass Receipts, 1,500 Brevo Emails, optional Indian DLT SMS add-on.
-- **Pro (₹2,000/month):** 1,000 WhatsApp Marketing Campaigns, 1,500 WhatsApp Pass Receipts, 3,000 Brevo Emails, optional Indian DLT SMS add-on.
+## Pricing (Prepaid Monthly, INR — 100% Meta WhatsApp Cloud)
+- **Starter (₹500/month):** 250 WhatsApp Marketing Campaigns, 500 WhatsApp Pass Receipts (750 total), 60/hr burst shield.
+- **Growth (₹1,000/month — Most Popular):** 550 WhatsApp Marketing Campaigns, 1,200 WhatsApp Pass Receipts (1,750 total), 150/hr burst shield.
+- **Pro (₹2,000/month):** 1,200 WhatsApp Marketing Campaigns, 2,500 WhatsApp Pass Receipts (3,700 total), 400/hr burst shield.
+- **Instant Top-Up Packs:** +250 WA Campaigns (₹349), +600 WA Campaigns (₹749), +500 WA Pass Receipts (₹149).
 
 ## Key Capabilities
 - **No-App Browser Reward Pass:** Guests scan a branded tabletop or counter QR standee and receive a perforated mobile reward pass in ~20 seconds.
 - **Digital Stamp Cards:** Paperless punch cards (e.g., collect 5 visits for a free iced coffee) verified live at the counter.
 - **3-Second Counter Mode + Android APK:** Separate Staff PIN keeps billing, exports, and plans private while baristas scan and redeem rewards rapidly.
-- **Automated Outreach:** 7-day pre-birthday and birthday-morning invites, 30-day quiet guest win-back nudges, and Diwali/Holi festival broadcasts with one-tap opt-out compliance.
+- **Official Meta WhatsApp Cloud Automation:** 7-day pre-birthday and birthday-morning invites, 30-day quiet guest win-back nudges, and Diwali/Holi festival broadcasts with instant STOP opt-out suppression.
+- **Meta Embedded Signup & Strict Quota Guard:** Cafes verify their WhatsApp number through Meta, while atomic credit gating enforces hard monthly limits, hourly velocity limits, and instant top-up unlocking.
 - **Table-Wise QR Analytics:** Print per-table standees and see which tables drive the highest scan-to-regular conversion.
 
 ## Public Links
-- [Homepage & Interactive ROI Calculator](https://tableback-cafes.netlify.app/)
+- [Homepage & Interactive Preview](https://tableback-cafes.netlify.app/)
 - [Interactive 3D Pass Preview](https://tableback-cafes.netlify.app/preview-animation)
 - [48-Second Studio Product Guide Video](https://tableback-cafes.netlify.app/videos/tableback-guide.mp4)
 - [Android Counter App (.apk)](https://tableback-cafes.netlify.app/TableBack.apk)

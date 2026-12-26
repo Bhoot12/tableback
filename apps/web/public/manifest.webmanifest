@@ -1,7 +1,7 @@
 {
-  "name": "TableBack — QR Loyalty & WhatsApp Retention for Indian Cafes",
+  "name": "TableBack — QR Loyalty & Meta WhatsApp Retention for Indian Cafes",
   "short_name": "TableBack",
-  "description": "Branded QR reward passes, digital stamp cards, 3-second Counter Mode redemption, and automated WhatsApp & email campaigns for Indian cafes and restaurants.",
+  "description": "Branded QR reward passes, digital stamp cards, 3-second Counter Mode redemption, and official Meta WhatsApp Cloud campaigns for Indian cafes and restaurants.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FAF7F2",

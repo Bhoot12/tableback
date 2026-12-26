@@ -92,7 +92,7 @@ export const HeroSection: React.FC<SignupProps> = ({ onSignup }) => (
           <div className="mt-10 flex flex-wrap gap-x-7 gap-y-2 border-t border-white/15 pt-5 text-xs font-medium text-[#DDD4C8]">
             <span>Zero app download for guests</span>
             <span>Works beside Petpooja, Posist, or any register</span>
-            <span>WhatsApp &amp; email credits bundled</span>
+            <span>Official Meta WhatsApp Cloud included</span>
           </div>
         </div>
 
@@ -160,8 +160,8 @@ export const LANDING_FAQS = [
     reaction: 'No app needed!',
   },
   {
-    q: 'Do I need to apply for a Meta WhatsApp Business API or Brevo account?',
-    a: 'No. TableBack bundles official WhatsApp and Brevo email credits directly inside your flat monthly plan. You never touch API keys or receive separate per-message invoices.',
+    q: 'Do I need to pay Meta separately or manage API keys?',
+    a: 'No. TableBack runs on official Meta WhatsApp Cloud API with strict monthly credit caps bundled directly inside your flat prepaid plan. Verify your cafe number via Meta Embedded Signup or run on our managed line with zero surprise per-message bills.',
     reaction: 'Zero Meta bills!',
   },
   {
@@ -186,7 +186,7 @@ export const LANDING_FAQS = [
   },
   {
     q: 'How is TableBack priced and how do I pay?',
-    a: 'Plans are flat monthly prepaid via Razorpay or UPI: Starter is ₹500/month, Growth is ₹1,000/month, and Pro is ₹2,000/month. There is no annual lock-in.',
+    a: 'Plans are flat monthly prepaid via Razorpay or UPI: Starter is ₹500/month (750 WhatsApp msgs), Growth is ₹1,000/month (1,750 WhatsApp msgs), and Pro is ₹2,000/month (3,700 WhatsApp msgs). There is no annual lock-in.',
     reaction: 'Flat ₹500 to ₹2k!',
   },
   {
@@ -195,13 +195,13 @@ export const LANDING_FAQS = [
     reaction: 'Per-table QR!',
   },
   {
-    q: 'What if a guest wants to stop getting WhatsApp or email offers?',
-    a: 'Guests can reply STOP on WhatsApp or tap unsubscribe on any pass or email. TableBack immediately suppresses them from future broadcasts.',
+    q: 'What if a guest wants to stop getting WhatsApp offers?',
+    a: 'Guests can reply STOP on WhatsApp or tap unsubscribe on any pass. TableBack immediately suppresses them from future broadcasts.',
     reaction: 'One-tap opt-out!',
   },
   {
-    q: 'Is there an Android app for the billing desk, and what about Indian DLT SMS?',
-    a: 'Yes. You can download the TableBack Android counter APK right from this page. Starter, Growth, and Pro plans focus on WhatsApp and email by default, with Indian DLT SMS available as an optional add-on.',
+    q: 'What happens if I hit my monthly WhatsApp limit, and is there an Android app?',
+    a: 'Sending pauses strictly at your monthly quota so your cafe never faces surprise charges — add an instant WhatsApp top-up pack anytime to unlock. Yes, download the TableBack Android counter APK right from this page.',
     reaction: 'Android APK ready!',
   },
 ];

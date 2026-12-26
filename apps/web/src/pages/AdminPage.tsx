@@ -16,6 +16,9 @@ import {
   Trash2,
   Pencil,
   Search,
+  ShieldAlert,
+  Lock,
+  Unlock,
   type LucideIcon,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
@@ -30,23 +33,13 @@ const PLAN_OPTIONS = [
   { value: 'pro', label: 'Pro (₹2,000)' },
 ];
 
-const TEST_CHANNEL_OPTIONS = [
-  { value: 'brevo', label: 'Brevo Email', hint: 'Transactional email via Brevo' },
-  { value: 'whatsapp', label: 'Meta WhatsApp (Utility)', hint: 'WhatsApp Cloud receipt template' },
-  { value: 'sms', label: 'Indian DLT SMS', hint: 'Operator DLT SMS provider' },
-];
-
 const WA_MODE_OPTIONS = [
   { value: 'central', label: 'Shared central account' },
+  { value: 'embedded_signup', label: 'Meta Embedded Signup' },
   { value: 'dedicated', label: 'Dedicated cafe number' },
 ];
 
-const EMAIL_MODE_OPTIONS = [
-  { value: 'central_brevo', label: 'Shared central email' },
-  { value: 'dedicated_brevo', label: 'Dedicated cafe email' },
-];
-
-type AdminTab = 'cafes' | 'payments' | 'plans' | 'diagnostics' | 'logs';
+type AdminTab = 'cafes' | 'fleet' | 'payments' | 'plans' | 'diagnostics' | 'logs';
 
 interface AdminCafe {
   id: string;
@@ -84,8 +77,7 @@ interface PlanRow {
   priceMonthlyInr: number;
   waMarketingCap: number;
   waUtilityCap: number;
-  emailCap: number;
-  smsCap: number;
+  hourlyBurstLimit: number;
 }
 
 interface HealthItem {
@@ -101,9 +93,42 @@ interface HealthPayload {
   checkedAt: string;
   database: HealthItem;
   whatsapp: HealthItem;
-  brevo: HealthItem;
-  sms: HealthItem;
+  embeddedSignup: HealthItem;
+  webhook: HealthItem;
+  creditLine: HealthItem;
   cron: HealthItem;
+}
+
+interface FleetCafe {
+  id: string;
+  slug: string;
+  name: string;
+  city: string;
+  planTier: string;
+  planStatus: string;
+  waApiLocked: boolean;
+  waApiLockReason: string | null;
+  waMode: string;
+  waWabaId: string | null;
+  waPhoneNumberId: string | null;
+  waDisplayPhone: string | null;
+  waVerificationStatus: string;
+  waQualityRating: string;
+  waCreditLineAttached: boolean;
+  waMarketingRemaining: number;
+  waMarketingUsed: number;
+  waMarketingCap: number;
+  waMarketingTopup: number;
+  waUtilityRemaining: number;
+  waUtilityUsed: number;
+  waUtilityCap: number;
+  waUtilityTopup: number;
+}
+
+interface GlobalWaStatus {
+  paused: boolean;
+  dailyCap: number;
+  sentToday: number;
 }
 
 interface MsgLog {
@@ -146,7 +171,11 @@ export const AdminPage: React.FC = () => {
     mrrInr: number;
     pendingUpiCount: number;
     totalMessages: number;
+    lockedCafesCount?: number;
   } | null>(null);
+  const [fleetCafes, setFleetCafes] = useState<FleetCafe[]>([]);
+  const [globalWa, setGlobalWa] = useState<GlobalWaStatus>({ paused: false, dailyCap: 10000, sentToday: 0 });
+  const [dailyCapInput, setDailyCapInput] = useState('10000');
   const [ledger, setLedger] = useState<
     Array<{ id: string; cafeSlug: string; channel: string; delta: number; balanceAfter: number; reason: string; createdAt: string }>
   >([]);
@@ -170,29 +199,27 @@ export const AdminPage: React.FC = () => {
   const [newCashierPin, setNewCashierPin] = useState('');
 
   // Diagnostics test-send state
-  const [testChannel, setTestChannel] = useState<'whatsapp' | 'brevo' | 'sms'>('brevo');
+  const [testChannel] = useState<'whatsapp'>('whatsapp');
   const [testTo, setTestTo] = useState('');
   const [testResult, setTestResult] = useState<string>('');
   const [testBusy, setTestBusy] = useState(false);
 
-  // Option B: Per-cafe Sender & Limits modal state
+  // Per-cafe WhatsApp Sender & Quota Limits modal state
   const [senderCafe, setSenderCafe] = useState<{ id: string; name: string; slug: string } | null>(null);
   const [senderForm, setSenderForm] = useState({
-    waMode: 'central' as 'central' | 'dedicated',
+    waMode: 'central' as 'central' | 'embedded_signup' | 'dedicated',
     waWabaId: '',
     waPhoneNumberId: '',
     waDisplayPhone: '',
     waAccessToken: '',
     waTokenHint: '',
-    emailMode: 'central_brevo' as 'central_brevo' | 'dedicated_brevo',
-    emailSender: '',
-    emailSenderName: '',
-    brevoApiKey: '',
-    emailSecretHint: '',
-    waMarketingRemaining: 200,
-    waUtilityRemaining: 300,
-    emailRemaining: 500,
-    smsRemaining: 0,
+    waVerificationStatus: 'not_connected',
+    waQualityRating: 'UNKNOWN',
+    waCreditLineAttached: false,
+    waApiLocked: false,
+    waApiLockReason: '',
+    waMarketingRemaining: 250,
+    waUtilityRemaining: 500,
   });
   const [senderBusy, setSenderBusy] = useState(false);
 
@@ -224,13 +251,14 @@ export const AdminPage: React.FC = () => {
 
   const loadAll = async () => {
     try {
-      const [ov, c, p, pl, l, led] = await Promise.all([
+      const [ov, c, p, pl, l, led, fl] = await Promise.all([
         apiFetch<{ kpis: NonNullable<typeof adminKpis> }>('/api/admin/overview', { scope: 'admin' }),
         apiFetch<{ cafes: AdminCafe[] }>('/api/admin/cafes', { scope: 'admin' }),
         apiFetch<{ payments: AdminPayment[] }>('/api/admin/payments/pending', { scope: 'admin' }),
         apiFetch<{ plans: PlanRow[] }>('/api/admin/plans', { scope: 'admin' }),
         apiFetch<{ messageLogs: MsgLog[]; auditLogs: AuditLog[]; webhookEvents?: typeof webhookEvents }>('/api/admin/logs', { scope: 'admin' }),
         apiFetch<{ entries: typeof ledger }>('/api/admin/ledger', { scope: 'admin' }),
+        apiFetch<{ global: GlobalWaStatus; cafes: FleetCafe[] }>('/api/admin/whatsapp/fleet', { scope: 'admin' }),
       ]);
       setAdminKpis(ov.kpis || null);
       setCafes(c.cafes || []);
@@ -240,6 +268,11 @@ export const AdminPage: React.FC = () => {
       setAuditLogs(l.auditLogs || []);
       setWebhookEvents(l.webhookEvents || []);
       setLedger(led.entries || []);
+      setFleetCafes(fl.cafes || []);
+      if (fl.global) {
+        setGlobalWa(fl.global);
+        setDailyCapInput(String(fl.global.dailyCap));
+      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setToken('admin', null);
@@ -337,7 +370,7 @@ export const AdminPage: React.FC = () => {
     }
   };
 
-  const cafeAction = async (id: string, action: 'suspend' | 'activate' | 'extend_30d') => {
+  const cafeAction = async (id: string, action: 'suspend' | 'activate' | 'extend_30d' | 'lock_api' | 'unlock_api' | 'reset_quota') => {
     try {
       await apiFetch(`/api/admin/cafes/${id}/action`, {
         method: 'POST',
@@ -348,6 +381,21 @@ export const AdminPage: React.FC = () => {
       loadAll();
     } catch (err) {
       flash(err instanceof ApiError ? err.message : 'Action failed.', 'err');
+    }
+  };
+
+  const updateGlobalControls = async (patch: { paused?: boolean; dailyCap?: number }) => {
+    try {
+      const res = await apiFetch<{ global: GlobalWaStatus }>('/api/admin/whatsapp/global-controls', {
+        method: 'POST',
+        scope: 'admin',
+        body: JSON.stringify(patch),
+      });
+      setGlobalWa(res.global);
+      setDailyCapInput(String(res.global.dailyCap));
+      flash(patch.paused !== undefined ? (patch.paused ? 'GLOBAL KILL-SWITCH ENGAGED: all outbound WhatsApp paused.' : 'Global WhatsApp sending resumed.') : 'Global daily WhatsApp cap updated.');
+    } catch (err) {
+      flash(err instanceof ApiError ? err.message : 'Could not update global controls.', 'err');
     }
   };
 
@@ -374,8 +422,7 @@ export const AdminPage: React.FC = () => {
           priceMonthlyInr: Number(row.priceMonthlyInr),
           waMarketingCap: Number(row.waMarketingCap),
           waUtilityCap: Number(row.waUtilityCap),
-          emailCap: Number(row.emailCap),
-          smsCap: Number(row.smsCap),
+          hourlyBurstLimit: Number(row.hourlyBurstLimit || 60),
         }),
       });
       flash(`${row.name} plan caps updated.`);
@@ -413,32 +460,29 @@ export const AdminPage: React.FC = () => {
     setSenderCafe({ id: c.id, name: c.name, slug: c.slug });
     try {
       const res = await apiFetch<{
+        cafe?: { waApiLocked: boolean; waApiLockReason: string };
         channels: {
-          waMode: 'central' | 'dedicated';
+          waMode: 'central' | 'embedded_signup' | 'dedicated';
           waWabaId: string;
           waPhoneNumberId: string;
           waDisplayPhone: string;
           waTokenHint: string;
-          emailMode: 'central_brevo' | 'dedicated_brevo';
-          emailSender: string;
-          emailSenderName: string;
-          emailSecretHint: string;
+          waVerificationStatus: string;
+          waQualityRating: string;
+          waCreditLineAttached: boolean;
         };
         quota: {
           waMarketingRemaining: number;
           waUtilityRemaining: number;
-          emailRemaining: number;
-          smsRemaining: number;
         } | null;
       }>(`/api/admin/cafes/${c.id}/channels`, { scope: 'admin' });
       setSenderForm({
         ...res.channels,
         waAccessToken: '',
-        brevoApiKey: '',
+        waApiLocked: Boolean(res.cafe?.waApiLocked),
+        waApiLockReason: res.cafe?.waApiLockReason || '',
         waMarketingRemaining: res.quota?.waMarketingRemaining ?? 0,
         waUtilityRemaining: res.quota?.waUtilityRemaining ?? 0,
-        emailRemaining: res.quota?.emailRemaining ?? 0,
-        smsRemaining: res.quota?.smsRemaining ?? 0,
       });
     } catch (err) {
       flash(err instanceof ApiError ? err.message : 'Could not load sender settings.', 'err');
@@ -459,17 +503,16 @@ export const AdminPage: React.FC = () => {
           waPhoneNumberId: senderForm.waPhoneNumberId,
           waDisplayPhone: senderForm.waDisplayPhone,
           ...(senderForm.waAccessToken.trim() ? { waAccessToken: senderForm.waAccessToken.trim() } : {}),
-          emailMode: senderForm.emailMode,
-          emailSender: senderForm.emailSender,
-          emailSenderName: senderForm.emailSenderName,
-          ...(senderForm.brevoApiKey.trim() ? { brevoApiKey: senderForm.brevoApiKey.trim() } : {}),
+          waVerificationStatus: senderForm.waVerificationStatus,
+          waQualityRating: senderForm.waQualityRating,
+          waCreditLineAttached: senderForm.waCreditLineAttached,
+          waApiLocked: senderForm.waApiLocked,
+          waApiLockReason: senderForm.waApiLockReason,
           waMarketingRemaining: Number(senderForm.waMarketingRemaining),
           waUtilityRemaining: Number(senderForm.waUtilityRemaining),
-          emailRemaining: Number(senderForm.emailRemaining),
-          smsRemaining: Number(senderForm.smsRemaining),
         }),
       });
-      flash(`Saved dedicated sender & limits for ${senderCafe.name}.`);
+      flash(`Saved WhatsApp sender & limits for ${senderCafe.name}.`);
       setSenderCafe(null);
       loadAll();
     } catch (err) {
@@ -533,7 +576,7 @@ export const AdminPage: React.FC = () => {
     }
   };
 
-  const grantTopupPack = async (packId: 'wa_250' | 'email_2000' | 'sms_500') => {
+  const grantTopupPack = async (packId: 'wa_250' | 'wa_600' | 'wa_util_500') => {
     if (!editCafe) return;
     setEditBusy(true);
     try {
@@ -596,11 +639,12 @@ export const AdminPage: React.FC = () => {
 
           <form onSubmit={handleLogin} className="mt-5 space-y-4">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">Admin email</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#6B6056]">Admin ID</label>
               <input
-                type="email"
+                type="text"
                 className="tb-input"
                 autoComplete="username"
+                placeholder="admin@tableback.in"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -630,6 +674,7 @@ export const AdminPage: React.FC = () => {
 
   const navItems: Array<{ id: AdminTab; label: string; icon: LucideIcon; badge?: number }> = [
     { id: 'cafes', label: 'Cafes', icon: Building2 },
+    { id: 'fleet', label: 'WhatsApp Fleet & Guard', icon: ShieldAlert, badge: adminKpis?.lockedCafesCount || undefined },
     { id: 'payments', label: 'Payments', icon: CreditCard, badge: pendingCount || undefined },
     { id: 'plans', label: 'Plan caps', icon: SlidersHorizontal },
     { id: 'diagnostics', label: 'Diagnostics', icon: Activity },
@@ -944,6 +989,150 @@ export const AdminPage: React.FC = () => {
           </div>
         )}
 
+        {/* WHATSAPP FLEET & 24/7 GUARD */}
+        {tab === 'fleet' && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 className="font-display text-2xl font-semibold">WhatsApp Fleet &amp; 24/7 Guard</h1>
+                <p className="text-xs text-[#6B6056]">
+                  Central kill-switch, platform daily send cap, and per-cafe Meta verification &amp; hard API locks.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => updateGlobalControls({ paused: !globalWa.paused })}
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white transition ${
+                  globalWa.paused ? 'bg-[#2D6A4F] hover:bg-[#24553F]' : 'bg-[#B24334] hover:bg-[#913529]'
+                }`}
+              >
+                {globalWa.paused ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+                {globalWa.paused ? 'Resume All WhatsApp Sending' : 'ENGAGE GLOBAL KILL-SWITCH'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className={`tb-card p-5 ${globalWa.paused ? 'border-[#B24334] bg-[#FAECEA]' : ''}`}>
+                <p className="text-xs text-[#6B6056]">Global Switch</p>
+                <p className={`font-display mt-1 text-2xl font-semibold ${globalWa.paused ? 'text-[#B24334]' : 'text-[#2D6A4F]'}`}>
+                  {globalWa.paused ? 'PAUSED (LOCKED)' : 'LIVE 24/7'}
+                </p>
+              </div>
+              <div className="tb-card p-5">
+                <p className="text-xs text-[#6B6056]">Sent Today vs Daily Cap</p>
+                <p className="font-display tabular-nums mt-1 text-2xl font-semibold text-[#1F1A17]">
+                  {globalWa.sentToday.toLocaleString('en-IN')} / {globalWa.dailyCap.toLocaleString('en-IN')}
+                </p>
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#F3EEE5]">
+                  <div
+                    className={`h-full rounded-full ${globalWa.sentToday >= globalWa.dailyCap ? 'bg-[#B24334]' : 'bg-[#2D6A4F]'}`}
+                    style={{ width: `${Math.min(100, globalWa.dailyCap > 0 ? Math.round((globalWa.sentToday / globalWa.dailyCap) * 100) : 100)}%` }}
+                  />
+                </div>
+              </div>
+              <div className="tb-card flex flex-col justify-between gap-2 p-5">
+                <label className="text-xs text-[#6B6056]">Platform Daily WhatsApp Cap</label>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={1000000}
+                    className="tb-input tabular-nums text-sm"
+                    value={dailyCapInput}
+                    onChange={(e) => setDailyCapInput(e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => updateGlobalControls({ dailyCap: Math.max(0, Number(dailyCapInput) || 0) })}
+                    className="tb-btn-espresso shrink-0 px-4 text-xs"
+                  >
+                    Save
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="tb-card overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[820px] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E6DFD3] bg-[#FAF7F2] text-[#6B6056]">
+                      <th className="px-4 py-3 font-medium">Cafe</th>
+                      <th className="px-3 py-3 font-medium">Mode / Number</th>
+                      <th className="px-3 py-3 font-medium">Meta Verification</th>
+                      <th className="px-3 py-3 font-medium">Mkt Remaining</th>
+                      <th className="px-3 py-3 font-medium">Util Remaining</th>
+                      <th className="px-3 py-3 font-medium">API Guard</th>
+                      <th className="px-4 py-3 text-right font-medium">Controls</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E6DFD3]">
+                    {fleetCafes.map((fc) => (
+                      <tr key={fc.id}>
+                        <td className="px-4 py-3">
+                          <p className="font-semibold text-[#1F1A17]">{fc.name}</p>
+                          <p className="text-[#6B6056]">/q/{fc.slug} · {fc.planTier.toUpperCase()}</p>
+                        </td>
+                        <td className="px-3 py-3">
+                          <p className="font-medium text-[#1F1A17]">{fc.waMode}</p>
+                          <p className="tabular-nums text-[#6B6056]">{fc.waDisplayPhone || 'Shared line'}</p>
+                        </td>
+                        <td className="px-3 py-3">
+                          <span className={`rounded-full px-2 py-0.5 font-semibold ${fc.waVerificationStatus === 'verified' ? 'bg-[#EAF3EE] text-[#2D6A4F]' : 'bg-[#FBF2E6] text-[#B26A27]'}`}>
+                            {fc.waVerificationStatus}
+                          </span>
+                          <span className="ml-1.5 text-[10px] text-[#6B6056]">{fc.waQualityRating}</span>
+                        </td>
+                        <td className="tabular-nums px-3 py-3">
+                          <span className="font-semibold text-[#1F1A17]">{fc.waMarketingRemaining}</span>
+                          <span className="text-[#6B6056]"> / {fc.waMarketingCap}{fc.waMarketingTopup > 0 ? ` (+${fc.waMarketingTopup} topup)` : ''}</span>
+                        </td>
+                        <td className="tabular-nums px-3 py-3">
+                          <span className="font-semibold text-[#1F1A17]">{fc.waUtilityRemaining}</span>
+                          <span className="text-[#6B6056]"> / {fc.waUtilityCap}{fc.waUtilityTopup > 0 ? ` (+${fc.waUtilityTopup} topup)` : ''}</span>
+                        </td>
+                        <td className="px-3 py-3">
+                          {fc.waApiLocked ? (
+                            <span className="rounded-full bg-[#FAECEA] px-2.5 py-0.5 font-semibold text-[#B24334]" title={fc.waApiLockReason || ''}>
+                              LOCKED
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-[#EAF3EE] px-2.5 py-0.5 font-semibold text-[#2D6A4F]">
+                              OPEN
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => cafeAction(fc.id, fc.waApiLocked ? 'unlock_api' : 'lock_api')}
+                              className={`rounded-lg border px-2.5 py-1 font-semibold ${
+                                fc.waApiLocked
+                                  ? 'border-[#2D6A4F]/40 bg-[#EAF3EE] text-[#2D6A4F]'
+                                  : 'border-[#B24334]/40 bg-[#FAECEA] text-[#B24334]'
+                              }`}
+                            >
+                              {fc.waApiLocked ? 'Unlock API' : 'Lock API'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => cafeAction(fc.id, 'reset_quota')}
+                              className="rounded-lg border border-[#E6DFD3] bg-white px-2.5 py-1 font-medium text-[#1F1A17] hover:border-[#B58A42]"
+                            >
+                              Reset Quota
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* PAYMENTS */}
         {tab === 'payments' && (
           <div className="space-y-5">
@@ -1041,10 +1230,9 @@ export const AdminPage: React.FC = () => {
                   {(
                     [
                       ['priceMonthlyInr', 'Monthly price (₹)'],
-                      ['waMarketingCap', 'WA Marketing cap'],
-                      ['waUtilityCap', 'WA Utility cap'],
-                      ['emailCap', 'Brevo Email cap'],
-                      ['smsCap', 'SMS cap'],
+                      ['waMarketingCap', 'WA Campaigns cap'],
+                      ['waUtilityCap', 'WA Pass Receipts cap'],
+                      ['hourlyBurstLimit', 'Hourly Burst Shield (/hr)'],
                     ] as Array<[keyof PlanRow, string]>
                   ).map(([key, label]) => (
                     <label key={key} className="block">
@@ -1099,9 +1287,10 @@ export const AdminPage: React.FC = () => {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {[
                   { label: 'Database', data: health.database },
-                  { label: 'Meta WhatsApp Cloud', data: health.whatsapp },
-                  { label: 'Brevo Email', data: health.brevo },
-                  { label: 'Indian DLT SMS', data: health.sms },
+                  { label: 'Master Meta WA Cloud', data: health.whatsapp },
+                  { label: 'Meta Embedded Signup', data: health.embeddedSignup },
+                  { label: 'Meta Webhook Signature', data: health.webhook },
+                  { label: 'Meta Credit Line', data: health.creditLine },
                   { label: 'Cron Secret', data: health.cron },
                 ].map(({ label, data }) => (
                   <div key={label} className="tb-card p-5">
@@ -1130,23 +1319,20 @@ export const AdminPage: React.FC = () => {
             )}
 
             <form onSubmit={sendDiagnosticTest} className="tb-card space-y-4 p-6">
-              <h2 className="font-display text-lg font-semibold">Live test send</h2>
+              <h2 className="font-display text-lg font-semibold">Live Meta WhatsApp test send</h2>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <PremiumSelect
-                  ariaLabel="Diagnostic channel"
-                  value={testChannel}
-                  onChange={(v) => setTestChannel(v as typeof testChannel)}
-                  options={TEST_CHANNEL_OPTIONS}
-                />
+                <div className="tb-input flex items-center text-sm font-semibold text-[#2D6A4F]">
+                  Meta WhatsApp Cloud
+                </div>
                 <input
-                  className="tb-input"
-                  placeholder={testChannel === 'brevo' ? 'you@domain.com' : '9876543210'}
+                  className="tb-input tabular-nums"
+                  placeholder="10-digit WhatsApp number"
                   value={testTo}
                   onChange={(e) => setTestTo(e.target.value)}
                   required
                 />
                 <button type="submit" disabled={testBusy} className="tb-btn-primary px-5 py-2.5 text-sm">
-                  {testBusy ? 'Sending…' : 'Send real test'}
+                  {testBusy ? 'Sending…' : 'Send real WA test'}
                 </button>
               </div>
               {testResult && (
@@ -1446,9 +1632,9 @@ export const AdminPage: React.FC = () => {
             </button>
 
             <div className="space-y-2 border-t border-[#E6DFD3] pt-4">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#966F2F]">Grant Top-Up Pack</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#966F2F]">Grant WhatsApp Top-Up Pack</p>
               <div className="flex flex-wrap gap-2">
-                {(['wa_250', 'email_2000', 'sms_500'] as const).map((pack) => (
+                {(['wa_250', 'wa_600', 'wa_util_500'] as const).map((pack) => (
                   <button
                     key={pack}
                     type="button"
@@ -1490,25 +1676,25 @@ export const AdminPage: React.FC = () => {
               </button>
             </div>
 
-            {/* Dedicated WhatsApp */}
-            <div className="space-y-2.5">
+            {/* Meta WhatsApp Sender */}
+            <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-sm font-semibold text-[#1F1A17]">WhatsApp sender</span>
-                <div className="w-52 shrink-0">
+                <span className="text-sm font-semibold text-[#1F1A17]">Meta WhatsApp sender</span>
+                <div className="w-56 shrink-0">
                   <PremiumSelect
                     size="sm"
                     ariaLabel="WhatsApp sender mode"
                     value={senderForm.waMode}
-                    onChange={(v) => setSenderForm({ ...senderForm, waMode: v as 'central' | 'dedicated' })}
+                    onChange={(v) => setSenderForm({ ...senderForm, waMode: v as 'central' | 'embedded_signup' | 'dedicated' })}
                     options={WA_MODE_OPTIONS}
                   />
                 </div>
               </div>
-              {senderForm.waMode === 'dedicated' && (
+              {senderForm.waMode !== 'central' && (
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <input className="tb-input text-xs" placeholder="Phone Number ID" value={senderForm.waPhoneNumberId} onChange={(e) => setSenderForm({ ...senderForm, waPhoneNumberId: e.target.value })} />
                   <input className="tb-input text-xs" placeholder="Display Phone (+91...)" value={senderForm.waDisplayPhone} onChange={(e) => setSenderForm({ ...senderForm, waDisplayPhone: e.target.value })} />
-                  <input className="tb-input text-xs" placeholder="WABA ID (optional)" value={senderForm.waWabaId} onChange={(e) => setSenderForm({ ...senderForm, waWabaId: e.target.value })} />
+                  <input className="tb-input text-xs" placeholder="WABA ID" value={senderForm.waWabaId} onChange={(e) => setSenderForm({ ...senderForm, waWabaId: e.target.value })} />
                   <input
                     className="tb-input text-xs"
                     type="password"
@@ -1518,56 +1704,36 @@ export const AdminPage: React.FC = () => {
                   />
                 </div>
               )}
-            </div>
-
-            {/* Dedicated Email */}
-            <div className="space-y-2.5 border-t border-[#E6DFD3] pt-4">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-sm font-semibold text-[#1F1A17]">Email sender (Brevo)</span>
-                <div className="w-52 shrink-0">
-                  <PremiumSelect
-                    size="sm"
-                    ariaLabel="Email sender mode"
-                    value={senderForm.emailMode}
-                    onChange={(v) => setSenderForm({ ...senderForm, emailMode: v as 'central_brevo' | 'dedicated_brevo' })}
-                    options={EMAIL_MODE_OPTIONS}
-                  />
-                </div>
-              </div>
-              {senderForm.emailMode === 'dedicated_brevo' && (
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  <input className="tb-input text-xs" placeholder="Cafe sender name" value={senderForm.emailSenderName} onChange={(e) => setSenderForm({ ...senderForm, emailSenderName: e.target.value })} />
-                  <input className="tb-input text-xs" type="email" placeholder="hello@theircafe.com" value={senderForm.emailSender} onChange={(e) => setSenderForm({ ...senderForm, emailSender: e.target.value })} />
-                  <input
-                    className="tb-input text-xs sm:col-span-2"
-                    type="password"
-                    placeholder={senderForm.emailSecretHint ? `Saved (${senderForm.emailSecretHint})` : 'Brevo API Key for this cafe'}
-                    value={senderForm.brevoApiKey}
-                    onChange={(e) => setSenderForm({ ...senderForm, brevoApiKey: e.target.value })}
-                  />
-                </div>
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[#B24334]">
+                <input
+                  type="checkbox"
+                  checked={senderForm.waApiLocked}
+                  onChange={(e) => setSenderForm({ ...senderForm, waApiLocked: e.target.checked })}
+                  className="h-4 w-4 accent-[#B24334]"
+                />
+                Lock WhatsApp API for this cafe (strict restriction)
+              </label>
+              {senderForm.waApiLocked && (
+                <input
+                  className="tb-input text-xs"
+                  placeholder="Lock reason (e.g. Monthly cap reached)"
+                  value={senderForm.waApiLockReason}
+                  onChange={(e) => setSenderForm({ ...senderForm, waApiLockReason: e.target.value })}
+                />
               )}
             </div>
 
             {/* Custom Remaining Caps */}
             <div className="space-y-2.5 border-t border-[#E6DFD3] pt-4">
-              <span className="text-sm font-semibold text-[#1F1A17]">Remaining message limits</span>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              <span className="text-sm font-semibold text-[#1F1A17]">Remaining WhatsApp limits</span>
+              <div className="grid grid-cols-2 gap-2.5">
                 <label className="block">
-                  <span className="mb-1 block text-[11px] text-[#6B6056]">WA Mkt</span>
+                  <span className="mb-1 block text-[11px] text-[#6B6056]">WA Campaigns</span>
                   <input type="number" className="tb-input tabular-nums text-xs" value={senderForm.waMarketingRemaining} onChange={(e) => setSenderForm({ ...senderForm, waMarketingRemaining: Number(e.target.value) })} />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block text-[11px] text-[#6B6056]">WA Util</span>
+                  <span className="mb-1 block text-[11px] text-[#6B6056]">WA Pass Receipts</span>
                   <input type="number" className="tb-input tabular-nums text-xs" value={senderForm.waUtilityRemaining} onChange={(e) => setSenderForm({ ...senderForm, waUtilityRemaining: Number(e.target.value) })} />
-                </label>
-                <label className="block">
-                  <span className="mb-1 block text-[11px] text-[#6B6056]">Email</span>
-                  <input type="number" className="tb-input tabular-nums text-xs" value={senderForm.emailRemaining} onChange={(e) => setSenderForm({ ...senderForm, emailRemaining: Number(e.target.value) })} />
-                </label>
-                <label className="block">
-                  <span className="mb-1 block text-[11px] text-[#6B6056]">SMS</span>
-                  <input type="number" className="tb-input tabular-nums text-xs" value={senderForm.smsRemaining} onChange={(e) => setSenderForm({ ...senderForm, smsRemaining: Number(e.target.value) })} />
                 </label>
               </div>
             </div>

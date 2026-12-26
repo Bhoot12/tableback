@@ -31,8 +31,6 @@ interface GuestFormConfig {
   requirePhone: boolean;
   showBirthday: boolean;
   requireBirthday: boolean;
-  showEmail: boolean;
-  requireEmail: boolean;
   requirePhoneOtp: boolean;
   showWaJoin: boolean;
   requireWaJoin: boolean;
@@ -53,8 +51,6 @@ const DEFAULT_FORM_CFG: GuestFormConfig = {
   requirePhone: true,
   showBirthday: true,
   requireBirthday: false,
-  showEmail: true,
-  requireEmail: false,
   requirePhoneOtp: true,
   showWaJoin: true,
   requireWaJoin: false,
@@ -105,7 +101,7 @@ interface CafePublic {
 
 interface DeliveryInfo {
   attempted: boolean;
-  channel: 'email' | 'whatsapp' | 'none';
+  channel: 'whatsapp' | 'none';
   status: 'SENT' | 'DELIVERED' | 'FAILED' | 'MISSING_CREDENTIAL' | 'QUOTA_EXHAUSTED' | 'NOT_SENT';
   detail: string;
 }
@@ -235,11 +231,9 @@ export const CustomerPassPage: React.FC = () => {
   const [name, setName] = useState('');
   const [phoneRaw, setPhoneRaw] = useState('');
   const [findPhoneRaw, setFindPhoneRaw] = useState('');
-  const [findEmail, setFindEmail] = useState('');
   const [findName, setFindName] = useState('');
   const [bdayDay, setBdayDay] = useState('');
   const [bdayMonth, setBdayMonth] = useState('');
-  const [email, setEmail] = useState('');
   const [customAnswer, setCustomAnswer] = useState('');
   const [optIn, setOptIn] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -256,10 +250,10 @@ export const CustomerPassPage: React.FC = () => {
   const [joinedWa, setJoinedWa] = useState(false);
   const [waBurstKey, setWaBurstKey] = useState(0);
 
-  // Mobile OTP state
+  // Mobile OTP state (100% WhatsApp Cloud API)
   const [otpSending, setOtpSending] = useState(false);
   const [otpSentForPhone, setOtpSentForPhone] = useState('');
-  const [otpMode, setOtpMode] = useState<'none' | 'sms' | 'whatsapp' | 'email' | 'pending_dlt' | 'failed'>('none');
+  const [otpMode, setOtpMode] = useState<'none' | 'whatsapp' | 'failed'>('none');
   const [otpCode, setOtpCode] = useState('');
   const [otpHint, setOtpHint] = useState('');
   const [otpNote, setOtpNote] = useState('');
@@ -342,37 +336,34 @@ export const CustomerPassPage: React.FC = () => {
   const otpInputRequired =
     formCfg.requirePhoneOtp &&
     otpActiveForCurrentPhone &&
-    (otpMode === 'sms' || otpMode === 'whatsapp' || otpMode === 'email' || Boolean(otpHint));
+    (otpMode === 'whatsapp' || Boolean(otpHint));
 
   const handleSendOtp = async () => {
     setFormError('');
     setOtpNote('');
     if (!phoneValid) {
-      setFormError('Enter a valid 10-digit Indian mobile number first.');
+      setFormError('Enter a valid 10-digit Indian WhatsApp number first.');
       return;
     }
     setOtpSending(true);
     try {
       const res = await apiFetch<{
         ok: boolean;
-        otpMode: 'sms' | 'whatsapp' | 'email' | 'pending_dlt' | 'failed';
+        otpMode: 'whatsapp' | 'failed';
         sandboxOtp?: string;
-        smsError?: string;
       }>(`/api/public/${encodeURIComponent(slug)}/send-otp`, {
         method: 'POST',
-        body: JSON.stringify({ phone: phoneDigits, email: email.trim() }),
+        body: JSON.stringify({ phone: phoneDigits }),
       });
       setOtpSentForPhone(phoneDigits);
       setOtpMode(res.otpMode);
       setOtpHint(res.sandboxOtp || '');
       setOtpCooldown(30);
-      if (res.otpMode === 'sms') setOtpNote('4-digit OTP sent via SMS.');
-      else if (res.otpMode === 'whatsapp') setOtpNote('4-digit OTP sent to your WhatsApp.');
-      else if (res.otpMode === 'email') setOtpNote('4-digit OTP sent to your email.');
+      if (res.otpMode === 'whatsapp') setOtpNote('4-digit OTP sent to your WhatsApp.');
       else if (res.sandboxOtp) setOtpNote(`Dev verification code ready: ${res.sandboxOtp}`);
-      else setOtpNote('Mobile checked — instant pass unlocked (SMS OTP activating soon).');
+      else setOtpNote('WhatsApp number checked — instant pass unlocked.');
     } catch (err) {
-      setFormError(err instanceof ApiError ? err.message : 'Could not send OTP right now.');
+      setFormError(err instanceof ApiError ? err.message : 'Could not send WhatsApp OTP right now.');
     } finally {
       setOtpSending(false);
     }
@@ -508,10 +499,6 @@ export const CustomerPassPage: React.FC = () => {
       setFormError('Please select your birthday day and month.');
       return;
     }
-    if (formCfg.showEmail && formCfg.requireEmail && !email.trim()) {
-      setFormError('Please enter your email address.');
-      return;
-    }
     if (formCfg.customQuestionLabel && formCfg.requireCustomQuestion && !customAnswer.trim()) {
       setFormError(`Please answer: ${formCfg.customQuestionLabel}`);
       return;
@@ -539,11 +526,10 @@ export const CustomerPassPage: React.FC = () => {
         body: JSON.stringify({
           name: formCfg.showName ? name.trim() : '',
           phone: formCfg.showPhone ? phoneDigits : '',
-          email: formCfg.showEmail ? email.trim() : '',
           birthday,
           customAnswer: formCfg.customQuestionLabel ? customAnswer.trim() : '',
           otpCode: formCfg.showPhone && otpActiveForCurrentPhone ? otpCode.trim() : '',
-          deviceKey: !formCfg.showPhone && !formCfg.showEmail ? getOrCreateDeviceKey() : undefined,
+          deviceKey: !formCfg.showPhone ? getOrCreateDeviceKey() : undefined,
           joinedWaChannel:
             cafe?.waCommunityUrl && formCfg.showWaJoin && (formCfg.requireWaJoin || joinedWa)
               ? joinedWa
@@ -574,22 +560,12 @@ export const CustomerPassPage: React.FC = () => {
   const handleFindPass = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
-    const useEmailLookup = !formCfg.showPhone && formCfg.showEmail;
-    let identifier = '';
-    if (useEmailLookup) {
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(findEmail.trim())) {
-        setFormError('Enter your registered email address.');
-        return;
-      }
-      identifier = findEmail.trim().toLowerCase();
-    } else {
-      const digits = findPhoneRaw.replace(/\D/g, '');
-      if (!/^[6-9]\d{9}$/.test(digits)) {
-        setFormError('Enter your 10-digit Indian mobile number starting with 6–9.');
-        return;
-      }
-      identifier = digits;
+    const digits = findPhoneRaw.replace(/\D/g, '');
+    if (!/^[6-9]\d{9}$/.test(digits)) {
+      setFormError('Enter your 10-digit Indian WhatsApp mobile number starting with 6–9.');
+      return;
     }
+    const identifier = digits;
     if (formCfg.showName && findName.trim().length < 2) {
       setFormError('Enter the first name you registered with so we can verify your pass.');
       return;
@@ -655,7 +631,6 @@ export const CustomerPassPage: React.FC = () => {
   const deliveryPositive = delivery?.status === 'SENT' || delivery?.status === 'DELIVERED';
   const deliveryWarn = delivery?.status === 'FAILED' || delivery?.status === 'QUOTA_EXHAUSTED';
   const stampRewardReady = Boolean(pass && pass.stampCardEnabled && pass.stampsCount >= pass.stampTarget);
-  const useEmailFind = !formCfg.showPhone && formCfg.showEmail;
 
   // Compute live connected form buddy mood & warm reaction bubble as guest types
   const firstNameTyped = name.trim().split(/\s+/)[0] || '';
@@ -771,19 +746,6 @@ export const CustomerPassPage: React.FC = () => {
             <div className="ticket-perforation px-6 pb-6 pt-5">
               {/* Toggle: New Guest vs Find My Pass */}
               <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl bg-[#F3EEE5] p-1 text-xs font-semibold">
-                {formCfg.socialUrl && /^https:\/\//i.test(formCfg.socialUrl) && (
-                  <a
-                    href={formCfg.socialUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#B58A42]/40 bg-[#F7F1E3] px-4 py-2.5 text-xs font-semibold text-[#966F2F] transition hover:border-[#B58A42]"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" strokeWidth={1.85} />
-                    {formCfg.socialLabel || `Follow ${cafe.name}`}
-                    <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  </a>
-                )}
-
                 <button
                   type="button"
                   onClick={() => {
@@ -796,19 +758,6 @@ export const CustomerPassPage: React.FC = () => {
                 >
                   New guest
                 </button>
-                {formCfg.socialUrl && /^https:\/\//i.test(formCfg.socialUrl) && (
-                  <a
-                    href={formCfg.socialUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#B58A42]/40 bg-[#F7F1E3] px-4 py-2.5 text-xs font-semibold text-[#966F2F] transition hover:border-[#B58A42]"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" strokeWidth={1.85} />
-                    {formCfg.socialLabel || `Follow ${cafe.name}`}
-                    <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  </a>
-                )}
-
                 <button
                   type="button"
                   onClick={() => {
@@ -833,8 +782,7 @@ export const CustomerPassPage: React.FC = () => {
               {formMode === 'find' ? (
                 <form onSubmit={handleFindPass} className="space-y-4">
                   <p className="text-xs leading-relaxed text-[#6B6056]">
-                    Already claimed a pass at {cafe.name}? Enter your registered{' '}
-                    {useEmailFind ? 'email address' : 'mobile number'} to reopen your QR code and visit stamps.
+                    Already claimed a pass at {cafe.name}? Enter your registered WhatsApp mobile number to reopen your QR code and visit stamps.
                   </p>
                   {formCfg.showName && (
                     <div>
@@ -853,45 +801,27 @@ export const CustomerPassPage: React.FC = () => {
                       />
                     </div>
                   )}
-                  {useEmailFind ? (
-                    <div>
-                      <label htmlFor="find-email" className="mb-1.5 block text-xs font-medium text-[#6B6056]">
-                        Registered email / Gmail
-                      </label>
+                  <div>
+                    <label htmlFor="find-phone" className="mb-1.5 block text-xs font-medium text-[#6B6056]">
+                      Registered WhatsApp number
+                    </label>
+                    <div className="flex items-center rounded-xl border border-[#E6DFD3] bg-white focus-within:border-[#B58A42] focus-within:ring-[3px] focus-within:ring-[#F7F1E3]">
+                      <span className="tabular-nums border-r border-[#E6DFD3] px-3 py-2.5 text-sm font-medium text-[#6B6056]">
+                        +91
+                      </span>
                       <input
-                        id="find-email"
-                        type="email"
-                        autoComplete="email"
-                        className="tb-input"
-                        placeholder="you@gmail.com"
-                        value={findEmail}
-                        onChange={(e) => setFindEmail(e.target.value)}
+                        id="find-phone"
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel-national"
+                        className="tabular-nums w-full bg-transparent px-3 py-2.5 text-[15px] text-[#1F1A17] placeholder:text-[#8E8276] focus:outline-none"
+                        placeholder="10-digit WhatsApp mobile"
+                        value={findPhoneRaw}
+                        onChange={(e) => setFindPhoneRaw(formatIndianMobile(e.target.value))}
                         required
                       />
                     </div>
-                  ) : (
-                    <div>
-                      <label htmlFor="find-phone" className="mb-1.5 block text-xs font-medium text-[#6B6056]">
-                        Registered mobile number
-                      </label>
-                      <div className="flex items-center rounded-xl border border-[#E6DFD3] bg-white focus-within:border-[#B58A42] focus-within:ring-[3px] focus-within:ring-[#F7F1E3]">
-                        <span className="tabular-nums border-r border-[#E6DFD3] px-3 py-2.5 text-sm font-medium text-[#6B6056]">
-                          +91
-                        </span>
-                        <input
-                          id="find-phone"
-                          type="tel"
-                          inputMode="numeric"
-                          autoComplete="tel-national"
-                          className="tabular-nums w-full bg-transparent px-3 py-2.5 text-[15px] text-[#1F1A17] placeholder:text-[#8E8276] focus:outline-none"
-                          placeholder="10-digit mobile number"
-                          value={findPhoneRaw}
-                          onChange={(e) => setFindPhoneRaw(formatIndianMobile(e.target.value))}
-                          required
-                        />
-                      </div>
-                    </div>
-                  )}
+                  </div>
                   <button
                     type="submit"
                     disabled={submitting}
@@ -1041,29 +971,6 @@ export const CustomerPassPage: React.FC = () => {
                           placeholder="Day"
                         />
                       </div>
-                    </div>
-                  )}
-
-                  {formCfg.showEmail && (
-                    <div>
-                      <label htmlFor="guest-email" className="mb-1.5 block text-xs font-medium text-[#6B6056]">
-                        Email / Gmail{' '}
-                        {formCfg.requireEmail ? (
-                          <span className="text-[#B24334]">*</span>
-                        ) : (
-                          <span className="font-normal text-[#8E8276]">(optional, for backup copy)</span>
-                        )}
-                      </label>
-                      <input
-                        id="guest-email"
-                        type="email"
-                        autoComplete="email"
-                        className="tb-input"
-                        placeholder="you@gmail.com"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        required={formCfg.requireEmail}
-                      />
                     </div>
                   )}
 

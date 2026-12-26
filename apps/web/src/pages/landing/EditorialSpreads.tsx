@@ -132,7 +132,7 @@ export const EditorialSpreadsSection: React.FC = () => (
             Birthdays and quiet weeks handled without Meta API bills.
           </h2>
           <p className="mt-4 text-[15px] leading-relaxed text-[#5C534A] sm:text-base">
-            Setting up your own WhatsApp Business API takes weeks and leaves you chasing surprise per-message bills. TableBack bundles official WhatsApp and Brevo email credits right into your flat monthly plan.
+            Setting up your own WhatsApp Business API takes weeks and leaves you chasing surprise per-message bills. TableBack connects your Meta-verified number through official Cloud API and bundles strict monthly WhatsApp credits right into your flat plan.
           </p>
 
           {/* Interactive Live WhatsApp Message Switcher! */}
@@ -216,10 +216,10 @@ const PRODUCT_SCREENS = [
     summary:
       'Opens directly from the phone camera in under two seconds. Includes our wax-sealed envelope reveal, peeking mascot buddy, unique pass code, and animated coffee stamp bar.',
     items: [
-      { label: 'Sign-up fields', value: 'Name, +91 mobile, birthday day & month, optional email' },
+      { label: 'Sign-up fields', value: 'Name, +91 WhatsApp mobile, and birthday day & month' },
       { label: 'Reward formats', value: 'Percentage off, flat ₹ off, free item, or multi-visit stamp card' },
-      { label: 'Delivery confirmation', value: 'Instant WhatsApp pass receipt or browser bookmark' },
-      { label: 'Privacy & consent', value: 'Built-in opt-in toggle plus one-tap unsubscribe link' },
+      { label: 'Delivery confirmation', value: 'Instant Meta WhatsApp pass receipt or browser bookmark' },
+      { label: 'Privacy & consent', value: 'Built-in opt-in toggle plus instant STOP opt-out' },
     ],
     img: '/images/step-qr-standee.jpg',
     imgAlt: 'Brushed brass QR standee beside a perforated loyalty stamp ticket and latte art on cream linen',
@@ -250,7 +250,7 @@ const PRODUCT_SCREENS = [
     items: [
       { label: 'Guest segments', value: 'Birthday month, unused pass, redeemed, 30d+ quiet, opted out' },
       { label: 'QR Standee Studio', value: 'Print-ready branded standees with individual table tracking' },
-      { label: 'Prepaid credit bars', value: 'Live visibility into WhatsApp marketing, utility, and email quotas' },
+      { label: 'Prepaid credit bars', value: 'Live visibility into WhatsApp campaign & receipt limits plus burst shield' },
       { label: 'Billing', value: 'Flat monthly prepaid plans paid via Razorpay or UPI' },
     ],
     img: '/images/studio-video-poster.jpg',
@@ -402,7 +402,7 @@ const COMPARE_ROWS = [
     apps: 'Requires aggregator tablet',
   },
   {
-    criterion: 'WhatsApp & email included',
+    criterion: 'Meta WhatsApp Cloud included',
     tb: true,
     paper: false,
     suites: 'Separate Meta API & credit top-ups',

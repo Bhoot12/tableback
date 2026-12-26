@@ -32,8 +32,10 @@ CREATE TABLE IF NOT EXISTS cafes (
   wa_community_url TEXT,
   guest_form_config_json TEXT,
   selected_festivals_json TEXT NOT NULL DEFAULT '["diwali","holi","new_year"]',
-  auto_fallback_email BOOLEAN NOT NULL DEFAULT true,
-  owner_email TEXT,
+  owner_whatsapp TEXT,
+  wa_api_locked BOOLEAN NOT NULL DEFAULT false,
+  wa_api_lock_reason TEXT,
+  hourly_wa_limit INT NOT NULL DEFAULT 60,
   owner_pin_hash TEXT NOT NULL,
   cashier_pin_hash TEXT NOT NULL,
   owner_pin_version INT NOT NULL DEFAULT 1,
@@ -55,30 +57,27 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 3. DB-Backed Plan Configs (Super-Admin editable)
+-- 3. DB-Backed Plan Configs (Super-Admin editable, WhatsApp-only)
 CREATE TABLE IF NOT EXISTS plan_configs (
   tier TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   price_monthly_inr INT NOT NULL,
   wa_marketing_cap INT NOT NULL DEFAULT 0,
   wa_utility_cap INT NOT NULL DEFAULT 0,
-  email_cap INT NOT NULL DEFAULT 0,
-  sms_cap INT NOT NULL DEFAULT 0,
+  hourly_burst_limit INT NOT NULL DEFAULT 60,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- 4. Tenant Quotas (Centralized Prepaid Balances)
+-- 4. Tenant Quotas (Centralized Prepaid WhatsApp Balances)
 CREATE TABLE IF NOT EXISTS tenant_quotas (
   cafe_id TEXT PRIMARY KEY REFERENCES cafes(id) ON DELETE CASCADE,
   month_key TEXT NOT NULL,
   wa_marketing_remaining INT NOT NULL DEFAULT 0,
   wa_utility_remaining INT NOT NULL DEFAULT 0,
-  email_remaining INT NOT NULL DEFAULT 0,
-  sms_remaining INT NOT NULL DEFAULT 0,
+  wa_marketing_topup_remaining INT NOT NULL DEFAULT 0,
+  wa_utility_topup_remaining INT NOT NULL DEFAULT 0,
   wa_marketing_used INT NOT NULL DEFAULT 0,
   wa_utility_used INT NOT NULL DEFAULT 0,
-  email_used INT NOT NULL DEFAULT 0,
-  sms_used INT NOT NULL DEFAULT 0,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -86,7 +85,7 @@ CREATE TABLE IF NOT EXISTS tenant_quotas (
 CREATE TABLE IF NOT EXISTS credit_ledger (
   id TEXT PRIMARY KEY,
   cafe_id TEXT NOT NULL REFERENCES cafes(id) ON DELETE CASCADE,
-  channel TEXT NOT NULL CHECK (channel IN ('wa_marketing', 'wa_utility', 'email', 'sms')),
+  channel TEXT NOT NULL CHECK (channel IN ('wa_marketing', 'wa_utility')),
   delta INT NOT NULL,
   balance_after INT NOT NULL,
   reason TEXT NOT NULL,
@@ -168,7 +167,7 @@ CREATE TABLE IF NOT EXISTS campaigns (
 CREATE TABLE IF NOT EXISTS message_templates (
   id TEXT PRIMARY KEY,
   cafe_id TEXT REFERENCES cafes(id) ON DELETE CASCADE,
-  channel TEXT NOT NULL CHECK (channel IN ('whatsapp', 'email', 'sms')),
+  channel TEXT NOT NULL CHECK (channel IN ('whatsapp')),
   category TEXT NOT NULL CHECK (category IN ('UTILITY', 'MARKETING')),
   name TEXT NOT NULL,
   provider_template_id TEXT,
@@ -195,13 +194,39 @@ CREATE TABLE IF NOT EXISTS subscriptions (
 -- 12. Webhook Events (Audit + Idempotency)
 CREATE TABLE IF NOT EXISTS webhook_events (
   id TEXT PRIMARY KEY,
-  provider TEXT NOT NULL CHECK (provider IN ('meta', 'brevo', 'razorpay')),
+  provider TEXT NOT NULL CHECK (provider IN ('meta', 'razorpay')),
   event_id TEXT NOT NULL UNIQUE,
   event_type TEXT NOT NULL,
   payload_json TEXT NOT NULL,
   signature_valid BOOLEAN NOT NULL DEFAULT false,
   processed_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 12b. Connected Meta WhatsApp Channels (Embedded Signup / Tech Provider Fleet)
+CREATE TABLE IF NOT EXISTS cafe_channels (
+  cafe_id TEXT PRIMARY KEY REFERENCES cafes(id) ON DELETE CASCADE,
+  wa_mode TEXT NOT NULL DEFAULT 'central',
+  wa_waba_id TEXT,
+  wa_phone_number_id TEXT,
+  wa_display_phone TEXT,
+  wa_token_enc TEXT,
+  wa_token_hint TEXT,
+  wa_verification_status TEXT NOT NULL DEFAULT 'not_connected',
+  wa_quality_rating TEXT NOT NULL DEFAULT 'UNKNOWN',
+  wa_business_id TEXT,
+  wa_credit_line_attached BOOLEAN NOT NULL DEFAULT false,
+  wa_connected_at TIMESTAMPTZ,
+  wa_last_health_check_at TIMESTAMPTZ,
+  wa_last_error TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 12c. Global Platform Controls (24/7 WhatsApp API Kill-Switch & Daily Cap)
+CREATE TABLE IF NOT EXISTS system_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- 13. Audit Logs
@@ -262,7 +287,7 @@ CREATE TABLE IF NOT EXISTS automations (
   bday0_template TEXT NOT NULL,
   winback_enabled BOOLEAN NOT NULL DEFAULT true,
   winback_days INT NOT NULL DEFAULT 30,
-  winback_channel TEXT NOT NULL DEFAULT 'email',
+  winback_channel TEXT NOT NULL DEFAULT 'whatsapp',
   winback_template TEXT NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -309,14 +334,21 @@ CREATE TABLE IF NOT EXISTS security_codes (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- Default Plan Configs (Super-Admin editable)
-INSERT INTO plan_configs (tier, name, price_monthly_inr, wa_marketing_cap, wa_utility_cap, email_cap, sms_cap)
+-- Default Smart WhatsApp-Only Plan Configs (Super-Admin editable)
+INSERT INTO plan_configs (tier, name, price_monthly_inr, wa_marketing_cap, wa_utility_cap, hourly_burst_limit)
 VALUES
-  ('test', 'Test Pass', 5, 10, 10, 20, 0),
-  ('starter', 'Starter', 500, 200, 300, 500, 0),
-  ('growth', 'Growth', 1000, 450, 600, 1500, 0),
-  ('pro', 'Pro', 2000, 1000, 1500, 3000, 0)
+  ('test', 'Test Pass', 5, 15, 25, 30),
+  ('starter', 'Starter', 500, 250, 500, 60),
+  ('growth', 'Growth', 1000, 550, 1200, 150),
+  ('pro', 'Pro', 2000, 1200, 2500, 400)
 ON CONFLICT (tier) DO NOTHING;
+
+-- Default Global 24/7 WhatsApp Guard Settings
+INSERT INTO system_settings (key, value)
+VALUES
+  ('global_wa_paused', '0'),
+  ('global_wa_daily_cap', '10000')
+ON CONFLICT (key) DO NOTHING;
 
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_customers_cafe ON customers(cafe_id);
@@ -325,6 +357,8 @@ CREATE INDEX IF NOT EXISTS idx_qr_passes_cafe ON qr_passes(cafe_id, status);
 CREATE INDEX IF NOT EXISTS idx_redemptions_cafe ON redemptions(cafe_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_message_logs_cafe ON message_logs(cafe_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_message_logs_provider_id ON message_logs(provider_message_id);
+CREATE INDEX IF NOT EXISTS idx_cafe_channels_phone_id ON cafe_channels(wa_phone_number_id);
+CREATE INDEX IF NOT EXISTS idx_cafe_channels_waba_id ON cafe_channels(wa_waba_id);
 CREATE INDEX IF NOT EXISTS idx_credit_ledger_cafe ON credit_ledger(cafe_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_subscriptions_cafe ON subscriptions(cafe_id, status);
 CREATE INDEX IF NOT EXISTS idx_payments_status ON payments(status, created_at);

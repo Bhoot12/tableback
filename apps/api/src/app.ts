@@ -6,6 +6,8 @@ import rateLimit from 'express-rate-limit';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkDatabaseHealth, type AppDb } from './db/client.js';
+import { getEmbeddedSignupPublicConfig, getMetaWaEnv } from './adapters/whatsapp.js';
+import { getGlobalWaStatus } from './services/creditGate.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createPublicRouter } from './routes/public.js';
 import { createCashierRouter } from './routes/cashier.js';
@@ -14,10 +16,31 @@ import { createAdminRouter } from './routes/admin.js';
 import { createWebhooksRouter } from './routes/webhooks.js';
 import { createJobsRouter } from './routes/jobs.js';
 
+let inFlightRequests = 0;
+
+export function getInFlightRequests(): number {
+  return inFlightRequests;
+}
+
 export function createApp(db: AppDb) {
   const app = express();
 
   app.set('trust proxy', 1);
+
+  // Track active in-flight requests for graceful zero-corruption shutdown during updates
+  app.use((_req, res, next) => {
+    inFlightRequests++;
+    let decremented = false;
+    const done = () => {
+      if (!decremented) {
+        decremented = true;
+        inFlightRequests = Math.max(0, inFlightRequests - 1);
+      }
+    };
+    res.on('finish', done);
+    res.on('close', done);
+    next();
+  });
 
   app.use(
     helmet({
@@ -96,15 +119,40 @@ export function createApp(db: AppDb) {
   app.use('/api/public', publicLimiter);
   app.use('/api/cashier/redeem', redeemLimiter);
 
-  // Health endpoints
+  // 24/7 Health & WhatsApp Guard Monitoring endpoints
   const healthHandler = async (_req: express.Request, res: express.Response) => {
     const dbHealth = await checkDatabaseHealth(db);
+    const metaEnv = getMetaWaEnv();
+    const embedded = getEmbeddedSignupPublicConfig();
+    let globalWa = { paused: false, dailyCap: 10000, sentToday: 0 };
+    let connectedCafes = 0;
+    try {
+      globalWa = getGlobalWaStatus(db);
+      const row = db
+        .prepare("SELECT COUNT(*) as c FROM cafe_channels WHERE wa_verification_status = 'verified'")
+        .get() as { c: number } | undefined;
+      connectedCafes = row?.c ?? 0;
+    } catch {
+      // degraded DB handled below
+    }
+
     const status = dbHealth.ok ? 200 : 503;
     res.status(status).json({
       status: dbHealth.ok ? 'ok' : 'degraded',
       service: 'tableback-api',
+      channel: 'meta-whatsapp-cloud-only',
       mode: process.env.NODE_ENV || 'development',
+      uptimeSeconds: Math.round(process.uptime()),
       database: dbHealth,
+      whatsapp: {
+        masterConfigured: metaEnv.missing.length === 0,
+        embeddedSignupReady: embedded.enabled,
+        creditLineConfigured: Boolean(metaEnv.creditLineId),
+        globalPaused: globalWa.paused,
+        sentToday: globalWa.sentToday,
+        dailyCap: globalWa.dailyCap,
+        connectedCafes,
+      },
       timestamp: new Date().toISOString(),
     });
   };

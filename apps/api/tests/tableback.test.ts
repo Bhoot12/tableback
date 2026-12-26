@@ -4,11 +4,16 @@ import request from 'supertest';
 import { createDb, initSchema, type AppDb } from '../src/db/client.js';
 import { seedDatabase } from '../src/db/seed.js';
 import { createApp } from '../src/app.js';
-import { enforceQuotaAndExpiry } from '../src/services/quota.js';
-import { analyzeSmsText } from '../src/services/smsParser.js';
 import { isBirthdayMatch, runAutomationsForCafe } from '../src/services/automations.js';
 import { verifyRazorpaySignature } from '../src/adapters/payments.js';
 import { resetAllLoginLockouts } from '../src/lib/securityHelpers.js';
+import {
+  addTopUpCredits,
+  deductCreditAtomic,
+  ensureTenantQuota,
+  refundCreditAtomic,
+  setSystemSetting,
+} from '../src/services/creditGate.js';
 
 function makeTestApp(): { db: AppDb; app: ReturnType<typeof createApp> } {
   const db = createDb(':memory:');
@@ -43,13 +48,7 @@ describe('TableBack Core Business Invariants', () => {
     expect(otpRes.status).toBe(200);
     const otpCode = otpRes.body.sandboxOtp;
 
-    // Invalid email format blocked
-    const invalidEmail = await request(app)
-      .post('/api/public/brewbean/signup')
-      .send({ name: 'Test Guest', phone: '9876500011', email: 'not-an-email', otpCode, optIn: true });
-    expect(invalidEmail.status).toBe(422);
-
-    // Optional email/birthday allowed for quick mobile signup
+    // Optional birthday allowed for quick WhatsApp mobile signup
     const first = await request(app)
       .post('/api/public/brewbean/signup')
       .send({ name: 'Test Guest', phone: '9876500011', otpCode, optIn: true });
@@ -61,33 +60,37 @@ describe('TableBack Core Business Invariants', () => {
     const otp2 = await request(app).post('/api/public/brewbean/send-otp').send({ phone: '9876500011' });
     const second = await request(app)
       .post('/api/public/brewbean/signup')
-      .send({ name: 'Test Guest Again', phone: '+91 98765 00011', email: 't@example.com', birthday: '1996-05-12', otpCode: otp2.body.sandboxOtp, optIn: true });
+      .send({ name: 'Test Guest Again', phone: '+91 98765 00011', birthday: '1996-05-12', otpCode: otp2.body.sandboxOtp, optIn: true });
     expect(second.status).toBe(200);
     expect(second.body.duplicate).toBe(true);
     expect(second.body.pass.couponCode).toBe(code1);
   });
 
-  it('2. enforces atomic hard quota cap (450/450), top-up unlock, and expiry lock', () => {
-    // Set brewbean (Growth ₹1,000/mo) WA to 449/450
-    db.prepare("UPDATE cafe_quotas SET wa_used = 449, wa_topup = 0 WHERE cafe_id = 'cafe_brewbean'").run();
+  it('2. enforces atomic hard quota cap (550 Growth), auto-lock reason, top-up unlock, and expiry lock', () => {
+    ensureTenantQuota(db, 'cafe_brewbean');
+    db.prepare("UPDATE tenant_quotas SET wa_marketing_remaining = 1, wa_marketing_used = 549, wa_marketing_topup_remaining = 0 WHERE cafe_id = 'cafe_brewbean'").run();
 
-    const ok1 = enforceQuotaAndExpiry(db, { cafeId: 'cafe_brewbean', channel: 'whatsapp', count: 1 });
+    const ok1 = deductCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_marketing', amount: 1, reason: '550th send' });
     expect(ok1.allowed).toBe(true);
-    expect(ok1.remaining).toBe(0);
+    expect(ok1.balanceAfter).toBe(0);
 
-    // 451st blocked cleanly
-    const blocked = enforceQuotaAndExpiry(db, { cafeId: 'cafe_brewbean', channel: 'whatsapp', count: 1 });
+    // 551st blocked cleanly & marks wa_api_lock_reason
+    const blocked = deductCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_marketing', amount: 1, reason: '551st send' });
     expect(blocked.allowed).toBe(false);
-    expect(blocked.code).toBe('CAP_EXCEEDED');
+    expect(blocked.code).toBe('QUOTA_EXHAUSTED');
+    const lockRow = db.prepare("SELECT wa_api_lock_reason FROM cafes WHERE id = 'cafe_brewbean'").get() as { wa_api_lock_reason: string | null };
+    expect(lockRow.wa_api_lock_reason).toMatch(/limit|quota|exhaust/i);
 
     // Add top-up bonus (+250) -> unlocked immediately
-    db.prepare("UPDATE cafe_quotas SET wa_topup = wa_topup + 250 WHERE cafe_id = 'cafe_brewbean'").run();
-    const afterTopup = enforceQuotaAndExpiry(db, { cafeId: 'cafe_brewbean', channel: 'whatsapp', count: 1 });
+    addTopUpCredits(db, 'cafe_brewbean', 'wa_marketing', 250, 'Test top-up');
+    const afterTopup = deductCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_marketing', amount: 1, reason: 'Post top-up send' });
     expect(afterTopup.allowed).toBe(true);
+    const unlockedRow = db.prepare("SELECT wa_api_lock_reason FROM cafes WHERE id = 'cafe_brewbean'").get() as { wa_api_lock_reason: string | null };
+    expect(unlockedRow.wa_api_lock_reason).toBeNull();
 
-    // Expired plan blocks outbound messaging
+    // Expired plan blocks outbound WhatsApp messaging
     db.prepare("UPDATE cafes SET plan_expires_at = '2020-01-01T00:00:00.000Z' WHERE id = 'cafe_brewbean'").run();
-    const expired = enforceQuotaAndExpiry(db, { cafeId: 'cafe_brewbean', channel: 'email', count: 1 });
+    const expired = deductCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_marketing', amount: 1, reason: 'Expired check' });
     expect(expired.allowed).toBe(false);
     expect(expired.code).toBe('PLAN_EXPIRED');
   });
@@ -107,21 +110,49 @@ describe('TableBack Core Business Invariants', () => {
     expect(ananyaRun2.length).toBe(0);
   });
 
-  it('4. calculates SMS GSM-7 (160/153) vs Hindi/Unicode (70/67) credits accurately', () => {
-    const gsm1 = analyzeSmsText('A'.repeat(160));
-    expect(gsm1.encoding).toBe('GSM-7');
-    expect(gsm1.credits).toBe(1);
+  it('4. enforces 24/7 anti-bypass guardrails: global kill-switch, daily cap, per-cafe API lock, hourly burst limit, and rollover preserving top-ups', () => {
+    ensureTenantQuota(db, 'cafe_brewbean');
 
-    const gsm2 = analyzeSmsText('A'.repeat(161));
-    expect(gsm2.credits).toBe(2);
+    // A. Global kill-switch blocks immediately
+    setSystemSetting(db, 'global_wa_paused', '1');
+    const paused = deductCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_marketing', amount: 1, reason: 'Blocked by kill-switch' });
+    expect(paused.allowed).toBe(false);
+    expect(paused.code).toBe('GLOBAL_PAUSED');
+    setSystemSetting(db, 'global_wa_paused', '0');
 
-    const hindi1 = analyzeSmsText('नमस्ते! आपके जन्मदिन पर स्वागत है');
-    expect(hindi1.encoding).toBe('UNICODE');
-    expect(hindi1.credits).toBe(1);
+    // B. Global daily cap blocks when reached
+    setSystemSetting(db, 'global_wa_daily_cap', '0');
+    const dailyCap = deductCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_marketing', amount: 1, reason: 'Blocked by daily cap' });
+    expect(dailyCap.allowed).toBe(false);
+    expect(dailyCap.code).toBe('GLOBAL_DAILY_CAP');
+    setSystemSetting(db, 'global_wa_daily_cap', '10000');
 
-    const hindi2 = analyzeSmsText('नमस्ते '.repeat(12)); // >70 chars
-    expect(hindi2.encoding).toBe('UNICODE');
-    expect(hindi2.credits).toBe(2);
+    // C. Per-cafe API lock blocks outbound calls
+    db.prepare("UPDATE cafes SET wa_api_locked = 1, wa_api_lock_reason = 'Manual review' WHERE id = 'cafe_brewbean'").run();
+    const locked = deductCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_utility', amount: 1, reason: 'Blocked by lock' });
+    expect(locked.allowed).toBe(false);
+    expect(locked.code).toBe('API_RESTRICTED');
+    db.prepare("UPDATE cafes SET wa_api_locked = 0, wa_api_lock_reason = NULL WHERE id = 'cafe_brewbean'").run();
+
+    // D. Rolling 1-hour burst cap enforced (stricter per-cafe limit against recent message_logs)
+    db.prepare("UPDATE cafes SET hourly_wa_limit = 2 WHERE id = 'cafe_brewbean'").run();
+    const nowIso = new Date().toISOString();
+    db.prepare("INSERT INTO message_logs (id, cafe_id, channel, adapter, recipient, body, status, created_at) VALUES ('ml_b1', 'cafe_brewbean', 'wa_utility', 'meta_cloud', '919820415111', 'msg 1', 'SENT', ?)").run(nowIso);
+    db.prepare("INSERT INTO message_logs (id, cafe_id, channel, adapter, recipient, body, status, created_at) VALUES ('ml_b2', 'cafe_brewbean', 'wa_utility', 'meta_cloud', '919820415112', 'msg 2', 'SENT', ?)").run(nowIso);
+    const burst3 = deductCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_utility', amount: 1, reason: 'Burst 3' });
+    expect(burst3.allowed).toBe(false);
+    expect(burst3.code).toBe('HOURLY_RATE_LIMITED');
+    db.prepare("UPDATE cafes SET hourly_wa_limit = 150 WHERE id = 'cafe_brewbean'").run();
+
+    // E. Monthly rollover resets base quota while preserving unused top-up credits
+    db.prepare("UPDATE tenant_quotas SET month_key = '2020-01', wa_marketing_remaining = 5, wa_marketing_used = 545, wa_marketing_topup_remaining = 180 WHERE cafe_id = 'cafe_brewbean'").run();
+    ensureTenantQuota(db, 'cafe_brewbean');
+    const qAfter = db.prepare("SELECT wa_marketing_remaining, wa_marketing_topup_remaining FROM tenant_quotas WHERE cafe_id = 'cafe_brewbean'").get() as {
+      wa_marketing_remaining: number;
+      wa_marketing_topup_remaining: number;
+    };
+    expect(qAfter.wa_marketing_remaining).toBe(550);
+    expect(qAfter.wa_marketing_topup_remaining).toBe(180);
   });
 
   it('5. verifies Razorpay webhook HMAC-SHA256 and approves manual UPI UTR', async () => {
@@ -210,7 +241,6 @@ describe('TableBack Core Business Invariants', () => {
     expect(res.status).toBe(200);
     const json = JSON.stringify(res.body);
     expect(json).not.toContain('EAAG_sandbox_brewbean_9a2f');
-    expect(json).not.toContain('xkeysib-sandbox-brewbean-7c4d');
     expect(res.body.channels.waConnected).toBe(true);
     expect(res.body.channels.waTokenHint).toBe('•••9a2f');
   });
@@ -246,7 +276,7 @@ describe('TableBack Core Business Invariants', () => {
     const ok = await request(app)
       .patch('/api/owner/security/owner-credentials')
       .set('Authorization', `Bearer ${token}`)
-      .send({ verificationCode: code, newOwnerPin: '5678', ownerEmail: 'new@brewandbean.in' });
+      .send({ verificationCode: code, newOwnerPin: '5678', ownerWhatsapp: '9820415123' });
     expect(ok.status).toBe(200);
     expect(ok.body.token).toBeTruthy();
 
@@ -359,11 +389,12 @@ describe('TableBack Core Business Invariants', () => {
   });
 
   it('12. stress-tests 20 burst quota requests when only 5 WA units remain', () => {
-    db.prepare("UPDATE cafe_quotas SET wa_used = 445, wa_topup = 0 WHERE cafe_id = 'cafe_brewbean'").run();
+    ensureTenantQuota(db, 'cafe_brewbean');
+    db.prepare("UPDATE tenant_quotas SET wa_marketing_remaining = 5, wa_marketing_used = 545, wa_marketing_topup_remaining = 0 WHERE cafe_id = 'cafe_brewbean'").run();
     let allowedCount = 0;
     let blockedCount = 0;
     for (let i = 0; i < 20; i++) {
-      const r = enforceQuotaAndExpiry(db, { cafeId: 'cafe_brewbean', channel: 'whatsapp', count: 1 });
+      const r = deductCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_marketing', amount: 1, reason: `Burst ${i}` });
       if (r.allowed) allowedCount++;
       else blockedCount++;
     }
@@ -501,14 +532,12 @@ describe('TableBack Core Business Invariants', () => {
     expect(del.status).toBe(200);
   }, 15000);
 
-  it('15. Phase 2: atomic credit gate deduct/exhaust/refund, SMS honest diagnostics, Meta UTILITY rule, webhook STOP & bounce suppression, Cron auth', async () => {
-    const { deductCreditAtomic, refundCreditAtomic, ensureTenantQuota } = await import('../src/services/creditGate.js');
+  it('15. Phase 2: atomic credit gate deduct/exhaust/refund, Meta UTILITY rule, multi-tenant webhook routing & quality update, removed legacy webhook, Cron auth', async () => {
     const { sendWhatsAppMessage } = await import('../src/adapters/whatsapp.js');
-    const { sendDltSms } = await import('../src/services/sms/index.js');
 
     // A. Atomic prepaid credit deduction, exhaustion & refund
     ensureTenantQuota(db, 'cafe_brewbean');
-    db.prepare("UPDATE tenant_quotas SET wa_marketing_remaining = 1, wa_marketing_used = 0 WHERE cafe_id = 'cafe_brewbean'").run();
+    db.prepare("UPDATE tenant_quotas SET wa_marketing_remaining = 1, wa_marketing_used = 0, wa_marketing_topup_remaining = 0 WHERE cafe_id = 'cafe_brewbean'").run();
     const d1 = deductCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_marketing', amount: 1, reason: 'Test send' });
     expect(d1.allowed).toBe(true);
     expect(d1.balanceAfter).toBe(0);
@@ -521,13 +550,7 @@ describe('TableBack Core Business Invariants', () => {
     const balAfterRefund = refundCreditAtomic(db, { cafeId: 'cafe_brewbean', channel: 'wa_marketing', amount: 1, reason: 'Hard reject refund' });
     expect(balAfterRefund).toBe(1);
 
-    // B. DLT SMS honest MISSING_CREDENTIAL when env vars absent
-    delete process.env.SMS_PROVIDER;
-    const smsRes = await sendDltSms({ to: '9820415723', body: 'Test OTP 1234', kind: 'otp' });
-    expect(smsRes.ok).toBe(false);
-    expect(smsRes.status).toBe('MISSING_CREDENTIAL');
-
-    // C. Meta WhatsApp rejects promo copy inside UTILITY template
+    // B. Meta WhatsApp rejects promo copy inside UTILITY template
     const waPromo = await sendWhatsAppMessage({
       to: '9820415723',
       body: 'Get 20% OFF discount coupon on your next visit!',
@@ -536,15 +559,29 @@ describe('TableBack Core Business Invariants', () => {
     expect(waPromo.ok).toBe(false);
     expect(waPromo.errorCode).toBe('UTILITY_PROMO_REJECTED');
 
-    // D. Meta webhook signature check + STOP auto-suppression
+    // C. Multi-tenant Meta webhook signature check + STOP auto-suppression + phone_number_quality_update
+    db.prepare("UPDATE cafe_channels SET wa_phone_number_id = 'ph_test_brew', wa_waba_id = 'waba_test_brew' WHERE cafe_id = 'cafe_brewbean'").run();
     process.env.META_APP_SECRET = 'test_meta_secret';
     const metaPayload = JSON.stringify({
       entry: [{
-        changes: [{
-          value: {
-            messages: [{ id: 'wamid.1', from: '919845011101', text: { body: 'STOP' } }],
+        id: 'waba_test_brew',
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              metadata: { phone_number_id: 'ph_test_brew' },
+              messages: [{ id: 'wamid.1', from: '919845011101', text: { body: 'STOP' } }],
+            },
           },
-        }],
+          {
+            field: 'phone_number_quality_update',
+            value: {
+              display_phone_number: '+91 98450 00001',
+              event: 'FLAGGED',
+              current_limit: 'TIER_1K',
+            },
+          },
+        ],
       }],
     });
     const cryptoMod = await import('node:crypto');
@@ -560,17 +597,14 @@ describe('TableBack Core Business Invariants', () => {
       .send(metaPayload);
     expect(okMeta.status).toBe(200);
 
-    // E. Brevo hard bounce webhook suppresses email
-    const brevoRes = await request(app).post('/api/webhooks/brevo').send({
-      id: 'b_evt_1',
-      event: 'hard_bounce',
-      email: 'bounced@example.com',
-      'message-id': 'brevo_msg_1',
-      reason: 'Mailbox unavailable',
-    });
-    expect(brevoRes.status).toBe(200);
+    const chAfterQuality = db.prepare("SELECT wa_quality_rating FROM cafe_channels WHERE cafe_id = 'cafe_brewbean'").get() as { wa_quality_rating: string };
+    expect(chAfterQuality.wa_quality_rating).toBe('YELLOW');
 
-    // F. Cron endpoint rejects missing/wrong CRON_SECRET and allows valid secret
+    // D. Legacy email webhook endpoint removed (404)
+    const oldWebhook = await request(app).post('/api/webhooks/brevo').send({ event: 'hard_bounce' });
+    expect(oldWebhook.status).toBe(404);
+
+    // E. Cron endpoint rejects missing/wrong CRON_SECRET and allows valid secret
     process.env.CRON_SECRET = 'super_secret_cron_2026';
     const noCron = await request(app).post('/api/jobs/run-scheduled').send({ dryRun: true });
     expect(noCron.status).toBe(401);
@@ -582,7 +616,7 @@ describe('TableBack Core Business Invariants', () => {
     expect(okCron.status).toBe(200);
     expect(okCron.body.dryRun).toBe(true);
 
-    // G. Admin channel health & editable plan configs
+    // F. Admin channel health & editable smart WhatsApp plan configs
     const adminLogin = await request(app)
       .post('/api/auth/admin-login')
       .send({ email: 'admin@tableback.in', password: process.env.ADMIN_PASSWORD || 'TableBackAdmin@2026' });
@@ -591,7 +625,12 @@ describe('TableBack Core Business Invariants', () => {
     const chHealth = await request(app).get('/api/admin/channels/health').set('Authorization', `Bearer ${adminToken}`);
     expect(chHealth.status).toBe(200);
     expect(chHealth.body.database.status).toBe('PASS');
-    expect(chHealth.body.sms.status).toBe('MISSING_CREDENTIAL');
+    expect(chHealth.body.whatsapp).toBeTruthy();
+    expect(chHealth.body.embeddedSignup).toBeTruthy();
+    expect(chHealth.body.webhook).toBeTruthy();
+    expect(chHealth.body.creditLine).toBeTruthy();
+    expect(chHealth.body.brevo).toBeUndefined();
+    expect(chHealth.body.sms).toBeUndefined();
 
     const plansRes = await request(app).get('/api/admin/plans').set('Authorization', `Bearer ${adminToken}`);
     expect(plansRes.status).toBe(200);
@@ -604,11 +643,11 @@ describe('TableBack Core Business Invariants', () => {
     const updPlan = await request(app)
       .put('/api/admin/plans/starter')
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ waMarketingCap: 220 });
+      .send({ waMarketingCap: 260 });
     expect(updPlan.status).toBe(200);
-    expect(updPlan.body.plan.waMarketingCap).toBe(220);
+    expect(updPlan.body.plan.waMarketingCap).toBe(260);
 
-    // H. /healthz returns 200 OK
+    // G. /healthz returns 200 OK
     const hz = await request(app).get('/healthz');
     expect(hz.status).toBe(200);
     expect(hz.body.status).toBe('ok');
@@ -651,9 +690,10 @@ describe('TableBack Core Business Invariants', () => {
     expect(pubCafe.body.cafe.coverImageUrl).toBe(sampleCover);
 
     // Signup creates qr_pass and redeeming marks qr_passes status='redeemed'
+    const otp16 = await request(app).post('/api/public/brewbean/send-otp').send({ phone: '9820415889' });
     const signup = await request(app)
       .post('/api/public/brewbean/signup')
-      .send({ name: 'Kavita Rao', phone: '9820415889', optIn: true });
+      .send({ name: 'Kavita Rao', phone: '9820415889', otpCode: otp16.body.sandboxOtp, optIn: true });
     expect(signup.status).toBe(201);
     const code = signup.body.pass.couponCode;
 
@@ -707,9 +747,10 @@ describe('TableBack Core Business Invariants', () => {
 
     // Guest signs up
     const phone = '9820415991';
+    const otp17 = await request(app).post('/api/public/brewbean/send-otp').send({ phone });
     const signup = await request(app)
       .post('/api/public/brewbean/signup')
-      .send({ name: 'Rohan Desai', phone, optIn: true });
+      .send({ name: 'Rohan Desai', phone, otpCode: otp17.body.sandboxOtp, optIn: true });
     expect(signup.status).toBe(201);
     const code = signup.body.pass.couponCode;
 
@@ -892,7 +933,7 @@ describe('TableBack Core Business Invariants', () => {
     expect(newCashier.status).toBe(200);
   });
 
-  it('19. enforces owner-configurable guest claim card fields, WhatsApp join requirement, custom answer CSV export & smart OTP cascade', async () => {
+  it('19. enforces owner-configurable WhatsApp-only guest claim card fields, WhatsApp join requirement, custom answer CSV export & OTP', async () => {
     const ownerLogin = await request(app)
       .post('/api/auth/cafe-login')
       .send({ slug: 'brewbean', role: 'owner', pin: '1234' });
@@ -901,8 +942,6 @@ describe('TableBack Core Business Invariants', () => {
     const customCfg = {
       showBirthday: true,
       requireBirthday: true,
-      showEmail: true,
-      requireEmail: true,
       requirePhoneOtp: true,
       showWaJoin: true,
       requireWaJoin: true,
@@ -925,7 +964,6 @@ describe('TableBack Core Business Invariants', () => {
     const pubCafe = await request(app).get('/api/public/brewbean');
     expect(pubCafe.status).toBe(200);
     expect(pubCafe.body.cafe.guestFormConfig.requireBirthday).toBe(true);
-    expect(pubCafe.body.cafe.guestFormConfig.requireEmail).toBe(true);
     expect(pubCafe.body.cafe.guestFormConfig.requireWaJoin).toBe(true);
     expect(pubCafe.body.cafe.guestFormConfig.customQuestionLabel).toBe('Favorite coffee?');
 
@@ -933,35 +971,28 @@ describe('TableBack Core Business Invariants', () => {
     // Missing birthday -> 422
     const noBday = await request(app)
       .post('/api/public/brewbean/signup')
-      .send({ name: 'Meera Iyer', phone, email: 'meera@gmail.com', customAnswer: 'Flat white', joinedWaChannel: true, optIn: true });
+      .send({ name: 'Meera Iyer', phone, customAnswer: 'Flat white', joinedWaChannel: true, optIn: true });
     expect(noBday.status).toBe(422);
     expect(noBday.body.error.code).toBe('BIRTHDAY_REQUIRED');
-
-    // Missing email -> 422
-    const noEmail = await request(app)
-      .post('/api/public/brewbean/signup')
-      .send({ name: 'Meera Iyer', phone, birthday: '05-14', customAnswer: 'Flat white', joinedWaChannel: true, optIn: true });
-    expect(noEmail.status).toBe(422);
-    expect(noEmail.body.error.code).toBe('EMAIL_REQUIRED');
 
     // Missing custom answer -> 422
     const noCustom = await request(app)
       .post('/api/public/brewbean/signup')
-      .send({ name: 'Meera Iyer', phone, birthday: '05-14', email: 'meera@gmail.com', joinedWaChannel: true, optIn: true });
+      .send({ name: 'Meera Iyer', phone, birthday: '05-14', joinedWaChannel: true, optIn: true });
     expect(noCustom.status).toBe(422);
     expect(noCustom.body.error.code).toBe('CUSTOM_ANSWER_REQUIRED');
 
     // Missing WhatsApp join -> 422
     const noWa = await request(app)
       .post('/api/public/brewbean/signup')
-      .send({ name: 'Meera Iyer', phone, birthday: '05-14', email: 'meera@gmail.com', customAnswer: 'Flat white', optIn: true });
+      .send({ name: 'Meera Iyer', phone, birthday: '05-14', customAnswer: 'Flat white', optIn: true });
     expect(noWa.status).toBe(422);
     expect(noWa.body.error.code).toBe('WA_JOIN_REQUIRED');
 
-    // Request OTP (supports optional email fallback parameter)
+    // Request OTP
     const otpRes = await request(app)
       .post('/api/public/brewbean/send-otp')
-      .send({ phone, email: 'meera@gmail.com' });
+      .send({ phone });
     expect(otpRes.status).toBe(200);
     expect(otpRes.body.sandboxOtp).toMatch(/^\d{4}$/);
 
@@ -972,7 +1003,6 @@ describe('TableBack Core Business Invariants', () => {
         name: 'Meera Iyer',
         phone,
         birthday: '05-14',
-        email: 'meera@gmail.com',
         customAnswer: 'Iced Pour-Over',
         otpCode: otpRes.body.sandboxOtp,
         joinedWaChannel: true,
@@ -1087,13 +1117,27 @@ describe('TableBack Core Business Invariants', () => {
     const xssCampaign = await request(app)
       .post('/api/owner/campaigns/send')
       .set('Authorization', `Bearer ${newOwnerToken}`)
-      .send({ title: 'XSS Test', channel: 'email', body: 'Hello {{name}}!', imageUrl: 'javascript:alert(1)' });
+      .send({ title: 'XSS Test', channel: 'whatsapp', body: 'Hello {{name}}!', imageUrl: 'javascript:alert(1)' });
     expect(xssCampaign.status).toBe(422);
 
+    // Reject removed legacy channels
+    const badEmailCmp = await request(app)
+      .post('/api/owner/campaigns/send')
+      .set('Authorization', `Bearer ${newOwnerToken}`)
+      .send({ title: 'Legacy', channel: 'email', body: 'Hello {{name}}!' });
+    expect(badEmailCmp.status).toBe(422);
+
+    const badSmsCmp = await request(app)
+      .post('/api/owner/campaigns/send')
+      .set('Authorization', `Bearer ${newOwnerToken}`)
+      .send({ title: 'Legacy', channel: 'sms', body: 'Hello {{name}}!' });
+    expect(badSmsCmp.status).toBe(422);
+
     // G. CSV formula injection neutralized
+    const otp20 = await request(app).post('/api/public/brewbean/send-otp').send({ phone: '9820415777' });
     const formulaGuest = await request(app)
       .post('/api/public/brewbean/signup')
-      .send({ name: '=CMD|calc!A0', phone: '9820415777', optIn: true });
+      .send({ name: '=CMD|calc!A0', phone: '9820415777', otpCode: otp20.body.sandboxOtp, optIn: true });
     expect(formulaGuest.status).toBe(201);
 
     const csvOut = await request(app)
@@ -1157,7 +1201,11 @@ describe('TableBack Core Business Invariants', () => {
     const wrongName = await request(app).get('/api/public/brewbean/pass/9820415661?name=Intruder');
     expect(wrongName.status).toBe(403);
 
-    // Stranger attempting signup with Nikhil's phone & wrong name is blocked (cannot steal code)
+    // Stranger attempting signup with Nikhil's phone & wrong name is blocked (cannot steal code even without OTP)
+    await request(app)
+      .patch('/api/owner/offers')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ discountType: 'percent', discountValue: 15, guestFormConfig: { requirePhoneOtp: false } });
     const strangerDup = await request(app)
       .post('/api/public/brewbean/signup')
       .send({ name: 'Random Thief', phone: '9820415661', optIn: true });
@@ -1301,15 +1349,11 @@ describe('TableBack Core Business Invariants', () => {
     expect(Array.isArray(logs.body.webhookEvents)).toBe(true);
   });
 
-  it('23. supports fully customizable guest QR modes (Phone-only, Gmail-only, WhatsApp-only), offer themes, and blocks empty/XSS configs', async () => {
+  it('23. supports WhatsApp-only guest QR modes (Phone-only, WhatsApp-Join-only), offer themes, and rejects legacy channels', async () => {
     const ownerLogin = await request(app)
       .post('/api/auth/cafe-login')
       .send({ slug: 'brewbean', role: 'owner', pin: '1234' });
     const ownerToken = ownerLogin.body.token;
-    const cashierLogin = await request(app)
-      .post('/api/auth/cafe-login')
-      .send({ slug: 'brewbean', role: 'cashier', pin: '0000' });
-    const cashierToken = cashierLogin.body.token;
 
     // A. Empty guest form (nothing enabled) rejected
     const emptyCfg = await request(app)
@@ -1323,8 +1367,6 @@ describe('TableBack Core Business Invariants', () => {
           requireName: false,
           showPhone: false,
           requirePhone: false,
-          showEmail: false,
-          requireEmail: false,
           showBirthday: false,
           requireBirthday: false,
           requirePhoneOtp: false,
@@ -1350,7 +1392,7 @@ describe('TableBack Core Business Invariants', () => {
       });
     expect(badSocial.status).toBe(422);
 
-    // C. Phone-Only Mode (no name/email/birthday required)
+    // C. Phone-Only Mode (no name/birthday required)
     const phoneOnlySave = await request(app)
       .patch('/api/owner/offers')
       .set('Authorization', `Bearer ${ownerToken}`)
@@ -1365,8 +1407,6 @@ describe('TableBack Core Business Invariants', () => {
           requirePhone: true,
           showBirthday: false,
           requireBirthday: false,
-          showEmail: false,
-          requireEmail: false,
           requirePhoneOtp: false,
           showWaJoin: false,
           requireWaJoin: false,
@@ -1390,51 +1430,12 @@ describe('TableBack Core Business Invariants', () => {
     expect(phoneOnlySignup.status).toBe(201);
     expect(phoneOnlySignup.body.pass.couponCode).toMatch(/^BRW-/);
 
-    // D. Gmail / Email-Only Mode (no phone asked!)
-    const emailOnlySave = await request(app)
-      .patch('/api/owner/offers')
+    // D. Automations reject removed email/sms channels
+    const badAuto = await request(app)
+      .patch('/api/owner/automations')
       .set('Authorization', `Bearer ${ownerToken}`)
-      .send({
-        discountType: 'percent',
-        discountValue: 15,
-        guestFormConfig: {
-          showName: false,
-          requireName: false,
-          showPhone: false,
-          requirePhone: false,
-          requirePhoneOtp: false,
-          showBirthday: false,
-          requireBirthday: false,
-          showEmail: true,
-          requireEmail: true,
-          showWaJoin: false,
-          requireWaJoin: false,
-          passTheme: 'midnight_vip',
-        },
-      });
-    expect(emailOnlySave.status).toBe(200);
-
-    const emailSignup = await request(app)
-      .post('/api/public/brewbean/signup')
-      .send({ email: 'ananya.coffee@gmail.com', optIn: true });
-    expect(emailSignup.status).toBe(201);
-    const emailCode = emailSignup.body.pass.couponCode;
-
-    // Duplicate email returns existing pass (no farming!)
-    const emailDup = await request(app)
-      .post('/api/public/brewbean/signup')
-      .send({ email: 'ANANYA.COFFEE@gmail.com', optIn: true });
-    expect(emailDup.status).toBe(200);
-    expect(emailDup.body.duplicate).toBe(true);
-    expect(emailDup.body.pass.couponCode).toBe(emailCode);
-
-    // Cashier can look up by email and sees masked email instead of synthetic phone
-    const cashierEmailLookup = await request(app)
-      .get('/api/cashier/lookup/ananya.coffee@gmail.com')
-      .set('Authorization', `Bearer ${cashierToken}`);
-    expect(cashierEmailLookup.status).toBe(200);
-    expect(cashierEmailLookup.body.coupon.code).toBe(emailCode);
-    expect(cashierEmailLookup.body.coupon.phoneMasked).toBe('an***@gmail.com');
+      .send({ welcomeChannel: 'email' });
+    expect(badAuto.status).toBe(422);
 
     // E. WhatsApp Channel Join Only Mode (zero typing, 1-tap join, device-deduped!)
     const waOnlySave = await request(app)
@@ -1452,8 +1453,6 @@ describe('TableBack Core Business Invariants', () => {
           requirePhoneOtp: false,
           showBirthday: false,
           requireBirthday: false,
-          showEmail: false,
-          requireEmail: false,
           showWaJoin: true,
           requireWaJoin: true,
           passTheme: 'matcha_fresh',
@@ -1479,5 +1478,51 @@ describe('TableBack Core Business Invariants', () => {
     expect(waJoin2.status).toBe(200);
     expect(waJoin2.body.duplicate).toBe(true);
     expect(waJoin2.body.pass.couponCode).toBe(waJoin1.body.pass.couponCode);
+  });
+
+  it('24. exposes owner WhatsApp status/disconnect and admin WhatsApp fleet & global kill-switch controls', async () => {
+    const ownerLogin = await request(app)
+      .post('/api/auth/cafe-login')
+      .send({ slug: 'brewbean', role: 'owner', pin: '1234' });
+    const ownerToken = ownerLogin.body.token;
+
+    const waStatus = await request(app)
+      .get('/api/owner/whatsapp/status')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(waStatus.status).toBe(200);
+    expect(waStatus.body.embeddedSignup).toBeTruthy();
+
+    const disc = await request(app)
+      .post('/api/owner/whatsapp/disconnect')
+      .set('Authorization', `Bearer ${ownerToken}`);
+    expect(disc.status).toBe(200);
+    expect(disc.body.mode).toBe('central');
+
+    const adminLogin = await request(app)
+      .post('/api/auth/admin-login')
+      .send({ email: 'admin@tableback.in', password: process.env.ADMIN_PASSWORD || 'TableBackAdmin@2026' });
+    const adminToken = adminLogin.body.token;
+
+    const fleet = await request(app)
+      .get('/api/admin/whatsapp/fleet')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(fleet.status).toBe(200);
+    expect(Array.isArray(fleet.body.cafes)).toBe(true);
+    expect(fleet.body.global).toBeTruthy();
+
+    const pause = await request(app)
+      .post('/api/admin/whatsapp/global-controls')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ paused: true, dailyCap: 5000 });
+    expect(pause.status).toBe(200);
+    expect(pause.body.global.paused).toBe(true);
+    expect(pause.body.global.dailyCap).toBe(5000);
+
+    const resume = await request(app)
+      .post('/api/admin/whatsapp/global-controls')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ paused: false });
+    expect(resume.status).toBe(200);
+    expect(resume.body.global.paused).toBe(false);
   });
 });

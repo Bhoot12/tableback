@@ -637,10 +637,10 @@ export const OwnerSettingsAndBillingTab: React.FC<{
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [outbox, setOutbox] = useState<OutboxRow[]>([]);
   const [upiId, setUpiId] = useState('tableback@upi');
-  const [selectedTier, setSelectedTier] = useState<'test' | 'starter' | 'growth' | 'pro'>('growth');
+  const [selectedTier, setSelectedTier] = useState<'free_survival' | 'test' | 'starter' | 'growth' | 'pro'>('growth');
   const [months, setMonths] = useState<1 | 3>(1);
   const [checkoutKind, setCheckoutKind] = useState<'plan' | 'topup'>('plan');
-  const [selectedTopup, setSelectedTopup] = useState<'wa_250' | 'wa_600' | 'wa_util_500'>('wa_250');
+  const [selectedTopup, setSelectedTopup] = useState<'wa_25' | 'wa_75' | 'wa_370' | 'wa_740' | 'wa_250' | 'wa_600' | 'wa_util_500'>('wa_370');
   const [utr, setUtr] = useState('');
   const [billingBusy, setBillingBusy] = useState(false);
 
@@ -931,16 +931,17 @@ export const OwnerSettingsAndBillingTab: React.FC<{
   };
 
   // Billing calculations
-  const mainPlans = plans.filter((p) => p.tier !== 'test');
+  const mainPlans = plans.filter((p) => p.tier !== 'test' && p.tier !== 'free_survival');
   const testPlan = plans.find((p) => p.tier === 'test');
   const activePlan = plans.find((p) => p.tier === selectedTier);
   const activeTopup = topups.find((t) => t.id === selectedTopup);
   const baseAmt =
     checkoutKind === 'plan'
-      ? (activePlan?.priceMonthlyInr || 1499) * months
-      : activeTopup?.priceInr || 549;
-  const setupFee = checkoutKind === 'plan' && months < 3 && selectedTier !== 'test' ? 750 : 0;
-  const totalInr = baseAmt + setupFee;
+      ? (activePlan?.priceMonthlyInr || 499) * months
+      : activeTopup?.priceInr || 500;
+  // V4.3: ₹0 setup fee everywhere!
+  const setupFee = 0;
+  const totalInr = baseAmt;
 
   const triggerRazorpay = async () => {
     setBillingBusy(true);
@@ -1143,9 +1144,12 @@ export const OwnerSettingsAndBillingTab: React.FC<{
               <p className="mb-1.5 text-[11px] font-medium text-[#465850]">Or pick a clean starter photo:</p>
               <div className="grid grid-cols-3 gap-2">
                 {[
-                  { label: 'Espresso Bar', url: '/images/hero-cafe-bg.jpg' },
-                  { label: 'QR Counter', url: '/images/step-qr-scan.jpg' },
-                  { label: 'Warm Studio', url: '/images/step-salon-retail.jpg' },
+                  { label: 'Cafe Bar', url: '/images/v4-vertical-cafe.jpg' },
+                  { label: 'QR Standee', url: '/images/v4-step-qr-scan.jpg' },
+                  { label: 'Sweets Shop', url: '/images/v4-vertical-sweets.jpg' },
+                  { label: 'Gym Desk', url: '/images/v4-vertical-gym.jpg' },
+                  { label: 'Festive Banner', url: '/images/v4-offer-festive-banner.jpg' },
+                  { label: 'Salon Studio', url: '/images/v4-vertical-salon.jpg' },
                 ].map((preset) => (
                   <button
                     key={preset.url}
@@ -1677,7 +1681,7 @@ export const OwnerSettingsAndBillingTab: React.FC<{
                         }`}
                       >
                         <Sparkles className="h-3.5 w-3.5 text-[#D94F2A]" strokeWidth={1.75} />
-                        3 months (₹750 setup waived)
+                        3 months (prepaid, ₹0 setup)
                       </button>
                     </div>
                   )}

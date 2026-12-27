@@ -1,5 +1,6 @@
 import type { AppDb } from '../db/client.js';
 import { interpolateTemplate } from '../lib/template.js';
+import { isGloballySuppressed } from '../lib/suppression.js';
 import { sendGuardedWhatsApp } from './whatsappGateway.js';
 
 export function getISTParts(date = new Date()): { year: number; month: number; day: number } {
@@ -143,6 +144,7 @@ export async function runAutomationsForCafe(
   }> = [];
 
   for (const c of customers) {
+    if (isGloballySuppressed(db, c.phone)) continue;
     if (auto.bday0_enabled && isBirthdayMatch(c.birthday, refDate) && c.last_bday0_year !== currentYear) {
       candidates.push({ customer: c, type: 'BDAY_0', template: auto.bday0_template, headerImageUrl: auto.bday0_image_url });
     }

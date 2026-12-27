@@ -26,7 +26,7 @@ import {
 import { VerticalTickerStrip } from './landing/CreativeWidgets';
 
 interface PlanRow {
-  tier: 'test' | 'starter' | 'growth' | 'pro';
+  tier: 'free_survival' | 'test' | 'starter' | 'growth' | 'pro';
   name: string;
   priceMonthlyInr: number;
   waMarketingCap: number;
@@ -35,15 +35,15 @@ interface PlanRow {
 }
 
 const FALLBACK_TIERS: PlanRow[] = [
-  { tier: 'starter', name: 'Starter', priceMonthlyInr: 699, waMarketingCap: 50, waUtilityCap: 100, hourlyBurstLimit: 40 },
-  { tier: 'growth', name: 'Growth', priceMonthlyInr: 1499, waMarketingCap: 150, waUtilityCap: 250, hourlyBurstLimit: 100 },
-  { tier: 'pro', name: 'Pro', priceMonthlyInr: 2999, waMarketingCap: 350, waUtilityCap: 550, hourlyBurstLimit: 250 },
+  { tier: 'starter', name: 'Starter', priceMonthlyInr: 499, waMarketingCap: 50, waUtilityCap: 0, hourlyBurstLimit: 60 },
+  { tier: 'growth', name: 'Growth', priceMonthlyInr: 999, waMarketingCap: 100, waUtilityCap: 0, hourlyBurstLimit: 120 },
+  { tier: 'pro', name: 'Pro', priceMonthlyInr: 1999, waMarketingCap: 250, waUtilityCap: 0, hourlyBurstLimit: 250 },
 ];
 
 const PLAN_FIT: Record<string, string> = {
-  starter: 'Independent salons, coffee bars, bakeries, and boutique studios under 25 scans a day.',
-  growth: 'Busy restaurants, multi-chair salons, spas, and clinics handling 25 to 60 scans a day.',
-  pro: 'High-volume venues, clinics, fitness studios, and retail stores above 60 scans a day.',
+  starter: 'Small cafes, chai stalls, sweets & snacks shops, salons, and boutiques.',
+  growth: 'Busy restaurants, gyms, multi-chair salons, spas, and clinics wanting own Meta number.',
+  pro: 'High-volume venues, fitness studios, and multi-counter shops needing staff analytics.',
 };
 
 const NAV_LINKS = [
@@ -74,6 +74,7 @@ export const LandingPage: React.FC = () => {
   const [authModal, setAuthModal] = useState<'none' | 'signup' | 'login'>('none');
   const [businessName, setBusinessName] = useState('');
   const [city, setCity] = useState('');
+  const [verticalType, setVerticalType] = useState<'cafe' | 'sweets_snacks' | 'gym' | 'corner_shop' | 'salon' | 'generic'>('cafe');
   const [ownerPin, setOwnerPin] = useState('');
   const [cashierPin, setCashierPin] = useState('');
   const [offerTitle, setOfferTitle] = useState('20% off your next visit');
@@ -102,7 +103,7 @@ export const LandingPage: React.FC = () => {
     setPlansLoading(true);
     apiFetch<{ plans: PlanRow[] }>('/api/public/plans')
       .then((res) => {
-        const filtered = (res.plans || []).filter((p) => p.tier !== 'test');
+        const filtered = (res.plans || []).filter((p) => p.tier !== 'test' && p.tier !== 'free_survival');
         setPlans(filtered.length > 0 ? filtered : FALLBACK_TIERS);
       })
       .catch(() => {
@@ -151,9 +152,10 @@ export const LandingPage: React.FC = () => {
           body: JSON.stringify({
             name: businessName.trim(),
             city: city.trim(),
+            verticalType,
             ownerPin,
             cashierPin,
-            welcomeOfferTitle: offerTitle.trim() || '20% off your next visit',
+            welcomeOfferTitle: offerTitle.trim() || undefined,
             waCommunityUrl: waLink.trim() || undefined,
           }),
         }
@@ -325,15 +327,33 @@ export const LandingPage: React.FC = () => {
                   id="plans-heading"
                   className="font-editorial mt-2 text-3xl font-extrabold leading-[1.08] text-[#0D241C] sm:text-[46px]"
                 >
-                  Flat pricing. Pay via Razorpay or UPI.
+                  ₹0 Setup Fee. Start free, pay manually via UPI only when you stay.
                 </h2>
                 <p className="mt-3 text-[15px] leading-relaxed text-[#465850]">
-                  Every plan includes unlimited QR scans, unlimited WhatsApp Community and Channel growth (₹0/msg forever), 3-second Counter Mode, the Android counter APK, and bundled Meta WhatsApp Cloud credits for 1-to-1 birthdays, receipts, and win-backs.
+                  Zero AutoPay traps. Every plan stops burning paid WhatsApp messages on QR pass receipts — guests get an instant ₹0 browser pass + free WhatsApp Channel invite. Paid credits only fire for birthdays, win-backs, and bulk offers you pick.
                 </p>
               </div>
-              <p className="text-[13px] font-medium text-[#465850] md:text-right">
-                Switch plans or pause anytime
+              <p className="text-[13px] font-semibold text-[#146C43] md:text-right">
+                14-Day ₹0 Live Pilot · ₹0 Survival Tier
               </p>
+            </div>
+
+            <div className="mt-8 flex flex-col items-start justify-between gap-4 rounded-2xl border border-[#146C43]/30 bg-[#E8F6EE]/90 p-5 sm:flex-row sm:items-center">
+              <div>
+                <p className="text-sm font-bold text-[#0D241C]">
+                  Zero spare cash today? Start on our <span className="text-[#146C43]">₹0 Survival Tier</span> or 14-Day ₹0 Live Counter Pilot.
+                </p>
+                <p className="mt-1 text-xs text-[#2F4139]">
+                  Up to 250 active browser reward passes &amp; stamp cards, Chrome Web Counter Mode, and WhatsApp Channel links at ₹0/month. No card, no AutoPay, keep your guest list forever.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openSignup}
+                className="shrink-0 rounded-xl bg-[#0D241C] px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-[#14372B]"
+              >
+                Start ₹0 pilot
+              </button>
             </div>
 
             {plansLoading ? (
@@ -382,36 +402,32 @@ export const LandingPage: React.FC = () => {
 
                         <dl className="mt-7 divide-y divide-[#EEF1EC] border-t border-[#D7DDD5] text-sm">
                           <div className="flex items-center justify-between py-3">
-                            <dt className="text-[#465850]">Total WhatsApp msgs</dt>
-                            <dd className="tabular-nums font-bold text-[#146C43]">
-                              {(plan.waMarketingCap + plan.waUtilityCap).toLocaleString('en-IN')} / mo
-                            </dd>
+                            <dt className="text-[#465850]">Setup fee</dt>
+                            <dd className="tabular-nums font-bold text-[#146C43]">₹0</dd>
                           </div>
                           <div className="flex items-center justify-between py-3">
-                            <dt className="text-[#465850]">Campaigns</dt>
-                            <dd className="tabular-nums font-semibold text-[#0D241C]">
+                            <dt className="text-[#465850]">QR scans &amp; browser passes</dt>
+                            <dd className="font-semibold text-[#146C43]">Unlimited (₹0)</dd>
+                          </div>
+                          <div className="flex items-center justify-between py-3">
+                            <dt className="text-[#465850]">Auto birthday/win-back credits</dt>
+                            <dd className="tabular-nums font-bold text-[#0D241C]">
                               {plan.waMarketingCap.toLocaleString('en-IN')} / mo
                             </dd>
                           </div>
                           <div className="flex items-center justify-between py-3">
-                            <dt className="text-[#465850]">Pass receipts</dt>
-                            <dd className="tabular-nums font-semibold text-[#0D241C]">
-                              {plan.waUtilityCap.toLocaleString('en-IN')} / mo
-                            </dd>
-                          </div>
-                          <div className="flex items-center justify-between py-3">
-                            <dt className="text-[#465850]">Hourly burst limit</dt>
+                            <dt className="text-[#465850]">Hourly burst shield</dt>
                             <dd className="tabular-nums font-semibold text-[#465850]">
                               {burstLimit.toLocaleString('en-IN')} / hr
                             </dd>
                           </div>
                           <div className="flex items-center justify-between py-3">
-                            <dt className="text-[#465850]">WhatsApp Community growth</dt>
-                            <dd className="font-semibold text-[#146C43]">Unlimited (₹0/msg)</dd>
+                            <dt className="text-[#465850]">WhatsApp Channel growth</dt>
+                            <dd className="font-semibold text-[#146C43]">₹0 / msg*</dd>
                           </div>
                           <div className="flex items-center justify-between py-3">
-                            <dt className="text-[#465850]">Meta Cloud setup</dt>
-                            <dd className="font-semibold text-[#146C43]">Included</dd>
+                            <dt className="text-[#465850]">Billing mode</dt>
+                            <dd className="font-semibold text-[#0D241C]">Manual UPI (No AutoPay)</dd>
                           </div>
                         </dl>
                       </div>
@@ -431,9 +447,16 @@ export const LandingPage: React.FC = () => {
               </div>
             )}
 
-            <p className="mt-8 border-t border-[#D7DDD5] pt-5 text-[13px] text-[#465850]">
-              Your WhatsApp Community and Channel stay unlimited and free forever (₹0/msg). Bundled Meta Cloud credits pause strictly at your monthly cap with zero overage bills. Need more 1-to-1 sends? Add instant top-ups anytime: +250 Campaigns (₹549), +600 Campaigns (₹1,199), or +500 Pass Receipts (₹249).
-            </p>
+            <div className="mt-8 grid grid-cols-1 gap-4 border-t border-[#D7DDD5] pt-6 text-[13px] text-[#465850] md:grid-cols-2">
+              <p>
+                <strong className="text-[#0D241C]">Unlimited Bulk Broadcasts (Wallet or Direct Meta):</strong>{' '}
+                Load a non-expiring Prepaid WhatsApp Wallet at <strong>₹1.35/marketing msg</strong> (start with <strong>25 exact VIPs for ₹33.75</strong> via Selective Customer Picker, ₹500 = 370 msgs, ₹1,000 = 740 msgs), or connect your own Meta payment method on Growth/Pro.
+              </p>
+              <p>
+                <strong className="text-[#0D241C]">2-Layer Risk Reversal:</strong>{' '}
+                7-Day Clean Exit refund (minus actual consumed Meta msgs &amp; gateway fee) + 30-Day Total-Flop Shield (free Month 2 if under 2 coded win-back/birthday visits). *WhatsApp Channel/Community is ₹0/msg under Meta&rsquo;s current policy. Applicable GST shown cleanly at checkout.
+              </p>
+            </div>
           </div>
         </section>
 
@@ -536,6 +559,23 @@ export const LandingPage: React.FC = () => {
                     onChange={setCity}
                     required
                   />
+                </div>
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-[#465850]">
+                    Business type
+                  </label>
+                  <select
+                    className="home-input"
+                    value={verticalType}
+                    onChange={(e) => setVerticalType(e.target.value as typeof verticalType)}
+                  >
+                    <option value="cafe">Cafe / Chai / Bakery</option>
+                    <option value="sweets_snacks">Sweets, Namkeen &amp; Snacks</option>
+                    <option value="gym">Gym / Fitness Studio</option>
+                    <option value="corner_shop">Small Shop / Corner Store</option>
+                    <option value="salon">Salon / Spa / Clinic</option>
+                    <option value="generic">Other Local Business</option>
+                  </select>
                 </div>
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-[#465850]">

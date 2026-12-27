@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppDb } from '../db/client.js';
 import { apiError, requireRole } from '../lib/auth.js';
 import { newId } from '../lib/crypto.js';
+import { resolveVerticalPreset } from '../lib/verticals.js';
 
 export function computeDiscount(
   billAmount: number,
@@ -208,16 +209,22 @@ export function createCashierRouter(db: AppDb): Router {
   router.get('/me', (req, res) => {
     const cafeId = req.session!.cafeId!;
     const cafe = db
-      .prepare('SELECT id, slug, name, city, plan_status as planStatus, accent_color as accentColor, logo_initials as logoInitials, logo_url as logoUrl, stamp_card_enabled as stampCardEnabled, stamp_target as stampTarget, stamp_reward as stampReward FROM cafes WHERE id = ?')
+      .prepare('SELECT id, slug, name, city, plan_status as planStatus, accent_color as accentColor, logo_initials as logoInitials, logo_url as logoUrl, stamp_card_enabled as stampCardEnabled, stamp_target as stampTarget, stamp_reward as stampReward, vertical_type as verticalType FROM cafes WHERE id = ?')
       .get(cafeId) as Record<string, unknown> | undefined;
     if (!cafe) {
-      apiError(res, 404, 'CAFE_NOT_FOUND', 'Cafe not found');
+      apiError(res, 404, 'CAFE_NOT_FOUND', 'Business not found');
       return;
     }
+    const vPreset = resolveVerticalPreset(cafe.verticalType as string | null);
     res.json({
       cafe: {
         ...cafe,
         stampCardEnabled: cafe.stampCardEnabled === 1,
+        verticalType: vPreset.verticalType,
+        billPresets: vPreset.billPresets,
+        memberLabel: vPreset.memberLabel,
+        unitLabel: vPreset.unitLabel,
+        counterDefaultMode: vPreset.counterDefaultMode,
       },
     });
   });
@@ -302,10 +309,14 @@ export function createCashierRouter(db: AppDb): Router {
       .prepare('SELECT COUNT(*) as cnt, COALESCE(SUM(bill_amount), 0) as total FROM redemptions WHERE cafe_id = ? AND created_at >= ?')
       .get(cafeId, todayIso) as { cnt: number; total: number } | undefined;
 
+    const isCashier = req.session!.role === 'cashier';
     res.json({
       todayCount: agg ? agg.cnt : 0,
-      todayCollectedInr: agg ? agg.total : 0,
-      items: rows,
+      // Security: NEVER leak revenue totals to Staff PIN cashier sessions
+      ...(isCashier ? {} : { todayCollectedInr: agg ? agg.total : 0 }),
+      items: isCashier
+        ? rows.map(({ billAmount: _omit, ...rest }) => ({ ...rest, billAmount: 0 }))
+        : rows,
     });
   });
 
@@ -365,6 +376,7 @@ export function createCashierRouter(db: AppDb): Router {
         isBonusVoucher: !resolved.isPrimaryCoupon,
         customerName: customer.name,
         phoneMasked: formatMaskedContact(customer.phone),
+        phoneLast4: customer.phone.startsWith('wa_') ? 'WA' : customer.phone.slice(-4),
         businessName: cafe?.name || '',
         offerTitle: cafe?.welcome_offer_title || 'Welcome offer',
         discountType: cafe?.offer_discount_type || 'percent',
@@ -389,10 +401,20 @@ export function createCashierRouter(db: AppDb): Router {
 
   router.post('/redeem', (req, res) => {
     const cafeId = req.session!.cafeId!;
+    const idemHeader = typeof req.headers['idempotency-key'] === 'string' ? req.headers['idempotency-key'].trim() : '';
+    if (idemHeader) {
+      const cached = db
+        .prepare('SELECT response_json FROM cashier_idempotency WHERE key = ? AND cafe_id = ?')
+        .get(`redeem:${idemHeader}`, cafeId) as { response_json: string } | undefined;
+      if (cached) {
+        res.json({ ...JSON.parse(cached.response_json), idempotentReplay: true });
+        return;
+      }
+    }
     const parsed = z
       .object({
         code: z.string().trim().min(4).max(200),
-        billAmount: z.number().min(0).max(500000),
+        billAmount: z.number().min(0).max(500000).optional().default(0),
         addStamp: z.boolean().default(true),
       })
       .safeParse(req.body);
@@ -501,19 +523,26 @@ export function createCashierRouter(db: AppDb): Router {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `).run(newId('red'), cafeId, customer.id, code, calc.netPayable, stampInc, req.session!.role, now);
 
-      db.exec('COMMIT');
-      res.json({
+      const payload = {
         ok: true,
         redemption: {
           code,
           customerName: customer.name,
+          phoneLast4: customer.phone.startsWith('wa_') ? 'WA' : customer.phone.slice(-4),
           billAmount: calc.netPayable,
           originalBill: Math.round(parsed.data.billAmount),
           discountAmount: calc.discountAmount,
           newStampCount: customer.stamps_count + stampInc,
           redeemedAt: now,
         },
-      });
+      };
+      if (idemHeader) {
+        db.prepare(
+          'INSERT OR IGNORE INTO cashier_idempotency (key, cafe_id, response_json, created_at) VALUES (?, ?, ?, ?)'
+        ).run(`redeem:${idemHeader}`, cafeId, JSON.stringify(payload), now);
+      }
+      db.exec('COMMIT');
+      res.json(payload);
     } catch (err) {
       try {
         db.exec('ROLLBACK');
@@ -527,10 +556,20 @@ export function createCashierRouter(db: AppDb): Router {
   // Allow staff/owner to add a repeat visit stamp atomically with full audit log + anti-farming cooldown
   router.post('/stamp', (req, res) => {
     const cafeId = req.session!.cafeId!;
+    const idemHeader = typeof req.headers['idempotency-key'] === 'string' ? req.headers['idempotency-key'].trim() : '';
+    if (idemHeader) {
+      const cached = db
+        .prepare('SELECT response_json FROM cashier_idempotency WHERE key = ? AND cafe_id = ?')
+        .get(`stamp:${idemHeader}`, cafeId) as { response_json: string } | undefined;
+      if (cached) {
+        res.json({ ...JSON.parse(cached.response_json), idempotentReplay: true });
+        return;
+      }
+    }
     const parsed = z
       .object({
         code: z.string().trim().min(4).max(200),
-        billAmount: z.number().min(0).max(500000).default(0),
+        billAmount: z.number().min(0).max(500000).optional().default(0),
       })
       .safeParse(req.body);
     if (!parsed.success) {
@@ -608,8 +647,20 @@ export function createCashierRouter(db: AppDb): Router {
         VALUES (?, ?, ?, ?, ?, 1, ?, ?)
       `).run(newId('red'), cafeId, customer.id, `${code}-STAMP`, safeBill, req.session!.role, nowIso);
 
+      const payload = {
+        ok: true,
+        customerName: customer.name,
+        phoneLast4: customer.phone.startsWith('wa_') ? 'WA' : customer.phone.slice(-4),
+        newStampCount: customer.stamps_count + 1,
+        billAmount: safeBill,
+      };
+      if (idemHeader) {
+        db.prepare(
+          'INSERT OR IGNORE INTO cashier_idempotency (key, cafe_id, response_json, created_at) VALUES (?, ?, ?, ?)'
+        ).run(`stamp:${idemHeader}`, cafeId, JSON.stringify(payload), nowIso);
+      }
       db.exec('COMMIT');
-      res.json({ ok: true, customerName: customer.name, newStampCount: customer.stamps_count + 1, billAmount: safeBill });
+      res.json(payload);
     } catch (err) {
       try {
         db.exec('ROLLBACK');

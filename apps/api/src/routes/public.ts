@@ -5,6 +5,8 @@ import type { AppDb } from '../db/client.js';
 import { apiError } from '../lib/auth.js';
 import { newId } from '../lib/crypto.js';
 import { parseGuestFormConfig } from '../lib/guestForm.js';
+import { hmacPhone, recordGlobalSuppression } from '../lib/suppression.js';
+import { resolveVerticalPreset } from '../lib/verticals.js';
 import {
   isValidBirthdayString,
   mintUniquePassCode,
@@ -100,6 +102,20 @@ export function createPublicRouter(db: AppDb): Router {
     res.json({ plans: publicPlans });
   });
 
+  // Public HTTPS media endpoint so Meta WhatsApp Cloud API reliably fetches uploaded offer/birthday photos
+  router.get('/media/:id', (req, res) => {
+    const row = db
+      .prepare('SELECT mime_type, data FROM uploaded_media WHERE id = ?')
+      .get(req.params.id) as { mime_type: string; data: Uint8Array } | undefined;
+    if (!row) {
+      apiError(res, 404, 'MEDIA_NOT_FOUND', 'Image not found');
+      return;
+    }
+    res.setHeader('Content-Type', row.mime_type || 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.send(Buffer.from(row.data));
+  });
+
   router.post('/:slug/send-otp', async (req, res) => {
     const slug = req.params.slug.toLowerCase();
     const cafe = db
@@ -180,13 +196,13 @@ export function createPublicRouter(db: AppDb): Router {
                welcome_offer_title, welcome_offer_desc, offer_min_bill, offer_valid_days, offer_audience,
                plan_status, plan_expires_at,
                stamp_card_enabled, stamp_target, stamp_reward, wa_community_url, guest_form_config_json,
-               standee_theme
+               standee_theme, vertical_type, wa_link_kind
         FROM cafes WHERE slug = ?
       `)
       .get(slug) as Record<string, unknown> | undefined;
 
     if (!cafe) {
-      apiError(res, 404, 'CAFE_NOT_FOUND', 'Cafe page not found');
+      apiError(res, 404, 'CAFE_NOT_FOUND', 'Business rewards page not found');
       return;
     }
 
@@ -202,6 +218,11 @@ export function createPublicRouter(db: AppDb): Router {
       | undefined;
     const isExpired =
       cafe.plan_status !== 'active' || new Date(cafe.plan_expires_at as string).getTime() < Date.now();
+    const vPreset = resolveVerticalPreset(cafe.vertical_type as string | null);
+    const waUrl = (cafe.wa_community_url as string | null) || null;
+    const waLinkKind =
+      (cafe.wa_link_kind as string | null) ||
+      (waUrl?.includes('chat.whatsapp.com') ? 'group' : 'channel');
 
     res.json({
       cafe: {
@@ -221,7 +242,13 @@ export function createPublicRouter(db: AppDb): Router {
         stampCardEnabled: cafe.stamp_card_enabled === 1,
         stampTarget: cafe.stamp_target,
         stampReward: cafe.stamp_reward,
-        waCommunityUrl: cafe.wa_community_url,
+        waCommunityUrl: waUrl,
+        waLinkKind,
+        verticalType: vPreset.verticalType,
+        verticalLabel: vPreset.verticalLabel,
+        memberLabel: vPreset.memberLabel,
+        unitLabel: vPreset.unitLabel,
+        defaultLocale: vPreset.defaultLocale,
         guestFormConfig: parseGuestFormConfig(cafe.guest_form_config_json as string | null | undefined),
         standeeTheme: (cafe.standee_theme as string) || 'cute_crew',
         otpDeliveryAvailable: hasLiveWhatsAppOtpProvider(channels),
@@ -243,9 +270,8 @@ export function createPublicRouter(db: AppDb): Router {
         otpCode: z.string().trim().optional().or(z.literal('')),
         deviceKey: z.string().trim().max(120).optional().or(z.literal('')),
         joinedWaChannel: z.boolean().optional(),
-        optIn: z.literal(true, {
-          errorMap: () => ({ message: 'Please agree to receive your reward pass on WhatsApp' }),
-        }),
+        marketingOptIn: z.boolean().optional(),
+        optIn: z.boolean().optional(),
       })
       .safeParse(req.body);
 
@@ -481,13 +507,18 @@ export function createPublicRouter(db: AppDb): Router {
     const unsubToken = newId('unsub');
     const cleanBday = parsed.data.birthday || null;
     const cleanCustomAnswer = parsed.data.customAnswer ? parsed.data.customAnswer.trim() : null;
+    // Unbundled DPDP Act 2023 consent: marketing opt-in defaults strictly to FALSE unless explicitly ticked
+    const marketingOptIn =
+      parsed.data.marketingOptIn !== undefined
+        ? Boolean(parsed.data.marketingOptIn)
+        : Boolean(parsed.data.optIn === true);
 
     db.prepare(`
       INSERT INTO customers (
         id, cafe_id, name, phone, email, birthday, custom_answer, table_code,
-        opt_in, opt_in_at, unsubscribe_token, coupon_code, stamps_count,
+        opt_in, opt_in_at, marketing_opt_in, marketing_opt_in_at, unsubscribe_token, coupon_code, stamps_count,
         total_visits, total_spend, last_visit_at, created_at
-      ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, 1, ?, ?, ?, 1, 1, 0, ?, ?)
+      ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?, ?)
     `).run(
       customerId,
       cafe.id,
@@ -496,7 +527,10 @@ export function createPublicRouter(db: AppDb): Router {
       cleanBday,
       cleanCustomAnswer,
       parsed.data.tableCode?.toUpperCase() || null,
-      now,
+      marketingOptIn ? 1 : 0,
+      marketingOptIn ? now : null,
+      marketingOptIn ? 1 : 0,
+      marketingOptIn ? now : null,
       unsubToken,
       couponCode,
       now,
@@ -510,56 +544,14 @@ export function createPublicRouter(db: AppDb): Router {
       VALUES (?, ?, ?, ?, 'active', ?, ?)
     `).run(newId('pass'), cafe.id, customerId, couponCode, passExpiresAt, now);
 
-    // Send instant welcome pass receipt strictly via Meta WhatsApp Cloud API (UTILITY template)
-    const auto = db.prepare('SELECT welcome_enabled FROM automations WHERE cafe_id = ?').get(cafe.id) as
-      | { welcome_enabled: number }
-      | undefined;
-
-    let delivery: {
-      attempted: boolean;
-      channel: 'whatsapp' | 'none';
-      status: 'SENT' | 'DELIVERED' | 'FAILED' | 'MISSING_CREDENTIAL' | 'QUOTA_EXHAUSTED' | 'NOT_SENT';
-      detail: string;
-    } = {
+    // Gate 2: ZERO paid Meta WhatsApp messages on QR pass scans!
+    // Guests receive their live ₹0 browser pass instantly with 1-tap Save Pass photo + free WhatsApp Channel invite.
+    const delivery = {
       attempted: false,
-      channel: 'none',
-      status: 'NOT_SENT',
-      detail: 'Saved below — screenshot anytime',
+      channel: 'none' as const,
+      status: 'NOT_SENT' as const,
+      detail: 'Instant browser pass ready — Save Pass photo anytime',
     };
-
-    if (auto?.welcome_enabled && hasRealPhone) {
-      const firstName = finalName.split(' ')[0];
-      const receiptBody = `Hi ${firstName}, your ${cafe.name} pass code ${couponCode} is ready to show at billing.`;
-      const waRes = await sendGuardedWhatsApp(db, {
-        cafeId: cafe.id,
-        customerId,
-        automationType: 'WELCOME',
-        to: phone,
-        body: receiptBody,
-        category: 'UTILITY',
-        bodyParams: [firstName, cafe.name, couponCode],
-      });
-
-      if (waRes.blocked) {
-        delivery = {
-          attempted: false,
-          channel: 'none',
-          status: 'QUOTA_EXHAUSTED',
-          detail: 'Saved below — screenshot anytime',
-        };
-      } else {
-        delivery = {
-          attempted: true,
-          channel: 'whatsapp',
-          status: waRes.ok ? 'SENT' : waRes.status === 'MISSING_CREDENTIAL' ? 'MISSING_CREDENTIAL' : 'FAILED',
-          detail: waRes.ok
-            ? 'Sent to WhatsApp'
-            : waRes.status === 'MISSING_CREDENTIAL'
-              ? 'Saved below — screenshot anytime'
-              : 'WhatsApp delayed — saved below',
-        };
-      }
-    }
 
     res.status(201).json({
       duplicate: false,
@@ -689,23 +681,131 @@ export function createPublicRouter(db: AppDb): Router {
     });
   });
 
+  // Optional post-pass birthday save (authorized by signed passToken)
+  router.patch('/:slug/pass/:phone/birthday', (req, res) => {
+    const slug = req.params.slug.toLowerCase();
+    const birthday = typeof req.body?.birthday === 'string' ? req.body.birthday.trim() : '';
+    const passToken = typeof req.body?.passToken === 'string' ? req.body.passToken.trim() : '';
+    if (!isValidBirthdayString(birthday)) {
+      apiError(res, 422, 'INVALID_BIRTHDAY', 'Select a valid birthday day and month.');
+      return;
+    }
+    const cafe = db.prepare('SELECT id FROM cafes WHERE slug = ?').get(slug) as { id: string } | undefined;
+    if (!cafe) {
+      apiError(res, 404, 'CAFE_NOT_FOUND', 'Business not found');
+      return;
+    }
+    const phone = normalizeIndianPhone(decodeURIComponent(req.params.phone || ''));
+    const customer = db
+      .prepare('SELECT id, phone, coupon_code FROM customers WHERE cafe_id = ? AND phone = ?')
+      .get(cafe.id, phone) as { id: string; phone: string; coupon_code: string } | undefined;
+    if (!customer || !verifyPassToken(cafe.id, customer.phone, customer.coupon_code, passToken)) {
+      apiError(res, 401, 'UNAUTHORIZED', 'Pass verification required to update birthday.');
+      return;
+    }
+    db.prepare('UPDATE customers SET birthday = ? WHERE id = ? AND cafe_id = ?').run(birthday, customer.id, cafe.id);
+    res.json({ ok: true, birthday });
+  });
+
+  // Zero-mutation GET for unsubscribe metadata (safe for email/WhatsApp link scanners!)
+  router.get('/:slug/unsubscribe', (req, res) => {
+    const slug = req.params.slug.toLowerCase();
+    const cafe = db.prepare('SELECT slug, name, vertical_type FROM cafes WHERE slug = ?').get(slug) as
+      | { slug: string; name: string; vertical_type: string | null }
+      | undefined;
+    if (!cafe) {
+      apiError(res, 404, 'CAFE_NOT_FOUND', 'Business not found');
+      return;
+    }
+    const vPreset = resolveVerticalPreset(cafe.vertical_type);
+    res.json({
+      ok: true,
+      businessName: cafe.name,
+      verticalLabel: vPreset.verticalLabel,
+      hasToken: Boolean(typeof req.query.token === 'string' && req.query.token.length > 0),
+    });
+  });
+
   router.post('/:slug/unsubscribe', (req, res) => {
     const slug = req.params.slug.toLowerCase();
     const token = typeof req.body?.token === 'string' ? req.body.token : '';
+    const scope = req.body?.scope === 'all' ? 'all' : 'shop';
     const cafe = db.prepare('SELECT id, name FROM cafes WHERE slug = ?').get(slug) as { id: string; name: string } | undefined;
     if (!cafe || !token) {
       apiError(res, 400, 'INVALID_REQUEST', 'Invalid unsubscribe link');
       return;
     }
-    const now = new Date().toISOString();
-    const info = db
-      .prepare('UPDATE customers SET opt_in = 0, unsubscribed_at = ?, wa_suppressed_at = ? WHERE cafe_id = ? AND unsubscribe_token = ?')
-      .run(now, now, cafe.id, token);
-    if (info.changes === 0) {
+    const customer = db
+      .prepare('SELECT id, phone FROM customers WHERE cafe_id = ? AND unsubscribe_token = ?')
+      .get(cafe.id, token) as { id: string; phone: string } | undefined;
+    if (!customer) {
       apiError(res, 404, 'TOKEN_NOT_FOUND', 'Unsubscribe link not found or already used');
       return;
     }
-    res.json({ ok: true, message: `You have been unsubscribed from ${cafe.name} WhatsApp messages.` });
+    const now = new Date().toISOString();
+    if (scope === 'all') {
+      recordGlobalSuppression(db, customer.phone);
+      db.prepare('UPDATE customers SET opt_in = 0, marketing_opt_in = 0, unsubscribed_at = ?, wa_suppressed_at = ? WHERE phone = ?').run(
+        now,
+        now,
+        customer.phone
+      );
+      res.json({
+        ok: true,
+        scope: 'all',
+        message: 'You have been globally opted out of promotional WhatsApp messages across all TableBack merchants.',
+      });
+      return;
+    }
+    db.prepare(
+      'UPDATE customers SET opt_in = 0, marketing_opt_in = 0, unsubscribed_at = ?, wa_suppressed_at = ? WHERE id = ? AND cafe_id = ?'
+    ).run(now, now, customer.id, cafe.id);
+    res.json({ ok: true, scope: 'shop', message: `You have been unsubscribed from ${cafe.name} WhatsApp messages.` });
+  });
+
+  // DPDP Act 2023 Data Principal Request (erasure / correction / export)
+  router.post('/:slug/data-request', (req, res) => {
+    const slug = req.params.slug.toLowerCase();
+    const parsed = z
+      .object({
+        phone: z.string().trim().min(10).max(20),
+        requestType: z.enum(['erasure', 'correction', 'access', 'withdraw_consent']).default('erasure'),
+        note: z.string().trim().max(400).optional().or(z.literal('')),
+      })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      apiError(res, 422, 'VALIDATION_ERROR', 'Enter a valid 10-digit mobile number and request type.');
+      return;
+    }
+    const cafe = db.prepare('SELECT id, name FROM cafes WHERE slug = ?').get(slug) as { id: string; name: string } | undefined;
+    if (!cafe) {
+      apiError(res, 404, 'CAFE_NOT_FOUND', 'Business not found');
+      return;
+    }
+    const phone = normalizeIndianPhone(parsed.data.phone);
+    if (!/^[6-9]\d{9}$/.test(phone)) {
+      apiError(res, 422, 'INVALID_PHONE', 'Enter a valid 10-digit Indian mobile number.');
+      return;
+    }
+    const phoneHmac = hmacPhone(phone);
+    const now = new Date().toISOString();
+    const reqId = newId('dreq');
+    db.prepare(
+      'INSERT INTO data_requests (id, cafe_id, phone_hmac, request_type, note, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run(reqId, cafe.id, phoneHmac, parsed.data.requestType, parsed.data.note || null, 'received', now);
+
+    // Immediately stop promotional messages on withdrawal or erasure requests
+    if (parsed.data.requestType === 'withdraw_consent' || parsed.data.requestType === 'erasure') {
+      db.prepare(
+        'UPDATE customers SET opt_in = 0, marketing_opt_in = 0, unsubscribed_at = ?, wa_suppressed_at = ? WHERE cafe_id = ? AND phone = ?'
+      ).run(now, now, cafe.id, phone);
+    }
+
+    res.status(201).json({
+      ok: true,
+      requestId: reqId,
+      message: `Request recorded for ${cafe.name}. Any promotional messages have been paused immediately.`,
+    });
   });
 
   return router;

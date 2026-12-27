@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { OtpMode } from './verticals.js';
 
 export type PassThemeId =
   | 'warm_cream'
@@ -16,6 +17,7 @@ export interface GuestFormConfig {
   showBirthday: boolean;
   requireBirthday: boolean;
   requirePhoneOtp: boolean;
+  otpMode: OtpMode;
   showWaJoin: boolean;
   requireWaJoin: boolean;
   customQuestionLabel: string;
@@ -30,12 +32,13 @@ export interface GuestFormConfig {
 
 export const DEFAULT_GUEST_FORM_CONFIG: GuestFormConfig = {
   showName: true,
-  requireName: true,
+  requireName: false,
   showPhone: true,
   requirePhone: true,
-  showBirthday: true,
+  showBirthday: false,
   requireBirthday: false,
-  requirePhoneOtp: true,
+  requirePhoneOtp: false,
+  otpMode: 'off',
   showWaJoin: true,
   requireWaJoin: false,
   customQuestionLabel: '',
@@ -50,12 +53,13 @@ export const DEFAULT_GUEST_FORM_CONFIG: GuestFormConfig = {
 
 export const guestFormConfigSchema = z.object({
   showName: z.boolean().default(true),
-  requireName: z.boolean().default(true),
+  requireName: z.boolean().default(false),
   showPhone: z.boolean().default(true),
   requirePhone: z.boolean().default(true),
-  showBirthday: z.boolean().default(true),
+  showBirthday: z.boolean().default(false),
   requireBirthday: z.boolean().default(false),
-  requirePhoneOtp: z.boolean().default(true),
+  requirePhoneOtp: z.boolean().default(false),
+  otpMode: z.enum(['off', 'on_high_value_reward_claim', 'always']).default('off'),
   showWaJoin: z.boolean().default(true),
   requireWaJoin: z.boolean().default(false),
   customQuestionLabel: z.string().trim().max(80).default(''),
@@ -74,10 +78,11 @@ export function parseGuestFormConfig(raw: string | null | undefined): GuestFormC
   if (!raw) return { ...DEFAULT_GUEST_FORM_CONFIG };
   try {
     const parsed = JSON.parse(raw);
-    const result = guestFormConfigSchema.safeParse({
+    const merged = {
       ...DEFAULT_GUEST_FORM_CONFIG,
       ...(parsed && typeof parsed === 'object' ? parsed : {}),
-    });
+    };
+    const result = guestFormConfigSchema.safeParse(merged);
     if (result.success) return result.data;
   } catch {
     // fallback to defaults

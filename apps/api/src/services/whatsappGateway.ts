@@ -1,5 +1,6 @@
 import type { AppDb } from '../db/client.js';
 import { newId } from '../lib/crypto.js';
+import { isGloballySuppressed } from '../lib/suppression.js';
 import { sendWhatsAppMessage, type WaTemplateCategory } from '../adapters/whatsapp.js';
 import { deductCreditAtomic, refundCreditAtomic, type CreditGateResult } from './creditGate.js';
 import type { CreditChannel } from './plans.js';
@@ -67,6 +68,18 @@ export async function sendGuardedWhatsApp(
         adapter: 'meta_cloud_gateway',
       };
     }
+  }
+
+  // 1b. Cross-tenant global STOP ALL suppression guard (composite PK vCurr + vPrev)
+  if (input.automationType !== 'PHONE_OTP' && isGloballySuppressed(db, input.to)) {
+    return {
+      ok: false,
+      blocked: true,
+      status: 'GLOBALLY_SUPPRESSED',
+      adapter: 'suppression_gate',
+      errorCode: 'GLOBALLY_SUPPRESSED',
+      error: 'Recipient opted out globally via STOP ALL.',
+    };
   }
 
   const msgId = newId('msg');

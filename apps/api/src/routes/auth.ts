@@ -4,6 +4,7 @@ import type { AppDb } from '../db/client.js';
 import { apiError, extractToken, SESSION_COOKIE_NAME, signSession, verifySession } from '../lib/auth.js';
 import { hashPin, newId, verifyPin } from '../lib/crypto.js';
 import { checkLoginLockout, clearLoginLockout, isValidWhatsAppUrl, recordFailedLogin } from '../lib/securityHelpers.js';
+import { resolveVerticalPreset } from '../lib/verticals.js';
 import { getPlanConfig } from '../services/plans.js';
 
 function slugifyShopName(name: string): string {
@@ -50,6 +51,8 @@ export function createAuthRouter(db: AppDb): Router {
         stampTarget: z.number().int().min(2).max(20).optional(),
         stampReward: z.string().trim().max(100).optional(),
         waCommunityUrl: z.string().trim().max(300).optional().or(z.literal('')),
+        verticalType: z.enum(['cafe', 'sweets_snacks', 'gym', 'corner_shop', 'salon', 'generic']).optional(),
+        waLinkKind: z.enum(['channel', 'community', 'group']).optional(),
       })
       .safeParse(req.body);
 
@@ -59,6 +62,8 @@ export function createAuthRouter(db: AppDb): Router {
     }
 
     const d = parsed.data;
+    const vPreset = resolveVerticalPreset(d.verticalType);
+    const waLinkKind = d.waLinkKind || (d.waCommunityUrl?.includes('chat.whatsapp.com') ? 'group' : 'channel');
     if (d.ownerPin === d.cashierPin) {
       apiError(res, 422, 'SAME_PIN', 'Owner PIN and Staff PIN must be different so staff cannot open your owner settings.');
       return;
@@ -77,7 +82,7 @@ export function createAuthRouter(db: AppDb): Router {
 
     const cafeId = newId('cafe');
     const now = new Date().toISOString();
-    const trialExpires = new Date(Date.now() + 7 * 86400 * 1000).toISOString();
+    const trialExpires = new Date(Date.now() + 14 * 86400 * 1000).toISOString();
     const lettersOnly = d.name.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
     const initials = (lettersOnly.slice(0, 2) || 'TB').padEnd(2, 'S');
     const prefix = (lettersOnly.slice(0, 3) || 'TBK').padEnd(3, 'X');
@@ -89,19 +94,14 @@ export function createAuthRouter(db: AppDb): Router {
       apiError(res, 422, 'INVALID_WA_URL', 'WhatsApp link must start with https://whatsapp.com/channel/, https://chat.whatsapp.com/, or https://wa.me/');
       return;
     }
-    const discountType = d.offerDiscountType || 'percent';
+    const discountType = d.offerDiscountType || (d.welcomeOfferTitle ? 'free_item' : 'percent');
     if (discountType === 'percent' && d.offerDiscountValue !== undefined && d.offerDiscountValue > 100) {
       apiError(res, 422, 'INVALID_PERCENT', 'Percentage discount cannot exceed 100%.');
       return;
     }
     const discountValue = d.offerDiscountValue ?? (discountType === 'percent' ? 10 : discountType === 'flat' ? 50 : 0);
     const offerTitle =
-      d.welcomeOfferTitle?.trim() ||
-      (discountType === 'percent'
-        ? `${discountValue}% OFF your next visit`
-        : discountType === 'flat'
-          ? `₹${discountValue} OFF your next bill`
-          : 'Free gift on your next visit');
+      d.welcomeOfferTitle?.trim() || vPreset.defaultOfferTitle;
 
     const ownerPinHash = hashPin(d.ownerPin);
     const cashierPinHash = hashPin(d.cashierPin);
@@ -113,8 +113,9 @@ export function createAuthRouter(db: AppDb): Router {
         offer_discount_type, offer_discount_value, offer_min_bill, offer_audience, offer_valid_days,
         coupon_prefix, plan_tier, plan_status, plan_expires_at, billing_cycle_start,
         stamp_card_enabled, stamp_target, stamp_reward, wa_community_url,
+        vertical_type, wa_link_kind, pilot_started_at, pilot_ends_at,
         owner_pin_hash, cashier_pin_hash, staff_pin_version, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'all', 30, ?, 'starter', 'active', ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'all', 30, ?, 'starter', 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
     `).run(
       cafeId,
       slug,
@@ -134,9 +135,13 @@ export function createAuthRouter(db: AppDb): Router {
       trialExpires,
       now,
       d.stampCardEnabled ? 1 : 0,
-      d.stampTarget ?? 5,
-      d.stampReward?.trim() || 'Free item',
+      d.stampTarget ?? vPreset.defaultStampTarget,
+      d.stampReward?.trim() || vPreset.defaultStampReward,
       waUrl,
+      vPreset.verticalType,
+      waLinkKind,
+      now,
+      trialExpires,
       ownerPinHash,
       cashierPinHash,
       now
@@ -186,7 +191,7 @@ export function createAuthRouter(db: AppDb): Router {
 
     db.prepare(`
       INSERT INTO automations (cafe_id, welcome_enabled, welcome_channel, owner_consent_enabled, bday7_enabled, bday7_channel, bday0_enabled, bday0_channel, winback_enabled, winback_days, winback_channel, updated_at)
-      VALUES (?, 1, 'whatsapp', 0, 1, 'whatsapp', 1, 'whatsapp', 1, 30, 'whatsapp', ?)
+      VALUES (?, 0, 'whatsapp', 0, 1, 'whatsapp', 1, 'whatsapp', 1, 30, 'whatsapp', ?)
     `).run(cafeId, now);
 
     const sessionPayload = {

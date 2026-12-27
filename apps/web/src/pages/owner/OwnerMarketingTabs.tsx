@@ -26,12 +26,12 @@ import type { GuestFormConfig, OverviewResponse } from './types';
 
 const DEFAULT_GUEST_FORM: GuestFormConfig = {
   showName: true,
-  requireName: true,
+  requireName: false,
   showPhone: true,
   requirePhone: true,
-  showBirthday: true,
+  showBirthday: false,
   requireBirthday: false,
-  requirePhoneOtp: true,
+  requirePhoneOtp: false,
   showWaJoin: true,
   requireWaJoin: false,
   customQuestionLabel: '',
@@ -156,6 +156,57 @@ const OFFER_TEMPLATES: Array<{
     theme: 'cute_pastel',
   },
   {
+    id: 'kulhad_chai',
+    label: 'Free Extra Kulhad Chai (₹5 Cost)',
+    tag: 'Margin-Safe',
+    discountType: 'free_item',
+    discountValue: 0,
+    customLabel: 'Free small kulhad chai with your next order',
+    minBill: 100,
+    validDays: 21,
+    audience: 'all',
+    badge: 'Regular Treat',
+    finePrint: 'Show pass at billing on orders ₹100+.',
+    theme: 'jaipur_clay',
+    stampEnabled: true,
+    stampTarget: 6,
+    stampReward: 'Free signature cup',
+  },
+  {
+    id: 'mini_samosa',
+    label: 'Free Mini Samosa / Sweet Bite (₹6 Cost)',
+    tag: 'Sweets Shop',
+    discountType: 'free_item',
+    discountValue: 0,
+    customLabel: 'Free mini samosa or sweet bite next visit',
+    minBill: 100,
+    validDays: 21,
+    audience: 'all',
+    badge: 'Tasting Gift',
+    finePrint: 'No 20% bill cut — high perceived value at ₹4–₹8 cost.',
+    theme: 'festive_gold',
+    stampEnabled: true,
+    stampTarget: 6,
+    stampReward: 'Free snack box',
+  },
+  {
+    id: 'gym_pass',
+    label: 'Free Guest Workout Pass',
+    tag: 'Gym',
+    discountType: 'free_item',
+    discountValue: 0,
+    customLabel: '1 free guest workout pass for a friend',
+    minBill: 0,
+    validDays: 30,
+    audience: 'all',
+    badge: 'Member Perk',
+    finePrint: 'Valid once during regular gym hours with active member.',
+    theme: 'midnight_vip',
+    stampEnabled: true,
+    stampTarget: 10,
+    stampReward: '1 free PT intro / shake',
+  },
+  {
     id: 'vipstamps',
     label: 'Free Brownie + 5-Stamp VIP',
     tag: 'Loyalty',
@@ -177,10 +228,12 @@ const OFFER_TEMPLATES: Array<{
 const OFFER_BADGE_PRESETS = ['Welcome reward', 'VIP Offer', "Today's Special", 'Members Only', 'Limited Time'];
 
 const OFFER_BANNER_PRESETS = [
-  { label: 'Espresso Bar', url: '/images/hero-cafe-bg.jpg' },
-  { label: 'Offer Banner', url: '/images/offer-banner.jpg' },
-  { label: 'Cafe Counter', url: '/images/step-qr-scan.jpg' },
-  { label: 'Warm Studio', url: '/images/step-salon-retail.jpg' },
+  { label: 'Chai & Sweets Banner', url: '/images/v4-offer-festive-banner.jpg' },
+  { label: 'Cafe Bar', url: '/images/v4-vertical-cafe.jpg' },
+  { label: 'QR Standee', url: '/images/v4-step-qr-scan.jpg' },
+  { label: 'Sweets Counter', url: '/images/v4-vertical-sweets.jpg' },
+  { label: 'Gym Reception', url: '/images/v4-vertical-gym.jpg' },
+  { label: 'Salon Studio', url: '/images/v4-vertical-salon.jpg' },
 ];
 
 const GUEST_FORM_PRESETS = [
@@ -271,37 +324,37 @@ const CAMPAIGN_TEMPLATES = [
   {
     id: 'weekend',
     label: 'Weekend Special',
-    title: 'Weekend Treat at Our Cafe',
-    body: 'Hi {{name}}! Drop by {{cafe}} this weekend and enjoy 20% OFF your order. Show code {{code}} at the counter.',
-    image: '/images/hero-cafe-bg.jpg',
+    title: 'Weekend Treat for Our Regulars',
+    body: 'Hi {{name}}! Drop by {{cafe}} this weekend and enjoy your special reward. Show code {{code}} at the counter.',
+    image: '/images/v4-vertical-cafe.jpg',
   },
   {
     id: 'festival',
     label: 'Festival Greeting',
     title: 'Festive Offer Just for You',
     body: 'Warm festive wishes {{name}}! Celebrate at {{cafe}} with a special treat using pass code {{code}}.',
-    image: '/images/step-salon-retail.jpg',
+    image: '/images/v4-offer-festive-banner.jpg',
   },
   {
     id: 'happyhour',
     label: 'Happy Hours 4–7 PM',
-    title: 'Evening Happy Hours — Flat 25% OFF',
-    body: 'Hey {{name}}, unwind between 4–7 PM today at {{cafe}}! Show code {{code}} for 25% OFF coffee & snacks.',
-    image: '/images/offer-banner.jpg',
+    title: 'Evening Happy Hours Special',
+    body: 'Hey {{name}}, unwind between 4–7 PM today at {{cafe}}! Show code {{code}} at billing.',
+    image: '/images/v4-vertical-sweets.jpg',
   },
   {
     id: 'newmenu',
-    label: 'New Menu Drop',
-    title: 'Try Our New Seasonal Menu!',
-    body: 'Hi {{name}}! Our brand-new seasonal brews & desserts just landed at {{cafe}}. Taste them first with code {{code}}.',
-    image: '/images/step-qr-scan.jpg',
+    label: 'New Drop',
+    title: 'Try What Just Landed!',
+    body: 'Hi {{name}}! Something fresh just arrived at {{cafe}}. Check it out first with code {{code}}.',
+    image: '/images/v4-step-qr-scan.jpg',
   },
   {
-    id: 'rainyday',
-    label: 'Rainy Day Coffee',
-    title: 'Cozy Weather, Warm Cup on Us',
-    body: 'Perfect weather for a hot cup, {{name}}! Visit {{cafe}} today and redeem code {{code}} for a cozy treat.',
-    image: '/images/hero-cafe-bg.jpg',
+    id: 'gymrenewal',
+    label: 'Gym Renewal Nudge',
+    title: 'Keep Your Streak Going',
+    body: 'Hey {{name}}, renew at {{cafe}} this week and claim a bonus perk with code {{code}}!',
+    image: '/images/v4-vertical-gym.jpg',
   },
   {
     id: 'doublestamp',
@@ -405,10 +458,29 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
   const [cmpAudience, setCmpAudience] = useState<'all' | 'unused' | 'redeemed' | 'dormant' | 'bday_month'>('all');
   const [cmpBody, setCmpBody] = useState(CAMPAIGN_TEMPLATES[0].body);
   const [cmpImage, setCmpImage] = useState<string>(CAMPAIGN_TEMPLATES[0].image);
+  // Selective Customer Picker state (pick 25 exact VIPs for ~₹34 instead of blasting 300 tourists!)
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerQuery, setPickerQuery] = useState('');
+  const [pickerMinVisits, setPickerMinVisits] = useState(0);
+  const [pickerMinSpend, setPickerMinSpend] = useState(0);
+  const [pickerDormantDays, setPickerDormantDays] = useState(0);
+  const [pickerTable, setPickerTable] = useState('');
+  const [pickerRows, setPickerRows] = useState<Array<{
+    id: string;
+    name: string;
+    phone: string;
+    totalVisits: number;
+    totalSpend: number;
+    tableCode: string | null;
+    optIn: number;
+    unsubscribedAt: string | null;
+  }>>([]);
+  const [selectedCustomerIds, setSelectedCustomerIds] = useState<string[]>([]);
   const [cmpEstimate, setCmpEstimate] = useState<{
     recipientCount: number;
     unitsPerGuest?: number;
     totalUnits: number;
+    estimatedWalletCostInr?: number;
     remainingQuota: number;
     wouldExceedCap: boolean;
     maxSendableGuests: number;
@@ -549,20 +621,42 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
     loadAll();
   }, []);
 
-  // Refresh campaign estimate when inputs change
+  // Load opted-in guests for Selective Customer Picker when opened or filters change
+  useEffect(() => {
+    if (sub !== 'campaigns' || !pickerOpen) return;
+    const qs = new URLSearchParams({ optInOnly: '1' });
+    if (pickerQuery.trim()) qs.set('q', pickerQuery.trim());
+    if (pickerMinVisits > 0) qs.set('minVisits', String(pickerMinVisits));
+    if (pickerMinSpend > 0) qs.set('minSpend', String(pickerMinSpend));
+    if (pickerDormantDays > 0) qs.set('dormantDays', String(pickerDormantDays));
+    if (pickerTable.trim()) qs.set('tableCode', pickerTable.trim());
+    const timer = window.setTimeout(() => {
+      apiFetch<{ customers: typeof pickerRows }>(`/api/owner/customers?${qs.toString()}`, { scope: 'owner' })
+        .then((res) => setPickerRows(res.customers || []))
+        .catch(() => setPickerRows([]));
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [sub, pickerOpen, pickerQuery, pickerMinVisits, pickerMinSpend, pickerDormantDays, pickerTable]);
+
+  // Refresh campaign estimate when inputs or Selective Picker IDs change
   useEffect(() => {
     if (sub !== 'campaigns' || !cmpBody.trim()) return;
     const t = window.setTimeout(() => {
       apiFetch<NonNullable<typeof cmpEstimate>>('/api/owner/campaigns/estimate', {
         method: 'POST',
         scope: 'owner',
-        body: JSON.stringify({ channel: cmpChannel, body: cmpBody, audience: cmpAudience }),
+        body: JSON.stringify({
+          channel: cmpChannel,
+          body: cmpBody,
+          audience: cmpAudience,
+          ...(selectedCustomerIds.length > 0 ? { customerIds: selectedCustomerIds } : {}),
+        }),
       })
         .then(setCmpEstimate)
         .catch(() => {});
     }, 220);
     return () => window.clearTimeout(t);
-  }, [sub, cmpChannel, cmpBody, cmpAudience]);
+  }, [sub, cmpChannel, cmpBody, cmpAudience, selectedCustomerIds]);
 
   const handleSaveOffer = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -734,8 +828,14 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
     setUploadingFlyer(true);
     try {
       const dataUrl = await compressImageFile(file, { maxWidth: 1080, maxHeight: 1080, quality: 0.82, mimeType: 'image/jpeg' });
-      setCmpImage(dataUrl);
-      onFlash('Campaign flyer attached.');
+      // Persist to public HTTPS endpoint so Meta WhatsApp Cloud API actually delivers the photo!
+      const uploaded = await apiFetch<{ url: string; publicUrl: string }>('/api/owner/media', {
+        method: 'POST',
+        scope: 'owner',
+        body: JSON.stringify({ dataUrl }),
+      });
+      setCmpImage(uploaded.publicUrl || uploaded.url || dataUrl);
+      onFlash('Campaign flyer hosted & ready for Meta WhatsApp delivery.');
     } catch (err) {
       onFlash(err instanceof Error ? err.message : 'Image upload failed.', 'err');
     } finally {
@@ -762,6 +862,7 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
           body: cmpBody.trim(),
           imageUrl: cmpImage || '',
           audience: cmpAudience,
+          ...(selectedCustomerIds.length > 0 ? { customerIds: selectedCustomerIds } : {}),
           sendUpToCap,
         }),
       });
@@ -1565,6 +1666,120 @@ export const OwnerMarketingTab: React.FC<OwnerMarketingTabProps> = ({
                     options={CAMPAIGN_AUDIENCE_OPTIONS}
                   />
                 </div>
+              </div>
+
+              {/* Selective Customer Picker (pick 25 exact VIPs for ~₹34 instead of blasting 300 tourists!) */}
+              <div className="rounded-xl border border-[#D7DDD5] bg-[#F7F8F6] p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-[#0D241C]">
+                      Selective Customer Picker{' '}
+                      {selectedCustomerIds.length > 0 && (
+                        <span className="ml-1 rounded-full bg-[#146C43] px-2 py-0.5 text-[11px] font-semibold text-white">
+                          {selectedCustomerIds.length} exact VIPs (~₹{(selectedCustomerIds.length * 1.35).toFixed(2)})
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-[11px] text-[#465850]">
+                      Pick exact regulars instead of blasting everyone — pay only ₹1.35 per selected guest.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {selectedCustomerIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCustomerIds([])}
+                        className="text-[11px] font-semibold text-[#C62828] hover:underline"
+                      >
+                        Clear
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setPickerOpen((v) => !v)}
+                      className="rounded-lg border border-[#D7DDD5] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#0D241C] hover:border-[#D94F2A]"
+                    >
+                      {pickerOpen ? 'Hide picker' : 'Pick exact guests'}
+                    </button>
+                  </div>
+                </div>
+
+                {pickerOpen && (
+                  <div className="mt-3 space-y-2.5 border-t border-[#D7DDD5] pt-3">
+                    <input
+                      className="tb-input min-h-[38px] text-xs"
+                      placeholder="Search by name, phone, code, or table…"
+                      value={pickerQuery}
+                      onChange={(e) => setPickerQuery(e.target.value)}
+                    />
+                    <div className="flex flex-wrap gap-1.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setPickerMinVisits((v) => (v === 3 ? 0 : 3))}
+                        className={`rounded-full border px-2.5 py-1 font-semibold ${pickerMinVisits === 3 ? 'border-[#0D241C] bg-[#0D241C] text-white' : 'border-[#D7DDD5] bg-white text-[#465850]'}`}
+                      >
+                        Visited 3+
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPickerMinSpend((v) => (v === 1000 ? 0 : 1000))}
+                        className={`rounded-full border px-2.5 py-1 font-semibold ${pickerMinSpend === 1000 ? 'border-[#0D241C] bg-[#0D241C] text-white' : 'border-[#D7DDD5] bg-white text-[#465850]'}`}
+                      >
+                        Spent ₹1,000+
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPickerDormantDays((v) => (v === 14 ? 0 : 14))}
+                        className={`rounded-full border px-2.5 py-1 font-semibold ${pickerDormantDays === 14 ? 'border-[#0D241C] bg-[#0D241C] text-white' : 'border-[#D7DDD5] bg-white text-[#465850]'}`}
+                      >
+                        Away 14d+
+                      </button>
+                      <input
+                        className="w-24 rounded-full border border-[#D7DDD5] bg-white px-2.5 py-1 text-[11px]"
+                        placeholder="Table T01"
+                        value={pickerTable}
+                        onChange={(e) => setPickerTable(e.target.value.toUpperCase())}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCustomerIds(pickerRows.map((r) => r.id))}
+                        className="ml-auto font-semibold text-[#146C43] hover:underline"
+                      >
+                        Select visible ({pickerRows.length})
+                      </button>
+                    </div>
+                    <div className="max-h-48 divide-y divide-[#EEF1EC] overflow-y-auto rounded-lg border border-[#D7DDD5] bg-white">
+                      {pickerRows.length === 0 ? (
+                        <p className="p-3 text-center text-[11px] text-[#465850]">No opted-in guests match these filters.</p>
+                      ) : (
+                        pickerRows.map((g) => {
+                          const checked = selectedCustomerIds.includes(g.id);
+                          return (
+                            <label key={g.id} className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-[#F7F8F6]">
+                              <span className="flex min-w-0 items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() =>
+                                    setSelectedCustomerIds((prev) =>
+                                      checked ? prev.filter((id) => id !== g.id) : [...prev, g.id]
+                                    )
+                                  }
+                                  className="h-4 w-4 accent-[#146C43]"
+                                />
+                                <span className="truncate font-semibold text-[#0D241C]">{g.name}</span>
+                                <span className="tabular-nums text-[11px] text-[#465850]">{g.phone}</span>
+                              </span>
+                              <span className="shrink-0 tabular-nums text-[11px] text-[#465850]">
+                                {g.totalVisits}v · ₹{g.totalSpend || 0}{g.tableCode ? ` · ${g.tableCode}` : ''}
+                              </span>
+                            </label>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <label className="block">

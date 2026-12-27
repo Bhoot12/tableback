@@ -4,6 +4,9 @@ import type { AppDb } from '../db/client.js';
 import { getMetaWaEnv, verifyMetaSignature } from '../adapters/whatsapp.js';
 import { finalizeApprovedPayment, verifyRazorpaySignature } from '../adapters/payments.js';
 import { newId } from '../lib/crypto.js';
+import { recordGlobalSuppression } from '../lib/suppression.js';
+import { refundCreditAtomic } from '../services/creditGate.js';
+import type { CreditChannel } from '../services/plans.js';
 
 function recordWebhookEvent(
   db: AppDb,
@@ -165,7 +168,7 @@ export function createWebhooksRouter(db: AppDb): Router {
           ).run(newId('aud'), matchedCafeId, JSON.stringify({ event: evt }), now);
         }
 
-        // B. Delivery statuses: sent, delivered, read, failed
+        // B. Delivery statuses: sent, delivered, read, failed (+ automated credit refund reversal!)
         for (const st of val.statuses || []) {
           if (!st.id || !st.status) continue;
           const mappedStatus = st.status.toUpperCase();
@@ -182,23 +185,60 @@ export function createWebhooksRouter(db: AppDb): Router {
             errObj ? `${errObj.title || ''}${errObj.message ? `: ${errObj.message}` : ''}`.trim() || null : null,
             st.id
           );
+          if (mappedStatus === 'FAILED') {
+            const logRow = db
+              .prepare(
+                `SELECT id, cafe_id, channel, COALESCE(credit_refunded, 0) as credit_refunded
+                 FROM message_logs WHERE provider_message_id = ? LIMIT 1`
+              )
+              .get(st.id) as
+              | { id: string; cafe_id: string; channel: string; credit_refunded: number }
+              | undefined;
+            if (
+              logRow &&
+              logRow.credit_refunded === 0 &&
+              (logRow.channel === 'wa_marketing' || logRow.channel === 'wa_utility')
+            ) {
+              const upd = db
+                .prepare('UPDATE message_logs SET credit_refunded = 1 WHERE id = ? AND COALESCE(credit_refunded, 0) = 0')
+                .run(logRow.id);
+              if (Number(upd.changes) > 0) {
+                refundCreditAtomic(db, {
+                  cafeId: logRow.cafe_id,
+                  channel: logRow.channel as CreditChannel,
+                  amount: 1,
+                  reason: `Auto-refund: Meta webhook FAILED (${errObj?.code || 'delivery_failed'})`,
+                  refId: logRow.id,
+                });
+              }
+            }
+          }
           updatedStatuses++;
         }
 
-        // C. Auto-suppress on incoming STOP / UNSUBSCRIBE message (tenant-scoped when matched)
+        // C. Auto-suppress on incoming STOP / STOP ALL / UNSUBSCRIBE message
         for (const msg of val.messages || []) {
-          const text = (msg.text?.body || '').trim().toUpperCase();
-          if (msg.from && (text === 'STOP' || text === 'UNSUBSCRIBE' || text === 'OPT OUT')) {
+          const text = (msg.text?.body || '').trim().toUpperCase().replace(/\s+/g, ' ');
+          if (msg.from && (text === 'STOP ALL' || text === 'STOPALL')) {
+            const phone10 = msg.from.replace(/\D/g, '').slice(-10);
+            recordGlobalSuppression(db, phone10);
+            const info = db
+              .prepare(
+                'UPDATE customers SET opt_in = 0, marketing_opt_in = 0, unsubscribed_at = ?, wa_suppressed_at = ? WHERE phone = ?'
+              )
+              .run(now, now, phone10);
+            if (Number(info.changes) > 0) suppressedContacts += Number(info.changes);
+          } else if (msg.from && (text === 'STOP' || text === 'UNSUBSCRIBE' || text === 'OPT OUT')) {
             const phone10 = msg.from.replace(/\D/g, '').slice(-10);
             const info = matchedCafeId
               ? db
                   .prepare(
-                    'UPDATE customers SET opt_in = 0, unsubscribed_at = ?, wa_suppressed_at = ? WHERE cafe_id = ? AND phone = ?'
+                    'UPDATE customers SET opt_in = 0, marketing_opt_in = 0, unsubscribed_at = ?, wa_suppressed_at = ? WHERE cafe_id = ? AND phone = ?'
                   )
                   .run(now, now, matchedCafeId, phone10)
               : db
                   .prepare(
-                    'UPDATE customers SET opt_in = 0, unsubscribed_at = ?, wa_suppressed_at = ? WHERE phone = ?'
+                    'UPDATE customers SET opt_in = 0, marketing_opt_in = 0, unsubscribed_at = ?, wa_suppressed_at = ? WHERE phone = ?'
                   )
                   .run(now, now, phone10);
             if (Number(info.changes) > 0) suppressedContacts += Number(info.changes);

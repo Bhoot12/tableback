@@ -12,6 +12,8 @@ import {
   mintUniquePassCode,
   sanitizeCsvCell,
 } from '../lib/securityHelpers.js';
+import { isGloballySuppressed } from '../lib/suppression.js';
+import { resolveVerticalPreset } from '../lib/verticals.js';
 import { guestFormConfigSchema, parseGuestFormConfig } from '../lib/guestForm.js';
 import { calculatePlanCheckout, listPlanConfigs, PLANS, TOPUP_PACKS, type PlanTier, type TopUpPackId } from '../services/plans.js';
 import { getQuotaSnapshot } from '../services/quota.js';
@@ -33,10 +35,24 @@ import { isPlausibleIndianPhone, normalizeIndianPhone } from './public.js';
 import { INDIAN_FESTIVALS, previewScheduledForCafe } from '../services/scheduler.js';
 import { ensureTenantQuota } from '../services/creditGate.js';
 
+export function persistDataUrlMedia(db: AppDb, cafeId: string, dataUrl: string): { id: string; relativeUrl: string } | null {
+  const m = /^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl.trim());
+  if (!m) return null;
+  const mimeType = m[1] === 'image/jpg' ? 'image/jpeg' : m[1];
+  const buf = Buffer.from(m[2], 'base64');
+  if (buf.length === 0 || buf.length > 2_000_000) return null;
+  const id = newId('img');
+  db.prepare(
+    'INSERT INTO uploaded_media (id, cafe_id, mime_type, data, created_at) VALUES (?, ?, ?, ?, ?)'
+  ).run(id, cafeId, mimeType, buf, new Date().toISOString());
+  return { id, relativeUrl: `/api/public/media/${id}` };
+}
+
 export function selectCampaignRecipients(
   db: AppDb,
   cafeId: string,
-  audience: 'all' | 'unused' | 'redeemed' | 'dormant' | 'bday_month'
+  audience: 'all' | 'unused' | 'redeemed' | 'dormant' | 'bday_month',
+  customerIds?: string[]
 ) {
   const sql =
     "SELECT id, name, phone, birthday, coupon_code, coupon_redeemed_at, last_visit_at, created_at FROM customers WHERE cafe_id = ? AND opt_in = 1 AND unsubscribed_at IS NULL AND wa_suppressed_at IS NULL AND phone NOT LIKE 'wa_%' AND phone NOT LIKE 'em_%'";
@@ -52,8 +68,11 @@ export function selectCampaignRecipients(
     created_at: string;
   }>;
 
+  const pickedSet = customerIds && customerIds.length > 0 ? new Set(customerIds) : null;
   const currentIstMonth = new Date(Date.now() + 5.5 * 3600 * 1000).getUTCMonth() + 1;
   return rows.filter((r) => {
+    if (isGloballySuppressed(db, r.phone)) return false;
+    if (pickedSet) return pickedSet.has(r.id);
     if (audience === 'unused') return !r.coupon_redeemed_at;
     if (audience === 'redeemed') return !!r.coupon_redeemed_at;
     if (audience === 'dormant') {
@@ -109,6 +128,7 @@ export function createOwnerRouter(db: AppDb): Router {
              offer_min_bill, offer_valid_days, plan_tier, plan_status,
              plan_expires_at, stamp_card_enabled, stamp_target, stamp_reward,
              wa_community_url, guest_form_config_json, standee_theme, owner_whatsapp,
+             vertical_type, wa_link_kind,
              wa_api_locked, wa_api_lock_reason
       FROM cafes WHERE id = ?
     `).get(cafeId) as Record<string, unknown>;
@@ -207,6 +227,8 @@ export function createOwnerRouter(db: AppDb): Router {
         coverImageUrl: (cafe.cover_image_url as string | null) || null,
         ownerWhatsapp: (cafe.owner_whatsapp as string | null) || '',
         waCommunityUrl: (cafe.wa_community_url as string | null) || '',
+        waLinkKind: (cafe.wa_link_kind as string | null) || 'channel',
+        verticalType: resolveVerticalPreset(cafe.vertical_type as string | null).verticalType,
         guestFormConfig: parseGuestFormConfig(cafe.guest_form_config_json as string | null | undefined),
         standeeTheme: (cafe.standee_theme as string) || 'cute_crew',
         accentColor: (cafe.accent_color as string) || '#B58A42',
@@ -269,6 +291,8 @@ export function createOwnerRouter(db: AppDb): Router {
         welcomeOfferDesc: z.string().min(2).max(160).optional(),
         waCommunityUrl: z.string().max(250).optional().or(z.literal('')),
         standeeTheme: z.string().trim().max(40).optional(),
+        verticalType: z.enum(['cafe', 'sweets_snacks', 'gym', 'corner_shop', 'salon', 'generic']).optional(),
+        waLinkKind: z.enum(['channel', 'community', 'group']).optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) {
@@ -302,8 +326,27 @@ export function createOwnerRouter(db: AppDb): Router {
     if (d.standeeTheme !== undefined) {
       db.prepare('UPDATE cafes SET standee_theme = ? WHERE id = ?').run(d.standeeTheme, cafeId);
     }
+    if (d.verticalType !== undefined) {
+      db.prepare('UPDATE cafes SET vertical_type = ? WHERE id = ?').run(d.verticalType, cafeId);
+    }
+    if (d.waLinkKind !== undefined) {
+      db.prepare('UPDATE cafes SET wa_link_kind = ? WHERE id = ?').run(d.waLinkKind, cafeId);
+    }
 
     res.json({ ok: true });
+  });
+
+  // --- PUBLIC HTTPS MEDIA UPLOAD (so Meta actually delivers uploaded campaign/birthday photos) ---
+  router.post('/media', (req, res) => {
+    const cafeId = req.session!.cafeId!;
+    const dataUrl = typeof req.body?.dataUrl === 'string' ? req.body.dataUrl : '';
+    const saved = persistDataUrlMedia(db, cafeId, dataUrl);
+    if (!saved) {
+      apiError(res, 422, 'INVALID_MEDIA', 'Upload a valid PNG, JPEG, or WebP image under 2 MB.');
+      return;
+    }
+    const origin = (process.env.PUBLIC_API_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+    res.status(201).json({ ok: true, id: saved.id, url: saved.relativeUrl, publicUrl: `${origin}${saved.relativeUrl}` });
   });
 
   // --- CUSTOMERS ---
@@ -311,23 +354,43 @@ export function createOwnerRouter(db: AppDb): Router {
     const cafeId = req.session!.cafeId!;
     const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
     const filter = typeof req.query.filter === 'string' ? req.query.filter : 'all';
+    const minVisits = Math.max(0, Number(req.query.minVisits || 0) || 0);
+    const minSpend = Math.max(0, Number(req.query.minSpend || 0) || 0);
+    const tableCode = typeof req.query.tableCode === 'string' ? req.query.tableCode.trim().toUpperCase() : '';
+    const dormantDays = Math.max(0, Number(req.query.dormantDays || 0) || 0);
+    const optInOnly = req.query.optInOnly === '1' || req.query.optInOnly === 'true';
+    const bdayMonth = Math.max(0, Math.min(12, Number(req.query.bdayMonth || 0) || 0));
 
     let rows = db
       .prepare(`
         SELECT id, name, phone, birthday, custom_answer as customAnswer, table_code as tableCode, opt_in as optIn,
-               opt_in_at as optInAt, unsubscribed_at as unsubscribedAt, coupon_code as couponCode,
-               coupon_redeemed_at as couponRedeemedAt, stamps_count as stampsCount,
+               opt_in_at as optInAt, unsubscribed_at as unsubscribedAt, wa_suppressed_at as waSuppressedAt,
+               coupon_code as couponCode, coupon_redeemed_at as couponRedeemedAt, stamps_count as stampsCount,
                total_visits as totalVisits, total_spend as totalSpend, last_visit_at as lastVisitAt,
                created_at as createdAt
         FROM customers WHERE cafe_id = ? ORDER BY created_at DESC
       `)
       .all(cafeId) as Array<Record<string, unknown>>;
 
-    const currentMonth = new Date().getMonth() + 1;
+    const currentMonth = new Date(Date.now() + 5.5 * 3600 * 1000).getUTCMonth() + 1;
     rows = rows.filter((r) => {
       if (q) {
-        const hay = `${r.name} ${r.phone} ${r.couponCode}`.toLowerCase();
+        const hay = `${r.name} ${r.phone} ${r.couponCode} ${r.tableCode || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
+      }
+      if (optInOnly && (r.optIn !== 1 || !!r.unsubscribedAt || !!r.waSuppressedAt)) return false;
+      if (minVisits > 0 && Number(r.totalVisits || 0) < minVisits) return false;
+      if (minSpend > 0 && Number(r.totalSpend || 0) < minSpend) return false;
+      if (tableCode && String(r.tableCode || '').toUpperCase() !== tableCode) return false;
+      if (dormantDays > 0) {
+        const last = new Date((r.lastVisitAt || r.createdAt) as string).getTime();
+        if (Date.now() - last < dormantDays * 86400 * 1000) return false;
+      }
+      if (bdayMonth > 0) {
+        if (typeof r.birthday !== 'string') return false;
+        const parts = r.birthday.split('-');
+        const m = parts.length === 3 ? Number(parts[1]) : Number(parts[0]);
+        if (m !== bdayMonth) return false;
       }
       if (filter === 'unused') return !r.couponRedeemedAt;
       if (filter === 'redeemed') return !!r.couponRedeemedAt;
@@ -452,6 +515,7 @@ export function createOwnerRouter(db: AppDb): Router {
         channel: z.literal('whatsapp').default('whatsapp'),
         body: z.string().min(1),
         audience: z.enum(['all', 'unused', 'redeemed', 'dormant', 'bday_month']).default('all'),
+        customerIds: z.array(z.string().min(1)).max(5000).optional(),
       })
       .safeParse(req.body);
     if (!parsed.success) {
@@ -460,7 +524,7 @@ export function createOwnerRouter(db: AppDb): Router {
     }
 
     const quota = getQuotaSnapshot(db, cafeId)!;
-    const recipientCount = selectCampaignRecipients(db, cafeId, parsed.data.audience).length;
+    const recipientCount = selectCampaignRecipients(db, cafeId, parsed.data.audience, parsed.data.customerIds).length;
     const effectiveRemaining = quota.waMarketing.remaining;
 
     res.json({
@@ -468,6 +532,7 @@ export function createOwnerRouter(db: AppDb): Router {
       recipientCount,
       unitsPerGuest: 1,
       totalUnits: recipientCount,
+      estimatedWalletCostInr: Math.round(recipientCount * 1.35 * 100) / 100,
       remainingQuota: effectiveRemaining,
       totalLimit: quota.waMarketing.totalLimit,
       usedQuota: quota.waMarketing.used,
@@ -488,6 +553,7 @@ export function createOwnerRouter(db: AppDb): Router {
         body: z.string().min(5).max(1200),
         imageUrl: z.string().max(1_500_000).optional().or(z.literal('')),
         audience: z.enum(['all', 'unused', 'redeemed', 'dormant', 'bday_month']).default('all'),
+        customerIds: z.array(z.string().min(1)).max(5000).optional(),
         sendUpToCap: z.boolean().default(false),
       })
       .safeParse(req.body);
@@ -500,6 +566,16 @@ export function createOwnerRouter(db: AppDb): Router {
       return;
     }
 
+    // Automatically persist base64 flyers on a public HTTPS endpoint so Meta Cloud API can fetch them
+    let resolvedImageUrl: string | null = parsed.data.imageUrl || null;
+    if (resolvedImageUrl && resolvedImageUrl.startsWith('data:image/')) {
+      const saved = persistDataUrlMedia(db, cafeId, resolvedImageUrl);
+      if (saved) {
+        const origin = (process.env.PUBLIC_API_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+        resolvedImageUrl = `${origin}${saved.relativeUrl}`;
+      }
+    }
+
     const cafe = db.prepare('SELECT id, name, coupon_prefix, offer_valid_days FROM cafes WHERE id = ?').get(cafeId) as {
       id: string;
       name: string;
@@ -507,7 +583,7 @@ export function createOwnerRouter(db: AppDb): Router {
       offer_valid_days: number;
     };
 
-    const recipients = selectCampaignRecipients(db, cafeId, parsed.data.audience);
+    const recipients = selectCampaignRecipients(db, cafeId, parsed.data.audience, parsed.data.customerIds);
     const quotaBefore = getQuotaSnapshot(db, cafeId)!;
 
     if (quotaBefore.isExpired) {
@@ -539,7 +615,7 @@ export function createOwnerRouter(db: AppDb): Router {
     db.prepare(`
       INSERT INTO campaigns (id, cafe_id, title, channel, body, image_url, recipient_count, sent_count, blocked_count, status, created_at)
       VALUES (?, ?, ?, 'whatsapp', ?, ?, ?, 0, ?, 'SENDING', ?)
-    `).run(campaignId, cafeId, parsed.data.title, parsed.data.body, parsed.data.imageUrl || null, recipients.length, blockedCount, now);
+    `).run(campaignId, cafeId, parsed.data.title, parsed.data.body, resolvedImageUrl, recipients.length, blockedCount, now);
 
     let sentCount = 0;
     let failedCount = 0;
@@ -562,7 +638,7 @@ export function createOwnerRouter(db: AppDb): Router {
         body: msgText,
         category: 'MARKETING',
         bodyParams: [r.name.split(' ')[0], cafe.name, activeCode],
-        headerImageUrl: parsed.data.imageUrl || null,
+        headerImageUrl: resolvedImageUrl,
       });
 
       if (sendRes.ok) {

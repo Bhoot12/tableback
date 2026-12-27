@@ -121,7 +121,7 @@ export interface CustomerItem {
 }
 
 export interface PlanConfig {
-  tier: 'test' | 'starter' | 'growth' | 'pro';
+  tier: 'free_survival' | 'test' | 'starter' | 'growth' | 'pro';
   name: string;
   priceMonthlyInr: number;
   waMarketingCap: number;
@@ -130,7 +130,7 @@ export interface PlanConfig {
 }
 
 export interface TopUpPack {
-  id: 'wa_250' | 'wa_600' | 'wa_util_500';
+  id: 'wa_25' | 'wa_75' | 'wa_370' | 'wa_740' | 'wa_250' | 'wa_600' | 'wa_util_500';
   channel: 'whatsapp';
   bucket: 'wa_marketing' | 'wa_utility';
   label: string;

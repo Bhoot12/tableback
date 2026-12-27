@@ -58,7 +58,7 @@ interface SearchGuest {
 
 interface RecentActivity {
   todayCount: number;
-  todayCollectedInr: number;
+  todayCollectedInr?: number;
   items: Array<{
     id: string;
     couponCode: string;
@@ -77,9 +77,18 @@ interface CafeMeta {
   logoInitials: string;
   logoUrl: string | null;
   accentColor: string;
+  verticalType?: string;
+  billPresets?: number[];
+  memberLabel?: string;
+  unitLabel?: string;
+  counterDefaultMode?: 'scan' | 'type';
 }
 
-const BILL_PRESETS = [200, 350, 500, 800, 1200];
+const DEFAULT_BILL_PRESETS = [30, 50, 80, 110, 140, 160, 200];
+
+function makeIdemKey(prefix: string): string {
+  return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
 
 function extractLookupQuery(raw: string): string {
   const cleaned = raw.trim().toUpperCase();
@@ -304,13 +313,13 @@ export const CashierPage: React.FC = () => {
 
   const billIsEntered = billAmount.trim() !== '' && !Number.isNaN(Number(billAmount)) && Number(billAmount) >= 0;
 
-  const handleRedeem = async () => {
+  const handleRedeem = async (skipBill = false) => {
     if (!lookup) return;
-    if (!billIsEntered) {
-      setStatusMsg({ type: 'err', text: 'Enter the bill amount (or tap a quick preset) before redeeming.' });
+    if (!skipBill && !billIsEntered && lookup.minBill > 0) {
+      setStatusMsg({ type: 'err', text: `Enter bill amount (minimum ${formatInr(lookup.minBill)}) before redeeming.` });
       return;
     }
-    const numericBill = Number(billAmount);
+    const numericBill = skipBill || !billIsEntered ? 0 : Number(billAmount);
     setBusy(true);
     setStatusMsg(null);
     try {
@@ -319,6 +328,7 @@ export const CashierPage: React.FC = () => {
       }>('/api/cashier/redeem', {
         method: 'POST',
         scope: 'cashier',
+        headers: { 'Idempotency-Key': makeIdemKey('redeem') },
         body: JSON.stringify({ code: lookup.code, billAmount: numericBill, addStamp }),
       });
       setLookup({
@@ -330,7 +340,9 @@ export const CashierPage: React.FC = () => {
       const discText =
         res.redemption.discountAmount && res.redemption.discountAmount > 0
           ? ` (Discount ${formatInr(res.redemption.discountAmount)} · Collect ${formatInr(res.redemption.billAmount)})`
-          : ` (Bill ${formatInr(res.redemption.billAmount)})`;
+          : numericBill > 0
+            ? ` (Bill ${formatInr(res.redemption.billAmount)})`
+            : ' (Quick 1-tap redeem — no bill entered)';
       setStatusMsg({ type: 'ok', text: `Pass verified & redeemed!${discText}` });
       setBillAmount('');
       loadRecent();
@@ -356,6 +368,7 @@ export const CashierPage: React.FC = () => {
       const res = await apiFetch<{ newStampCount: number; customerName: string }>('/api/cashier/stamp', {
         method: 'POST',
         scope: 'cashier',
+        headers: { 'Idempotency-Key': makeIdemKey('stamp') },
         body: JSON.stringify({ code: lookup.code, billAmount: numericBill }),
       });
       setLookup({
@@ -431,7 +444,7 @@ export const CashierPage: React.FC = () => {
               <h1 className="font-display text-3xl font-bold leading-tight text-[#0D241C]">Counter check-in</h1>
               <p className="text-xs text-[#465850]">
                 {routeSlug ? (
-                  <>Cafe: <strong className="font-semibold text-[#0D241C]">{normalizedSlug}</strong></>
+                  <>Business: <strong className="font-semibold text-[#0D241C]">{normalizedSlug}</strong></>
                 ) : (
                   'Enter your business handle and Staff PIN'
                 )}
@@ -663,7 +676,7 @@ export const CashierPage: React.FC = () => {
         {cafeMeta?.planStatus === 'suspended' && (
           <div className="flex items-start gap-2 rounded-xl border border-[#C62828]/30 bg-[#FEECEC] px-4 py-3 text-xs font-medium text-[#C62828]">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>This cafe account is temporarily suspended. Ask the owner to check Billing &amp; Support.</span>
+            <span>This business account is temporarily suspended. Ask the owner to check Billing &amp; Support.</span>
           </div>
         )}
 
@@ -760,18 +773,18 @@ export const CashierPage: React.FC = () => {
             <div className="mt-4 space-y-3 rounded-xl border border-[#D7DDD5] bg-white p-4">
               <div>
                 <label className="mb-1 block text-xs font-medium text-[#465850]">
-                  {isInvalid ? 'Optional Bill Amount for Visit Stamp (₹)' : 'Total Bill Amount (₹)'}
+                  Optional Bill Amount (₹) — skip during rush hour
                 </label>
                 <input
                   type="number"
                   min={0}
-                  placeholder="Enter bill ₹"
+                  placeholder="Optional bill ₹"
                   value={billAmount}
                   onChange={(e) => setBillAmount(e.target.value)}
                   className="tb-input tabular-nums text-lg font-semibold"
                 />
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {BILL_PRESETS.map((amt) => (
+                  {(cafeMeta?.billPresets && cafeMeta.billPresets.length > 0 ? cafeMeta.billPresets : DEFAULT_BILL_PRESETS).map((amt) => (
                     <button
                       key={amt}
                       type="button"
@@ -819,18 +832,30 @@ export const CashierPage: React.FC = () => {
                         onChange={(e) => setAddStamp(e.target.checked)}
                         className="h-4 w-4 accent-[#D94F2A]"
                       />
-                      Add +1 Loyalty Stamp for this visit
+                      Add +1 {cafeMeta?.unitLabel === 'check-ins' ? 'Check-in' : 'Stamp'} for this visit
                     </label>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={handleRedeem}
-                    disabled={busy || !billIsEntered || (lookup.minBill > 0 && !meetsMinBill)}
-                    className="tb-btn-primary min-h-[48px] w-full rounded-xl py-3 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
-                  >
-                    {busy ? 'Saving…' : 'Mark Used & Save Bill'}
-                  </button>
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => handleRedeem(false)}
+                      disabled={busy || (billIsEntered && lookup.minBill > 0 && !meetsMinBill)}
+                      className="tb-btn-primary min-h-[48px] w-full rounded-xl py-3 text-sm font-semibold text-white transition active:scale-[0.98] disabled:opacity-50"
+                    >
+                      {busy ? 'Saving…' : billIsEntered ? 'Mark Used & Save Bill' : '1-Tap Redeem (Skip Bill)'}
+                    </button>
+                    {lookup.stampCardEnabled && (
+                      <button
+                        type="button"
+                        onClick={handleStampOnly}
+                        disabled={busy}
+                        className="min-h-[44px] w-full rounded-xl border border-[#146C43]/30 bg-[#E8F6EE] py-2.5 text-xs font-semibold text-[#146C43] transition hover:bg-[#D8F0E2] disabled:opacity-50"
+                      >
+                        +1 {cafeMeta?.unitLabel === 'check-ins' ? 'Check-in' : 'Stamp'} Only (No Reward Used)
+                      </button>
+                    )}
+                  </div>
                 </>
               )}
 
@@ -858,7 +883,8 @@ export const CashierPage: React.FC = () => {
                 Today’s Counter Activity
               </h2>
               <span className="tabular-nums rounded-full bg-[#E8F6EE] px-2.5 py-0.5 text-[11px] font-semibold text-[#146C43]">
-                {recent.todayCount} action{recent.todayCount === 1 ? '' : 's'} · {formatInr(recent.todayCollectedInr)}
+                {recent.todayCount} action{recent.todayCount === 1 ? '' : 's'}
+                {typeof recent.todayCollectedInr === 'number' ? ` · ${formatInr(recent.todayCollectedInr)}` : ''}
               </span>
             </div>
             <div className="mt-3 divide-y divide-[#D7DDD5]">
@@ -876,7 +902,11 @@ export const CashierPage: React.FC = () => {
                       </p>
                     </div>
                     <span className="tabular-nums shrink-0 font-semibold text-[#146C43]">
-                      {item.couponCode.endsWith('-REWARD') ? 'Free reward' : formatInr(item.billAmount)}
+                      {item.couponCode.endsWith('-REWARD')
+                        ? 'Free reward'
+                        : item.billAmount > 0
+                          ? formatInr(item.billAmount)
+                          : 'Checked in'}
                     </span>
                   </div>
                 ))

@@ -445,35 +445,82 @@ export function initSchema(db: AppDb): void {
   safeAddColumn('message_logs', 'provider_error_code', 'TEXT');
   safeAddColumn('message_logs', 'provider_error_detail', 'TEXT');
   safeAddColumn('message_logs', 'idempotency_key', 'TEXT');
+  safeAddColumn('message_logs', 'credit_refunded', 'INTEGER NOT NULL DEFAULT 0');
   safeAddColumn('security_codes', 'attempts', 'INTEGER NOT NULL DEFAULT 0');
   safeAddColumn('security_codes', 'delivery_mode', 'TEXT');
 
+  // V4.3 multi-vertical, unbundled DPDP consent, and 14-day pilot columns
+  safeAddColumn('cafes', 'vertical_type', "TEXT NOT NULL DEFAULT 'generic'");
+  safeAddColumn('cafes', 'wa_link_kind', "TEXT NOT NULL DEFAULT 'channel'");
+  safeAddColumn('cafes', 'pilot_started_at', 'TEXT');
+  safeAddColumn('cafes', 'pilot_ends_at', 'TEXT');
+  safeAddColumn('customers', 'marketing_opt_in', 'INTEGER NOT NULL DEFAULT 0');
+  safeAddColumn('customers', 'marketing_opt_in_at', 'TEXT');
+
   db.exec(`
+    CREATE TABLE IF NOT EXISTS uploaded_media (
+      id TEXT PRIMARY KEY,
+      cafe_id TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      data BLOB NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS global_wa_suppressions (
+      pepper_version INTEGER NOT NULL,
+      phone_hmac TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (pepper_version, phone_hmac)
+    );
+
+    CREATE TABLE IF NOT EXISTS data_requests (
+      id TEXT PRIMARY KEY,
+      cafe_id TEXT NOT NULL,
+      phone_hmac TEXT NOT NULL,
+      request_type TEXT NOT NULL,
+      note TEXT,
+      status TEXT NOT NULL DEFAULT 'received',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS cashier_idempotency (
+      key TEXT PRIMARY KEY,
+      cafe_id TEXT NOT NULL,
+      response_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_message_logs_provider_id ON message_logs(provider_message_id);
     CREATE INDEX IF NOT EXISTS idx_cafe_channels_phone_id ON cafe_channels(wa_phone_number_id);
     CREATE INDEX IF NOT EXISTS idx_cafe_channels_waba_id ON cafe_channels(wa_waba_id);
+    CREATE INDEX IF NOT EXISTS idx_uploaded_media_cafe ON uploaded_media(cafe_id);
+    CREATE INDEX IF NOT EXISTS idx_data_requests_cafe ON data_requests(cafe_id, created_at);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_message_logs_idempotency
     ON message_logs(idempotency_key)
     WHERE idempotency_key IS NOT NULL;
   `);
 
-  // Seed default DB-backed profitable WhatsApp-only plan_configs (₹699/₹1,499/₹2,999 + ₹5 Test Pass)
+  // Seed default DB-backed V4.3 Option 1 plan_configs (₹0 Survival / ₹499 / ₹999 / ₹1,999 + ₹5 Test Pass)
   const now = new Date().toISOString();
   const upsertPlan = db.prepare(`
     INSERT OR IGNORE INTO plan_configs (tier, name, price_monthly_inr, wa_marketing_cap, wa_utility_cap, email_cap, sms_cap, hourly_burst_limit, updated_at)
     VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)
   `);
+  upsertPlan.run('free_survival', '₹0 Survival', 0, 0, 0, 20, now);
   upsertPlan.run('test', 'Test Pass', 5, 3, 5, 20, now);
-  upsertPlan.run('starter', 'Starter', 699, 50, 100, 40, now);
-  upsertPlan.run('growth', 'Growth', 1499, 150, 250, 100, now);
-  upsertPlan.run('pro', 'Pro', 2999, 350, 550, 250, now);
+  upsertPlan.run('starter', 'Starter', 499, 50, 0, 60, now);
+  upsertPlan.run('growth', 'Growth', 999, 100, 0, 120, now);
+  upsertPlan.run('pro', 'Pro', 1999, 250, 0, 250, now);
 
-  // Idempotent migrations for pre-existing DBs that still have older unprofitable defaults
+  // Idempotent migrations for pre-existing DBs that still have older 500/699/1000/1499/2000/2999 defaults
   db.prepare(`UPDATE plan_configs SET email_cap = 0, sms_cap = 0, updated_at = ? WHERE email_cap != 0 OR sms_cap != 0`).run(now);
   db.prepare(`UPDATE plan_configs SET wa_marketing_cap = 3, wa_utility_cap = 5, hourly_burst_limit = 20, updated_at = ? WHERE tier = 'test' AND ((wa_marketing_cap = 10 AND wa_utility_cap = 10) OR (wa_marketing_cap = 15 AND wa_utility_cap = 25))`).run(now);
-  db.prepare(`UPDATE plan_configs SET price_monthly_inr = 699, wa_marketing_cap = 50, wa_utility_cap = 100, hourly_burst_limit = 40, updated_at = ? WHERE tier = 'starter' AND price_monthly_inr = 500 AND (wa_marketing_cap = 200 OR wa_marketing_cap = 250)`).run(now);
-  db.prepare(`UPDATE plan_configs SET price_monthly_inr = 1499, wa_marketing_cap = 150, wa_utility_cap = 250, hourly_burst_limit = 100, updated_at = ? WHERE tier = 'growth' AND price_monthly_inr = 1000 AND (wa_marketing_cap = 450 OR wa_marketing_cap = 550)`).run(now);
-  db.prepare(`UPDATE plan_configs SET price_monthly_inr = 2999, wa_marketing_cap = 350, wa_utility_cap = 550, hourly_burst_limit = 250, updated_at = ? WHERE tier = 'pro' AND price_monthly_inr = 2000 AND (wa_marketing_cap = 1000 OR wa_marketing_cap = 1200)`).run(now);
+  db.prepare(`UPDATE plan_configs SET price_monthly_inr = 499, wa_marketing_cap = 50, wa_utility_cap = 0, hourly_burst_limit = 60, updated_at = ? WHERE tier = 'starter' AND (price_monthly_inr = 699 OR (price_monthly_inr = 500 AND (wa_marketing_cap = 200 OR wa_marketing_cap = 250)))`).run(now);
+  db.prepare(`UPDATE plan_configs SET price_monthly_inr = 999, wa_marketing_cap = 100, wa_utility_cap = 0, hourly_burst_limit = 120, updated_at = ? WHERE tier = 'growth' AND (price_monthly_inr = 1499 OR (price_monthly_inr = 1000 AND (wa_marketing_cap = 450 OR wa_marketing_cap = 550)))`).run(now);
+  db.prepare(`UPDATE plan_configs SET price_monthly_inr = 1999, wa_marketing_cap = 250, wa_utility_cap = 0, hourly_burst_limit = 250, updated_at = ? WHERE tier = 'pro' AND (price_monthly_inr = 2999 OR (price_monthly_inr = 2000 AND (wa_marketing_cap = 1000 OR wa_marketing_cap = 1200)))`).run(now);
+
+  // Gate 2: Stop burning paid Meta WhatsApp messages on QR pass receipts
+  db.prepare(`UPDATE automations SET welcome_enabled = 0 WHERE welcome_enabled != 0`).run();
 
   // Migrate any legacy automation channels to WhatsApp
   db.prepare(`

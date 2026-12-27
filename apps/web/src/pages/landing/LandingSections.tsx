@@ -256,7 +256,7 @@ export const HeroSection: React.FC<SignupProps> = ({ onSignup }) => {
             </h1>
 
             <p className="mt-5 max-w-xl text-base leading-relaxed text-[#DCE5DF] sm:text-[17px]">
-              Set a QR standee at checkout for your salon, cafe, spa, boutique, restaurant, or clinic. Customers open a browser reward pass in 20 seconds, join your WhatsApp Community or Channel for free forever (₹0/msg), staff redeem in 3 seconds, and Meta WhatsApp Cloud automates birthdays and win-backs from ₹699 a month.
+              Place a QR standee at checkout for your cafe, sweets shop, gym, salon, spa, or boutique. Guests get an instant ₹0 browser reward pass and optional WhatsApp Channel invite (phone hidden, zero spam). ₹0 setup fee, manual UPI from ₹499/mo — or start on our ₹0 Survival Tier.
             </p>
 
             <div className="mt-8 flex flex-col gap-3.5 sm:flex-row sm:items-center">
@@ -447,7 +447,7 @@ export const LANDING_FAQS = [
   },
   {
     q: 'How is TableBack priced and how do I pay?',
-    a: 'Plans are flat monthly prepaid via Razorpay or UPI: Starter is ₹699/month (150 WhatsApp msgs), Growth is ₹1,499/month (400 WhatsApp msgs), and Pro is ₹2,999/month (900 WhatsApp msgs). Every plan includes unlimited free QR scans and WhatsApp Community and Channel growth with no annual lock-in.',
+    a: '₹0 setup fee everywhere. Start on our ₹0 Survival Tier (up to 250 active browser passes) or 14-day ₹0 Live Counter Pilot. Paid plans are manual prepaid UPI (no AutoPay): Starter is ₹499/mo (50 auto birthday/win-back credits), Growth is ₹999/mo (100 credits + own Meta number + Selective Customer Picker), and Pro is ₹1,999/mo (250 credits + multi-counter analytics). Bulk broadcasts use your own Meta billing or our non-expiring ₹1.35/msg Prepaid Wallet.',
   },
   {
     q: 'Can I track which desk, chair, room, or takeaway bag brings the most scans?',
@@ -554,7 +554,7 @@ export const FinalCtaSection: React.FC<CtaProps> = ({ onSignup, onLogin }) => (
           Put standees on your counter before tomorrow opens.
         </h2>
         <p className="mt-4 max-w-lg text-base leading-relaxed text-[#DCE5DF]">
-          Create your account for a salon, cafe, spa, boutique, restaurant, clinic, pet care center, or fitness studio. Download print-ready QR standees, grow a free WhatsApp Community forever, and start retaining walk-in visitors from ₹699 a month.
+          Create your account for a cafe, sweets &amp; snacks shop, gym, salon, spa, boutique, restaurant, or clinic. Start with ₹0 setup fee, manual UPI from ₹499/mo, or our ₹0 Survival Tier.
         </p>
         <div className="mt-8 flex flex-col gap-3 sm:flex-row">
           <button
@@ -647,20 +647,32 @@ export const LandingFooter: React.FC<FooterProps> = ({ onLoginOwner, onLoginCash
         </div>
 
         <div>
-          <h3 className="text-[13px] font-semibold text-[#0D241C]">Plans and support</h3>
+          <h3 className="text-[13px] font-semibold text-[#0D241C]">Legal &amp; support</h3>
           <ul className="mt-3 space-y-2 text-sm text-[#465850]">
             <li>
-              <a href="#plans" className="transition hover:text-[#0D241C]">
-                Monthly pricing
-              </a>
+              <Link to="/terms" className="transition hover:text-[#0D241C]">
+                Terms &amp; Conditions
+              </Link>
             </li>
             <li>
-              <a href="#faq" className="transition hover:text-[#0D241C]">
-                FAQ
-              </a>
+              <Link to="/privacy-policy" className="transition hover:text-[#0D241C]">
+                Privacy Policy (DPDP)
+              </Link>
             </li>
-            <li className="text-sm text-[#465850]">
-              Prepaid via Razorpay and UPI
+            <li>
+              <Link to="/refund-cancellation-policy" className="transition hover:text-[#0D241C]">
+                Refund &amp; Cancellation
+              </Link>
+            </li>
+            <li>
+              <Link to="/digital-delivery-policy" className="transition hover:text-[#0D241C]">
+                Digital Delivery
+              </Link>
+            </li>
+            <li>
+              <Link to="/contact-us" className="transition hover:text-[#0D241C]">
+                Contact &amp; Grievance
+              </Link>
             </li>
           </ul>
         </div>

@@ -151,7 +151,7 @@ describe('TableBack Core Business Invariants', () => {
       wa_marketing_remaining: number;
       wa_marketing_topup_remaining: number;
     };
-    expect(qAfter.wa_marketing_remaining).toBe(150);
+    expect(qAfter.wa_marketing_remaining).toBe(100);
     expect(qAfter.wa_marketing_topup_remaining).toBe(180);
   });
 
@@ -521,7 +521,7 @@ describe('TableBack Core Business Invariants', () => {
       });
     expect(cmpRes.status).toBe(201);
     const cmpList = await request(app).get('/api/owner/campaigns').set('Authorization', `Bearer ${ownerToken}`);
-    expect(cmpList.body.campaigns[0].imageUrl).toBe('data:image/jpeg;base64,AAAA');
+    expect(cmpList.body.campaigns[0].imageUrl).toMatch(/\/api\/public\/media\/img_/);
 
     // Owner can delete customer
     const custList = await request(app).get('/api/owner/customers').set('Authorization', `Bearer ${ownerToken}`);
@@ -634,11 +634,11 @@ describe('TableBack Core Business Invariants', () => {
 
     const plansRes = await request(app).get('/api/admin/plans').set('Authorization', `Bearer ${adminToken}`);
     expect(plansRes.status).toBe(200);
-    expect(plansRes.body.plans.length).toBe(4); // test, starter, growth, pro
+    expect(plansRes.body.plans.length).toBe(5); // free_survival, test, starter, growth, pro
 
     const pubPlans = await request(app).get('/api/public/plans');
     expect(pubPlans.status).toBe(200);
-    expect(pubPlans.body.plans.length).toBe(3); // starter, growth, pro only on public page
+    expect(pubPlans.body.plans.length).toBe(4); // free_survival, starter, growth, pro on public page
 
     const updPlan = await request(app)
       .put('/api/admin/plans/starter')
@@ -1533,9 +1533,10 @@ describe('TableBack Core Business Invariants', () => {
     const byTier = Object.fromEntries(
       pubPlans.body.plans.map((p: { tier: string; priceMonthlyInr: number; waMarketingCap: number; waUtilityCap: number; hourlyBurstLimit: number }) => [p.tier, p])
     );
-    expect(byTier.starter).toMatchObject({ priceMonthlyInr: 699, waMarketingCap: 50, waUtilityCap: 100, hourlyBurstLimit: 40 });
-    expect(byTier.growth).toMatchObject({ priceMonthlyInr: 1499, waMarketingCap: 150, waUtilityCap: 250, hourlyBurstLimit: 100 });
-    expect(byTier.pro).toMatchObject({ priceMonthlyInr: 2999, waMarketingCap: 350, waUtilityCap: 550, hourlyBurstLimit: 250 });
+    expect(byTier.free_survival).toMatchObject({ priceMonthlyInr: 0, waMarketingCap: 0, waUtilityCap: 0 });
+    expect(byTier.starter).toMatchObject({ priceMonthlyInr: 499, waMarketingCap: 50, waUtilityCap: 0, hourlyBurstLimit: 60 });
+    expect(byTier.growth).toMatchObject({ priceMonthlyInr: 999, waMarketingCap: 100, waUtilityCap: 0, hourlyBurstLimit: 120 });
+    expect(byTier.pro).toMatchObject({ priceMonthlyInr: 1999, waMarketingCap: 250, waUtilityCap: 0, hourlyBurstLimit: 250 });
 
     // B. Register a fresh business -> ownerConsentEnabled MUST default to false
     const reg = await request(app).post('/api/auth/register-shop').send({
@@ -1553,9 +1554,13 @@ describe('TableBack Core Business Invariants', () => {
     const topupById = Object.fromEntries(
       billingRes.body.topups.map((t: { id: string; priceInr: number }) => [t.id, t])
     );
-    expect(topupById.wa_250.priceInr).toBe(549);
-    expect(topupById.wa_600.priceInr).toBe(1199);
-    expect(topupById.wa_util_500.priceInr).toBe(249);
+    expect(topupById.wa_25.priceInr).toBe(33.75);
+    expect(topupById.wa_75.priceInr).toBe(101.25);
+    expect(topupById.wa_370.priceInr).toBe(500);
+    expect(topupById.wa_740.priceInr).toBe(1000);
+    expect(topupById.wa_250.priceInr).toBe(337.5);
+    expect(topupById.wa_600.priceInr).toBe(810);
+    expect(topupById.wa_util_500.priceInr).toBe(175);
 
     const autoInit = await request(app).get('/api/owner/automations').set('Authorization', `Bearer ${ownerToken}`);
     expect(autoInit.status).toBe(200);
@@ -1642,5 +1647,143 @@ describe('TableBack Core Business Invariants', () => {
     expect(allowedRun.status).toBe(200);
     expect(allowedRun.body.consentRequired).toBeFalsy();
     expect(allowedRun.body.totalMatched).toBeGreaterThanOrEqual(1);
+  });
+
+  it('26. verifies V4.3 upgrades: SETUP_FEE_INR=0, unbundled DPDP signup with zero QR-receipt spend, rolling v1->v2 STOP ALL suppression, Meta FAILED auto-refund, public media endpoint, Selective Picker, and Cashier privacy + idempotency', async () => {
+    const { SETUP_FEE_INR, calculatePlanCheckout } = await import('../src/services/plans.js');
+    const { recordGlobalSuppression, isGloballySuppressed } = await import('../src/lib/suppression.js');
+    const cryptoMod = await import('node:crypto');
+
+    // A. ₹0 setup fee everywhere
+    expect(SETUP_FEE_INR).toBe(0);
+    expect(calculatePlanCheckout('starter', 1, db).setupFee).toBe(0);
+    expect(calculatePlanCheckout('starter', 1, db).totalInr).toBe(499);
+
+    // B. Register a Gym business -> zero hardcoded cafe defaults, welcome_enabled=0
+    const reg = await request(app).post('/api/auth/register-shop').send({
+      name: 'IronPulse Gym',
+      city: 'Bengaluru',
+      verticalType: 'gym',
+      waLinkKind: 'channel',
+      ownerPin: '1122',
+      cashierPin: '3344',
+      stampCardEnabled: true,
+    });
+    expect(reg.status).toBe(201);
+    const ownerToken = reg.body.token;
+    const slug = reg.body.cafe.slug;
+    const cafeId = reg.body.session.cafeId;
+
+    const pub = await request(app).get(`/api/public/${slug}`);
+    expect(pub.status).toBe(200);
+    expect(pub.body.cafe.verticalType).toBe('gym');
+    expect(pub.body.cafe.waLinkKind).toBe('channel');
+    expect(pub.body.cafe.guestFormConfig.requirePhoneOtp).toBe(false);
+
+    // C. Unbundled DPDP signup: marketingOptIn=false succeeds & fires ZERO paid Meta QR receipts
+    const s1 = await request(app).post(`/api/public/${slug}/signup`).send({
+      phone: '9845112233',
+      marketingOptIn: false,
+    });
+    expect(s1.status).toBe(201);
+    expect(s1.body.delivery.attempted).toBe(false);
+    const cust1Row = db.prepare('SELECT opt_in, marketing_opt_in FROM customers WHERE cafe_id = ? AND phone = ?').get(cafeId, '9845112233') as { opt_in: number; marketing_opt_in: number };
+    expect(cust1Row.opt_in).toBe(0);
+    expect(cust1Row.marketing_opt_in).toBe(0);
+
+    // Sign up two opted-in members for Selective Customer Picker
+    const s2 = await request(app).post(`/api/public/${slug}/signup`).send({ name: 'Rohan', phone: '9845223344', marketingOptIn: true });
+    const s3 = await request(app).post(`/api/public/${slug}/signup`).send({ name: 'Kiran', phone: '9845334455', marketingOptIn: true });
+    expect(s2.status).toBe(201);
+    expect(s3.status).toBe(201);
+
+    // D. Selective Customer Picker estimate accepts exact customerIds
+    const listRes = await request(app).get('/api/owner/customers?optInOnly=1').set('Authorization', `Bearer ${ownerToken}`);
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.customers.length).toBe(2);
+    const rohanId = listRes.body.customers.find((c: { phone: string }) => c.phone === '9845223344').id;
+
+    const est = await request(app)
+      .post('/api/owner/campaigns/estimate')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ channel: 'whatsapp', body: 'Hi {{name}}', customerIds: [rohanId] });
+    expect(est.status).toBe(200);
+    expect(est.body.recipientCount).toBe(1);
+    expect(est.body.estimatedWalletCostInr).toBe(1.35);
+
+    // E. Public HTTPS media upload & retrieval
+    const pngDataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const mediaUp = await request(app).post('/api/owner/media').set('Authorization', `Bearer ${ownerToken}`).send({ dataUrl: pngDataUrl });
+    expect(mediaUp.status).toBe(201);
+    const mediaGet = await request(app).get(mediaUp.body.url);
+    expect(mediaGet.status).toBe(200);
+    expect(mediaGet.headers['content-type']).toContain('image/png');
+
+    // F. Rolling v1 -> v2 HMAC pepper rotation preserves global STOP ALL suppression!
+    process.env.WA_SUPPRESSION_CURRENT_VERSION = '1';
+    process.env.WA_SUPPRESSION_PEPPER_V1 = 'pepper_secret_v1';
+    recordGlobalSuppression(db, '9845999888', new Date(), 1);
+    process.env.WA_SUPPRESSION_CURRENT_VERSION = '2';
+    process.env.WA_SUPPRESSION_PEPPER_V2 = 'pepper_secret_v2';
+    expect(isGloballySuppressed(db, '9845999888')).toBe(true);
+    expect(isGloballySuppressed(db, '9845112233')).toBe(false);
+    delete process.env.WA_SUPPRESSION_CURRENT_VERSION;
+
+    // G. Zero-mutation GET unsubscribe & DPDP data-request
+    const unsubMeta = await request(app).get(`/api/public/${slug}/unsubscribe?token=${s2.body.pass.unsubscribeToken}`);
+    expect(unsubMeta.status).toBe(200);
+    expect(unsubMeta.body.businessName).toBe('IronPulse Gym');
+    const stillOptedIn = db.prepare('SELECT opt_in FROM customers WHERE cafe_id = ? AND phone = ?').get(cafeId, '9845223344') as { opt_in: number };
+    expect(stillOptedIn.opt_in).toBe(1);
+
+    const dr = await request(app).post(`/api/public/${slug}/data-request`).send({ phone: '9845223344', requestType: 'withdraw_consent' });
+    expect(dr.status).toBe(201);
+    const afterDr = db.prepare('SELECT opt_in FROM customers WHERE cafe_id = ? AND phone = ?').get(cafeId, '9845223344') as { opt_in: number };
+    expect(afterDr.opt_in).toBe(0);
+
+    // H. Meta webhook FAILED delivery automatically reverses 1 deducted credit
+    process.env.META_APP_SECRET = 'meta_test_secret_v43';
+    db.prepare("UPDATE tenant_quotas SET wa_marketing_remaining = 49 WHERE cafe_id = ?").run(cafeId);
+    db.prepare(
+      "INSERT INTO message_logs (id, cafe_id, channel, adapter, recipient, body, status, provider_message_id, credit_refunded, created_at) VALUES ('ml_v43_fail', ?, 'wa_marketing', 'meta_cloud', '919845334455', 'Offer', 'SENT', 'wamid.fail43', 0, ?)"
+    ).run(cafeId, new Date().toISOString());
+    const whPayload = JSON.stringify({
+      entry: [{ changes: [{ field: 'messages', value: { statuses: [{ id: 'wamid.fail43', status: 'failed', errors: [{ code: 131026, title: 'Undeliverable' }] }] } }] }],
+    });
+    const whSig = 'sha256=' + cryptoMod.createHmac('sha256', 'meta_test_secret_v43').update(whPayload).digest('hex');
+    const whRes = await request(app)
+      .post('/api/webhooks/meta')
+      .set('Content-Type', 'application/json')
+      .set('x-hub-signature-256', whSig)
+      .send(whPayload);
+    expect(whRes.status).toBe(200);
+    const qAfterRefund = db.prepare('SELECT wa_marketing_remaining FROM tenant_quotas WHERE cafe_id = ?').get(cafeId) as { wa_marketing_remaining: number };
+    expect(qAfterRefund.wa_marketing_remaining).toBe(50);
+
+    // I. Cashier Staff PIN: dynamic gym presets, strips todayCollectedInr, allows 1-tap bill=0, and deduplicates Idempotency-Key
+    const staffLogin = await request(app).post('/api/auth/cafe-login').send({ slug, role: 'cashier', pin: '3344' });
+    expect(staffLogin.status).toBe(200);
+    const staffToken = staffLogin.body.token;
+    const staffMe = await request(app).get('/api/cashier/me').set('Authorization', `Bearer ${staffToken}`);
+    expect(staffMe.body.cafe.billPresets).toContain(1500);
+    expect(staffMe.body.cafe.unitLabel).toBe('check-ins');
+
+    const red1 = await request(app)
+      .post('/api/cashier/redeem')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .set('Idempotency-Key', 'idem-v43-001')
+      .send({ code: s3.body.pass.couponCode, addStamp: true });
+    expect(red1.status).toBe(200);
+    const red2 = await request(app)
+      .post('/api/cashier/redeem')
+      .set('Authorization', `Bearer ${staffToken}`)
+      .set('Idempotency-Key', 'idem-v43-001')
+      .send({ code: s3.body.pass.couponCode, addStamp: true });
+    expect(red2.status).toBe(200);
+    expect(red2.body.idempotentReplay).toBe(true);
+
+    const recentStaff = await request(app).get('/api/cashier/recent').set('Authorization', `Bearer ${staffToken}`);
+    expect(recentStaff.status).toBe(200);
+    expect(recentStaff.body.todayCollectedInr).toBeUndefined();
   });
 });
